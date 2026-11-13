@@ -2,8 +2,8 @@
 
 - **Status:** **Accepted and implemented**, 2026-10-30. Proposed and accepted the same day: the
   owner set the scope (section 1) and answered the seven questions of section 4 (section 6), and
-  the build followed (section 7, with what departed from the text). Owed: the owner's publication
-  of `limn-fonts-roboto` 2.138.1 and the catalog line that takes it (section 7.4), and the
+  the build followed (section 7, with what departed from the text). `limn-fonts-roboto` 2.138.1,
+  owed at first, was published by the owner and taken on 2026-11-04 (section 7.4), and the
   owner took the three choices a review of the whole branch left (section 7.6), narrowed the
   styles' public readers before the first release, and put styled text on the canvas through a
   layout built by a builder (section 7.7). This reopens,
@@ -374,9 +374,10 @@ A render of the Showcase page goes to the owner at each stage before it closes.
 - The gallery has a "Styled text" entry; the text guide, the three migration guides and the
   changelog say what there is.
 
-### 7.4 What is owed
+### 7.4 What was owed
 
-- **Publishing `limn-fonts-roboto` 2.138.1,** prepared in the `limn-fonts` repository on the
+- **Publishing `limn-fonts-roboto` 2.138.1,** done: published by the owner and taken in the catalog
+  on 2026-11-04, with the eight new faces' digests in `VendoredFontsTest`. It was prepared in the `limn-fonts` repository on the
   branch `roboto-twelve-faces` (the eight faces pinned by digest from the same zip, the
   description, the version), then the catalog line `limn-fonts-roboto = "2.138.1"` here. Seen
   before publication with the local jar: the gallery entry's light piece drawn in Roboto Light.

@@ -6,8 +6,8 @@
   colours in the theme, no heading level yet. Stage 1 is built (section 9), and stage 2, the
   code-block project, with a defect it found in `ScrollView` fixed (section 10), and stage 3, the
   Markdown reader, with two defects it found fixed, in the list's deeper bullets and in a table's
-  widget cells (section 11), and a table's free-axis height changed at the owner's word; owed: the
-  owner's publication of `limn-fonts-roboto-mono` 3.001.0 and the dependency line that takes it.
+  widget cells (section 11), and a table's free-axis height changed at the owner's word. The
+  owner published `limn-fonts-roboto-mono` 3.001.0, and the backend takes it since 2026-11-04.
 - **Date:** 2026-10-31
 - **Scope:** what the toolkit must offer so that a read-only code block with coloured syntax, and
   a Markdown reader that shows such blocks, can be written against its public API alone. The code
@@ -281,9 +281,10 @@ Stage 1, the toolkit's part, and the font artifact.
   separators leave an empty line, and `text()` and the reader text write the separator as `\n`.
 - **The gallery's "Styled text" entry** shows a reference number in the monospace family on a
   raised surface, and was filmed with the local jar: drawn in Roboto Mono.
-- **Owed:** publishing `limn-fonts-roboto-mono` 3.001.0, then `runtimeOnly` of it in
-  `limn-backend-lwjgl` and its catalog line; until then every application draws the alias in the
-  default family. Then stages 2 and 3, outside the toolkit.
+- **Owed then, done since:** publishing `limn-fonts-roboto-mono` 3.001.0, then `runtimeOnly` of it in
+  `limn-backend-lwjgl` and its catalog line, both on 2026-11-04 (its two files' digests in
+  `VendoredFontsTest`; `MonospaceFamilyTest`'s Roboto Mono half runs in the backend's suite); and
+  stages 2 and 3, outside the toolkit (sections 10 and 11).
 
 
 ---

@@ -6,6 +6,13 @@ Each section is named after the release it follows. It is complete on the day th
 tagged, and no release has to edit this file to rename it; the release on GitHub and the version on
 Maven Central say which number that was.
 
+## After 1.2.0
+
+### Fixed
+
+- The Showcase's Drawing page opens the Drawing guide from its documentation link; it opened the
+  section of the custom-widgets guide that described the canvas before that guide was written.
+
 ## After 1.1.0
 
 ### Added
