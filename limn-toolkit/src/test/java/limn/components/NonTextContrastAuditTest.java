@@ -132,6 +132,9 @@ class NonTextContrastAuditTest {
 
         row("ToolBar", "rest", "container border", Kind.DECORATION, Theme::outline, PARENT, "ToolBar.java:177");
 
+        row("Breadcrumbs", "rest", "chevron between levels", Kind.DECORATION, Theme::textMuted, PARENT,
+                "Breadcrumbs.java onPaint");
+
         row("SplitPane", "rest", "divider line", Kind.BOUNDARY, Theme::controlBorder, PARENT, "SplitPane.java:541");
         row("SplitPane", "focused", "divider in focusRing, 2 pt", Kind.STATE, Theme::focusRing, PARENT, "SplitPane.java:542");
 
@@ -222,6 +225,7 @@ class NonTextContrastAuditTest {
             Map.entry("BackdropPanel", "a container"),
             Map.entry("ScrollView", "paints nothing but its ScrollBars, which have rows"),
             Map.entry("AvatarGroup", "its avatars, which have rows"),
+            Map.entry("SelectionBar", "its tool bar and buttons, which have rows"),
             Map.entry("ExpanderGroup", "its expanders, which have rows"),
             Map.entry("ButtonGroup", "paints nothing"),
             Map.entry("Dialog", "a container whose buttons have rows"),

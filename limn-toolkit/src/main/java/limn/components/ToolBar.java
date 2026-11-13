@@ -45,7 +45,7 @@ import java.util.Objects;
  * Items added through {@link #addItem} are children, so they inherit the bar's step: that
  * propagation is the whole point of setting a step on a toolbar.
  *
- * <p><b>When the items do not fit</b> the box the bar is given (ADR 088), a "More" button appears at
+ * <p><b>When the items do not fit</b> the box the bar is given, a "More" button appears at
  * the trailing end and items leave the bar for its menu until the rest fit: lowest
  * {@linkplain #setOverflowPriority priority} first, and among equals the trailing one first. The
  * bar still measures its natural width, so a bar that fits lays out as it always did. In the menu a
@@ -84,7 +84,7 @@ public final class ToolBar extends Widget<ToolBar> {
     /** Last inset pushed onto {@link #ownSeparators}; NaN forces a sync (never equal). */
     private float appliedSepInset = Float.NaN;
 
-    /** What the bar knows of one item beyond its being a child: ADR 088's overflow facts. */
+    /** What the bar knows of one item beyond its being a child: its overflow facts. */
     private static final class Entry {
         @Nullable MenuItem overflowItem;
         int priority;
@@ -136,6 +136,7 @@ public final class ToolBar extends Widget<ToolBar> {
 
     /** Adds an item to the end of the bar. */
     public ToolBar addItem(Widget<?> item) {
+        Ui.checkUiThread();
         return insertItem(item, moreButton);
     }
 
@@ -169,7 +170,7 @@ public final class ToolBar extends Widget<ToolBar> {
 
     /**
      * Adds an item to the end of the bar, saying what it is in the "More" menu when the bar has no
-     * room for it (ADR 088). For a widget the bar cannot turn into a menu row by itself, this is
+     * room for it. For a widget the bar cannot turn into a menu row by itself, this is
      * what lets it leave the bar; for a button or a check box it replaces the row the bar builds.
      *
      * @param item         the widget shown in the bar
@@ -177,6 +178,7 @@ public final class ToolBar extends Widget<ToolBar> {
      * @return this bar
      */
     public ToolBar addItem(Widget<?> item, MenuItem overflowItem) {
+        Ui.checkUiThread();
         return insertItem(item, overflowItem, moreButton);
     }
 
@@ -364,6 +366,7 @@ public final class ToolBar extends Widget<ToolBar> {
 
     /** Adds a vertical divider between items, inset per the bar's step. */
     public ToolBar addSeparator() {
+        Ui.checkUiThread();
         return insertSeparator(moreButton);
     }
 
@@ -469,7 +472,7 @@ public final class ToolBar extends Widget<ToolBar> {
         }
         boolean[] out = new boolean[n];
         boolean[] shown = shownWith(items, out);
-        // ADR 088 §2.3: everything fits as it always did, or items leave, lowest priority first
+        // Everything fits as it always did, or items leave, lowest priority first
         // and the trailing one first among equals, until the rest and the button fit.
         if (usedWidth(sizes, shown, pad, gapBetween, 0) > width() + 0.5f) {
             Size more = moreButton.measure(Constraints.loose(width(), innerH));

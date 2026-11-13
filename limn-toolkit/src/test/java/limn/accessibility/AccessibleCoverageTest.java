@@ -498,7 +498,11 @@ class AccessibleCoverageTest {
             // Flex above it staying hookless: the transparency check walks the ancestry, so a hook
             // on either would fail this name and would silently describe Row, Column and TokenRow
             // at once. Pinned by limn.components.TokenColumnAccessibilityTest.
-            "limn.components.TokenColumn"
+            "limn.components.TokenColumn",
+            // Its idle content and its tool bar, and nothing of its own: never focusable, painting
+            // nothing, so the predicate deletes it and hoists the two into its place. The tool bar
+            // is the node, named by the count. Pinned by limn.components.SelectionBarTest.
+            "limn.components.SelectionBar"
     ));
 
     @Test

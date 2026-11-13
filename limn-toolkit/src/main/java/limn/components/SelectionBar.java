@@ -19,7 +19,7 @@ import java.util.function.IntSupplier;
 
 /**
  * A bar of actions over the rows a {@link Table}, a {@link ListView} or a {@link Tree} has
- * selected (ADR 088 §3): "3 selected", the application's actions, and a way to clear the
+ * selected: "3 selected", the application's actions, and a way to clear the
  * selection. It shows while something is selected and gives its place back when nothing is.
  *
  * <pre>{@code
@@ -32,7 +32,7 @@ import java.util.function.IntSupplier;
  *
  * <p><b>Where it goes.</b> Above the rows, in a column the application builds: never over a
  * table's header, which keeps its column names, sort and resize handles, and its headers in the
- * accessible tree, while rows are chosen (ADR 088 §3.2). With {@linkplain #setIdleContent idle
+ * accessible tree, while rows are chosen. With {@linkplain #setIdleContent idle
  * content} the bar swaps it and the selection face in one box, as tall as the taller of the two, so
  * the rows do not move when the first one is chosen; without, it takes no height while nothing is
  * selected.
@@ -110,6 +110,7 @@ public final class SelectionBar extends Widget<SelectionBar> {
      * @return this bar
      */
     public SelectionBar addAction(Widget<?> action) {
+        Ui.checkUiThread();
         bar.insertItem(action, clearButton);
         return this;
     }
@@ -123,12 +124,14 @@ public final class SelectionBar extends Widget<SelectionBar> {
      * @return this bar
      */
     public SelectionBar addAction(Widget<?> action, MenuItem overflowItem) {
+        Ui.checkUiThread();
         bar.insertItem(action, overflowItem, clearButton);
         return this;
     }
 
     /** Adds a divider after the actions already added. */
     public SelectionBar addSeparator() {
+        Ui.checkUiThread();
         bar.insertSeparator(clearButton);
         return this;
     }
