@@ -136,9 +136,21 @@ public final class ToolBar extends Widget<ToolBar> {
 
     /** Adds an item to the end of the bar. */
     public ToolBar addItem(Widget<?> item) {
+        return insertItem(item, moreButton);
+    }
+
+    /**
+     * Adds an item before {@code before}, an item of this bar or the "More" button for the end.
+     * Package-private, for {@link SelectionBar}, whose clear button stays last.
+     */
+    ToolBar insertItem(Widget<?> item, Widget<?> before) {
         Ui.checkUiThread();
         Objects.requireNonNull(item, "item");
-        add(children().indexOf(moreButton), item);
+        int at = children().indexOf(before);
+        if (at < 0) {
+            throw new IllegalArgumentException("not a child of this tool bar: " + before);
+        }
+        add(at, item);
         Entry entry = new Entry();
         entries.put(item, entry);
         entry.visibility = item.observeChanges((source, change) -> {
@@ -165,8 +177,13 @@ public final class ToolBar extends Widget<ToolBar> {
      * @return this bar
      */
     public ToolBar addItem(Widget<?> item, MenuItem overflowItem) {
+        return insertItem(item, overflowItem, moreButton);
+    }
+
+    /** {@link #insertItem(Widget, Widget)} with the item's menu row. Package-private. */
+    ToolBar insertItem(Widget<?> item, MenuItem overflowItem, Widget<?> before) {
         Objects.requireNonNull(overflowItem, "overflowItem");
-        addItem(item);
+        insertItem(item, before);
         entries.get(item).overflowItem = overflowItem;
         return this;
     }
@@ -347,6 +364,11 @@ public final class ToolBar extends Widget<ToolBar> {
 
     /** Adds a vertical divider between items, inset per the bar's step. */
     public ToolBar addSeparator() {
+        return insertSeparator(moreButton);
+    }
+
+    /** {@link #addSeparator()} before {@code before}. Package-private, for {@link SelectionBar}. */
+    ToolBar insertSeparator(Widget<?> before) {
         Ui.checkUiThread();
         Separator separator = Separator.vertical();
         ownSeparators.add(separator);
@@ -354,7 +376,7 @@ public final class ToolBar extends Widget<ToolBar> {
         // its step would resolve to the process default no matter what this bar declares.
         // Clear the memo instead and let the next measure push the resolved value.
         appliedSepInset = Float.NaN;
-        return addItem(separator);
+        return insertItem(separator, before);
     }
 
     /**
