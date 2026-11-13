@@ -2,16 +2,25 @@ package limn.components;
 
 import limn.accessibility.Accessibility;
 import limn.accessibility.Accessible;
+import limn.components.internal.a11y.PopupOwnerAccessibility;
+import limn.concurrent.Subscription;
 import limn.concurrent.Ui;
+import limn.i18n.I18nString;
 import limn.graphics.Canvas;
+import limn.scene.Change;
 import limn.scene.Constraints;
 import limn.scene.ControlSize;
 import limn.scene.LayoutDirection;
 import limn.scene.Size;
 import limn.scene.Widget;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * A horizontal strip of controls (buttons, toggles, segmented controls,
@@ -36,6 +45,17 @@ import java.util.List;
  * Items added through {@link #addItem} are children, so they inherit the bar's step: that
  * propagation is the whole point of setting a step on a toolbar.
  *
+ * <p><b>When the items do not fit</b> the box the bar is given (ADR 088), a "More" button appears at
+ * the trailing end and items leave the bar for its menu until the rest fit: lowest
+ * {@linkplain #setOverflowPriority priority} first, and among equals the trailing one first. The
+ * bar still measures its natural width, so a bar that fits lays out as it always did. In the menu a
+ * {@link Button} is an action named by its caption that presses it as a click does, a
+ * {@link Checkbox} is a check row that toggles it, and a {@link Separator} a divider, dropped at
+ * either end; any other widget leaves only when the application says what it is in a menu, with
+ * {@link #addItem(Widget, MenuItem)}, and otherwise stays {@linkplain #setPinned pinned}. A
+ * divider with nothing shown on one side of it is dropped from the bar. The bar hides the items it
+ * moves with {@code setVisible(false)}; an application's own {@code setVisible} on one of them wins.
+ *
  * <p><b>To an assistive technology</b> this is one horizontal tool bar and nothing more. Every
  * item is a widget that describes itself, in the order it was added in either direction, and the
  * dividers {@link #addSeparator()} builds are real {@link Separator}s publishing their own rules.
@@ -43,6 +63,9 @@ import java.util.List;
  * string that names itself, and takes no input at all, so it offers no verb either. An application
  * that wants the strip named calls {@code setAccessibleName} or gives it a tooltip, and one that
  * calls {@code setAccessibleIgnored(true)} on it takes every control inside it out of the tree.
+ * The "More" button is the bar's last child while it shows, a button that owns a popup, named
+ * "More", and is out of the tree while it does not; an item moved into its menu is published as
+ * an invisible node, as any invisible widget is, and is reached through the menu.
  */
 public final class ToolBar extends Widget<ToolBar> {
 
@@ -61,12 +84,265 @@ public final class ToolBar extends Widget<ToolBar> {
     /** Last inset pushed onto {@link #ownSeparators}; NaN forces a sync (never equal). */
     private float appliedSepInset = Float.NaN;
 
+    /** What the bar knows of one item beyond its being a child: ADR 088's overflow facts. */
+    private static final class Entry {
+        @Nullable MenuItem overflowItem;
+        int priority;
+        boolean pinned;
+        /** The bar hid this item to move it into the menu, and will show it again. */
+        boolean barHidden;
+        @Nullable Subscription visibility;
+    }
+
+    private final Map<Widget<?>, Entry> entries = new IdentityHashMap<>();
+
+    /** The trailing "More" button, always the last child, shown only while items are out. */
+    private final Button moreButton = new Button(I18nString.literal("\u2026"));
+    /** The menu the button has open, or null. */
+    private @Nullable PopupMenu openMenu;
+    /** True while the bar itself moves an item's visibility, so its own write is not heard as the app's. */
+    private boolean adjusting;
+    private int overflowCount;
+
+    /** An empty bar. */
+    public ToolBar() {
+        moreButton.setStyle(Button.Style.TERTIARY);
+        moreButton.setTooltip(ComponentStrings.TOOLBAR_MORE);
+        moreButton.setAccessibleName(ComponentStrings.TOOLBAR_MORE);
+        moreButton.attachMenuOwner(new PopupOwnerAccessibility.Host() {
+            @Override
+            public boolean isOpen() {
+                return openMenu != null && openMenu.isOpen();
+            }
+
+            @Override
+            public void open() {
+                openOverflowMenu();
+            }
+
+            @Override
+            public void close() {
+                if (openMenu != null) {
+                    openMenu.close();
+                }
+            }
+        });
+        moreButton.setVisible(false);
+        // Out of the tree while it is not shown, so a bar that fits publishes its items and nothing
+        // else: the tree a bar had before it could overflow.
+        moreButton.setAccessibleIgnored(true);
+        add(moreButton);
+    }
+
     /** Adds an item to the end of the bar. */
     public ToolBar addItem(Widget<?> item) {
         Ui.checkUiThread();
-        add(item);
+        Objects.requireNonNull(item, "item");
+        add(children().indexOf(moreButton), item);
+        Entry entry = new Entry();
+        entries.put(item, entry);
+        entry.visibility = item.observeChanges((source, change) -> {
+            if (change.aspect() == Change.Aspect.VISIBLE && !adjusting) {
+                // The application's own setVisible: it wins over whatever the bar had done.
+                Entry e = entries.get(source);
+                if (e != null && e.barHidden) {
+                    e.barHidden = false;
+                }
+                markNeedsLayout();
+            }
+        });
         markNeedsLayout();
         return this;
+    }
+
+    /**
+     * Adds an item to the end of the bar, saying what it is in the "More" menu when the bar has no
+     * room for it (ADR 088). For a widget the bar cannot turn into a menu row by itself, this is
+     * what lets it leave the bar; for a button or a check box it replaces the row the bar builds.
+     *
+     * @param item         the widget shown in the bar
+     * @param overflowItem the menu row shown in its place while it is out of the bar
+     * @return this bar
+     */
+    public ToolBar addItem(Widget<?> item, MenuItem overflowItem) {
+        Objects.requireNonNull(overflowItem, "overflowItem");
+        addItem(item);
+        entries.get(item).overflowItem = overflowItem;
+        return this;
+    }
+
+    /**
+     * Which items leave first when the bar has no room: lower first, and among equals the trailing
+     * one first. Every item starts at 0; a "Save" that should be the last to go takes a higher
+     * number. UI thread only.
+     *
+     * @param item     an item of this bar
+     * @param priority any number
+     * @return this bar
+     * @throws IllegalArgumentException if {@code item} is not an item of this bar
+     */
+    public ToolBar setOverflowPriority(Widget<?> item, int priority) {
+        Ui.checkUiThread();
+        entryOf(item).priority = priority;
+        markNeedsLayout();
+        return this;
+    }
+
+    /**
+     * Keeps an item in the bar whatever its width: it never moves into the "More" menu. An item
+     * the bar cannot turn into a menu row is pinned whatever this says. UI thread only.
+     *
+     * @param item   an item of this bar
+     * @param pinned whether it stays
+     * @return this bar
+     * @throws IllegalArgumentException if {@code item} is not an item of this bar
+     */
+    public ToolBar setPinned(Widget<?> item, boolean pinned) {
+        Ui.checkUiThread();
+        entryOf(item).pinned = pinned;
+        markNeedsLayout();
+        return this;
+    }
+
+    /** @return whether some item is in the "More" menu since the last layout */
+    public boolean isOverflowing() {
+        return overflowCount > 0;
+    }
+
+    /** @return how many items, separators not counted, are in the "More" menu since the last layout */
+    public int overflowCount() {
+        return overflowCount;
+    }
+
+    private Entry entryOf(Widget<?> item) {
+        Objects.requireNonNull(item, "item");
+        Entry entry = item.parent() == this ? entries.get(item) : null;
+        if (entry == null) {
+            throw new IllegalArgumentException("not an item of this tool bar: " + item);
+        }
+        return entry;
+    }
+
+    /** The "More" button; package-private, for tests and for {@link SelectionBar}. */
+    Button moreButton() {
+        return moreButton;
+    }
+
+    /** The items, in the order they were added, without the "More" button. */
+    private List<Widget<?>> items() {
+        List<Widget<?>> all = children();
+        List<Widget<?>> items = new ArrayList<>(all.size());
+        for (int i = 0; i < all.size(); i++) {
+            Widget<?> child = all.get(i);
+            if (child != moreButton) {
+                items.add(child);
+            }
+        }
+        return items;
+    }
+
+    /** Whether an item takes part in the bar at all: shown, or hidden by the bar and not the app. */
+    private boolean participates(Widget<?> item) {
+        Entry entry = entries.get(item);
+        return item.isVisible() || (entry != null && entry.barHidden);
+    }
+
+    /** Whether the item can be written as a menu row, by the application or by the bar. */
+    private boolean hasMenuForm(Widget<?> item) {
+        Entry entry = entries.get(item);
+        if (entry != null && entry.overflowItem != null) {
+            return true;
+        }
+        if (item instanceof Checkbox) {
+            return true;
+        }
+        if (item instanceof Button button) {
+            return !button.text().isEmpty() || button.tooltipSource() != null;
+        }
+        return false;
+    }
+
+    /** Whether the item may leave the bar: not a separator, not pinned, and with a menu form. */
+    private boolean canLeave(Widget<?> item) {
+        if (item instanceof Separator) {
+            return false;
+        }
+        Entry entry = entries.get(item);
+        return (entry == null || !entry.pinned) && hasMenuForm(item);
+    }
+
+    /** The menu row for an item out of the bar, or null for one with none. */
+    private @Nullable MenuItem rowFor(Widget<?> item) {
+        Entry entry = entries.get(item);
+        if (entry != null && entry.overflowItem != null) {
+            return entry.overflowItem;
+        }
+        if (item instanceof Checkbox box) {
+            return MenuItem.check(box.textSource(), box.isChecked(), checked -> box.toggleAsUser())
+                    .setEnabled(box.isEnabled());
+        }
+        if (item instanceof Button button) {
+            I18nString label = !button.text().isEmpty() ? button.textSource() : button.tooltipSource();
+            if (label == null) {
+                return null;
+            }
+            return MenuItem.of(label, button::pressAsUser)
+                    .setIcon(button.iconInternal())
+                    .setEnabled(button.isEnabled());
+        }
+        return null;
+    }
+
+    /**
+     * The "More" menu as it would open now: the rows of the items out of the bar, in the bar's
+     * order, a divider only between two rows. Package-private, for tests, which have no window to
+     * open it in.
+     */
+    Menu overflowMenu() {
+        Menu menu = new Menu();
+        boolean rowSinceDivider = false;
+        boolean dividerPending = false;
+        for (Widget<?> item : items()) {
+            Entry entry = entries.get(item);
+            if (item instanceof Separator) {
+                if (rowSinceDivider) {
+                    dividerPending = true;
+                }
+                continue;
+            }
+            if (entry == null || !entry.barHidden) {
+                continue;
+            }
+            MenuItem row = rowFor(item);
+            if (row == null) {
+                continue;
+            }
+            if (dividerPending) {
+                menu.addSeparator();
+                dividerPending = false;
+            }
+            menu.add(row);
+            rowSinceDivider = true;
+        }
+        return menu;
+    }
+
+    private void openOverflowMenu() {
+        if (openMenu != null && openMenu.isOpen()) {
+            return;
+        }
+        PopupMenu menu = new PopupMenu(overflowMenu());
+        openMenu = menu;
+        menu.observeClose(() -> {
+            if (openMenu == menu) {
+                openMenu = null;
+            }
+            moreButton.notifyExpanded();
+            moreButton.invalidateAccessible();
+        });
+        menu.showFor(moreButton);
+        moreButton.notifyExpanded();
+        moreButton.invalidateAccessible();
     }
 
     /** Adds a vertical divider between items, inset per the bar's step. */
@@ -126,7 +402,12 @@ public final class ToolBar extends Widget<ToolBar> {
         float gapBetween = gapOf(t);
         float x = pad;
         float maxChildHeight = 0;
-        var items = children();
+        List<Widget<?>> items = new ArrayList<>();
+        for (Widget<?> item : items()) {
+            if (participates(item)) {
+                items.add(item);
+            }
+        }
         for (int i = 0; i < items.size(); i++) {
             // Height is UNBOUNDED here on purpose: this pass asks every item for its natural
             // height, since the bar's own height is derived from the tallest of them. Handing
@@ -150,24 +431,196 @@ public final class ToolBar extends Widget<ToolBar> {
         SizeTokens t = Theme.of(this).tokensFor(this);
         float pad = t.toolBarPad();
         float gapBetween = gapOf(t);
-        float x = pad;
         float innerH = Math.max(0, height() - 2 * pad);
+        pruneEntries();
+
+        List<Widget<?>> items = new ArrayList<>();
+        for (Widget<?> item : items()) {
+            if (participates(item)) {
+                items.add(item);
+            }
+        }
+        int n = items.size();
+        Size[] sizes = new Size[n];
+        for (int i = 0; i < n; i++) {
+            sizes[i] = items.get(i).measure(Constraints.loose(width(), innerH));
+        }
+        boolean[] out = new boolean[n];
+        boolean[] shown = shownWith(items, out);
+        // ADR 088 §2.3: everything fits as it always did, or items leave, lowest priority first
+        // and the trailing one first among equals, until the rest and the button fit.
+        if (usedWidth(sizes, shown, pad, gapBetween, 0) > width() + 0.5f) {
+            Size more = moreButton.measure(Constraints.loose(width(), innerH));
+            float buttonRoom = more.width() + gapBetween;
+            List<Integer> order = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                if (canLeave(items.get(i))) {
+                    order.add(i);
+                }
+            }
+            order.sort((a, b) -> {
+                int pa = entries.get(items.get(a)).priority;
+                int pb = entries.get(items.get(b)).priority;
+                return pa != pb ? Integer.compare(pa, pb) : Integer.compare(b, a);
+            });
+            for (int index : order) {
+                out[index] = true;
+                shown = shownWith(items, out);
+                if (usedWidth(sizes, shown, pad, gapBetween, buttonRoom) <= width() + 0.5f) {
+                    break;
+                }
+            }
+        }
+
+        int leaving = 0;
+        for (int i = 0; i < n; i++) {
+            if (out[i]) {
+                leaving++;
+            }
+        }
+        overflowCount = leaving;
+
+        // Apply: the bar's own visibility writes, heard by its observer as its own.
+        Widget<?> focused = scene() != null ? scene().focusedWidget() : null;
+        boolean focusMoved = false;
+        adjusting = true;
+        try {
+            for (int i = 0; i < n; i++) {
+                Widget<?> item = items.get(i);
+                Entry entry = entries.get(item);
+                if (shown[i]) {
+                    if (entry != null && entry.barHidden) {
+                        entry.barHidden = false;
+                        item.setVisible(true);
+                    }
+                } else if (item.isVisible()) {
+                    if (focused != null && isWithin(focused, item)) {
+                        focusMoved = true;
+                    }
+                    if (entry != null) {
+                        entry.barHidden = true;
+                    }
+                    item.setVisible(false);
+                }
+            }
+            boolean needed = leaving > 0 || (openMenu != null && openMenu.isOpen());
+            moreButton.setVisible(needed);
+            moreButton.setAccessibleIgnored(!needed);
+        } finally {
+            adjusting = false;
+        }
+
         // Resolved once for the whole pass: two resolutions that disagreed inside one layout
         // would put one item against the leading edge and its neighbour against the other.
         // onMeasure deliberately does not read it — that pass sums a width (pad + items + gaps
         // + pad), which is the same number in either direction, and a measure that mirrored
         // would only make the two passes disagree about how wide the bar is.
         boolean rtl = isRightToLeft();
-        for (Widget<?> item : children()) {
-            Size s = item.measure(Constraints.loose(width(), innerH));
+        float x = pad;
+        for (int i = 0; i < n; i++) {
+            if (!shown[i]) {
+                continue;
+            }
+            Size s = sizes[i];
             float cy = pad + (innerH - s.height()) / 2;
             // The cursor walk is untouched and only the placed coordinate is reflected, which is
             // why the gap arithmetic and the equal end pads fall out unchanged: the leading and
             // trailing pad are the same token, so the reflection needs no correction term. The
             // vertical centring has no side and does not move.
-            item.layoutBox(rtl ? width() - x - s.width() : x, cy, s.width(), s.height());
+            items.get(i).layoutBox(rtl ? width() - x - s.width() : x, cy, s.width(), s.height());
             x += s.width() + gapBetween;
         }
+        if (moreButton.isVisible()) {
+            Size s = moreButton.measure(Constraints.loose(width(), innerH));
+            float cy = pad + (innerH - s.height()) / 2;
+            // At the trailing end, after the last shown item, whichever way the bar reads.
+            float bx = Math.min(x, Math.max(pad, width() - pad - s.width()));
+            moreButton.layoutBox(rtl ? width() - bx - s.width() : bx, cy, s.width(), s.height());
+        }
+        if (focusMoved) {
+            // The keyboard is never left on an invisible widget: the commands it was on are now
+            // behind the button.
+            moreButton.requestFocus();
+        }
+    }
+
+    /** Whether {@code w} is {@code ancestor} or under it. */
+    private static boolean isWithin(Widget<?> w, Widget<?> ancestor) {
+        for (Widget<?> p = w; p != null; p = p.parent()) {
+            if (p == ancestor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Forgets the items the application took out of the bar, and stops watching them. */
+    private void pruneEntries() {
+        entries.entrySet().removeIf(e -> {
+            if (e.getKey().parent() == this) {
+                return false;
+            }
+            if (e.getValue().visibility != null) {
+                e.getValue().visibility.cancel();
+            }
+            return true;
+        });
+    }
+
+    /**
+     * Which items the bar shows when {@code out} have left: with none out, every item; otherwise
+     * every item not out, except a divider without a shown item on both sides of it, or right
+     * after another shown divider.
+     */
+    private static boolean[] shownWith(List<Widget<?>> items, boolean[] out) {
+        int n = items.size();
+        boolean[] shown = new boolean[n];
+        boolean anyOut = false;
+        for (boolean o : out) {
+            anyOut |= o;
+        }
+        if (!anyOut) {
+            // A bar that fits shows every item, its dividers wherever the application put them.
+            java.util.Arrays.fill(shown, true);
+            return shown;
+        }
+        int lastShown = -1;
+        for (int i = 0; i < n; i++) {
+            if (out[i]) {
+                continue;
+            }
+            boolean divider = items.get(i) instanceof Separator;
+            if (divider && (lastShown < 0 || items.get(lastShown) instanceof Separator)) {
+                continue;
+            }
+            shown[i] = true;
+            lastShown = i;
+        }
+        // A divider the shown run ends with has nothing after it.
+        for (int i = n - 1; i >= 0; i--) {
+            if (!shown[i]) {
+                continue;
+            }
+            if (items.get(i) instanceof Separator) {
+                shown[i] = false;
+            } else {
+                break;
+            }
+        }
+        return shown;
+    }
+
+    /** The width the shown items take, with the pads, the gaps and {@code extra} for the button. */
+    private static float usedWidth(Size[] sizes, boolean[] shown, float pad, float gap, float extra) {
+        float w = 2 * pad + extra;
+        int count = 0;
+        for (int i = 0; i < sizes.length; i++) {
+            if (shown[i]) {
+                w += sizes[i].width();
+                count++;
+            }
+        }
+        return w + Math.max(0, count - 1) * gap;
     }
 
     @Override

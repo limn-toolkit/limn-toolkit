@@ -232,6 +232,16 @@ public final class Checkbox extends Widget<Checkbox> {
         apply(!checked, Change.Origin.CODE);
     }
 
+    /**
+     * A menu row flipping the box as a click does, while it is enabled: what a tool bar's "More"
+     * menu runs for a box the bar moved into it. Package-private, for {@link ToolBar}.
+     */
+    void toggleAsUser() {
+        if (isEnabled()) {
+            toggleFromUser();
+        }
+    }
+
     /** A gesture flipping the box: the click, the key and the reader's toggle all land here. */
     private void toggleFromUser() {
         apply(!checked, Change.Origin.USER);

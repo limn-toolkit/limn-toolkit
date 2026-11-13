@@ -193,6 +193,27 @@ final class ComponentStrings {
     static final I18nString TAB_LIST_CURRENT =
             new I18nString("limn.tabbedPane.currentTab", "Current tab");
 
+    // ADR 088. A tool bar's "More" button: its caption is an ellipsis, which is no name, so this is
+    // its tooltip and what a reader calls it.
+    static final I18nString TOOLBAR_MORE =
+            new I18nString("limn.toolBar.more", "More");
+
+    // ADR 088. A selection bar's count, the number last as a plural string writes it, and its way
+    // out. The count is also the bar's name to a reader.
+    static final limn.i18n.PluralString SELECTION_COUNT = limn.i18n.PluralString.of(
+            "limn.selectionBar.count", "{0} selected", "{0} selected");
+    static final I18nString SELECTION_CLEAR =
+            new I18nString("limn.selectionBar.clear", "Clear selection");
+
+    // ADR 088. Breadcrumbs: the group's name, what the current level is described by, and the
+    // button that holds the levels that did not fit.
+    static final I18nString BREADCRUMBS_NAME =
+            new I18nString("limn.breadcrumbs.name", "Breadcrumb");
+    static final I18nString BREADCRUMBS_CURRENT =
+            new I18nString("limn.breadcrumbs.current", "Current page");
+    static final I18nString BREADCRUMBS_MORE =
+            new I18nString("limn.breadcrumbs.more", "Show hidden levels");
+
     // The close button a closable tab draws: a synthetic child with no text of its own.
     static final I18nString TAB_CLOSE =
             new I18nString("limn.tabbedPane.closeTab", "Close tab");
