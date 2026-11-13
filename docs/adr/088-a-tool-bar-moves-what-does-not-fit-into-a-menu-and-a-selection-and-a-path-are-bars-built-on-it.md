@@ -1,10 +1,10 @@
 # ADR 088: A tool bar moves what does not fit into a menu, and a selection and a path are bars built on it
 
-- **Status:** Accepted, 2026-11-13. The owner asked for the three pieces together
+- **Status:** Accepted and implemented, 2026-11-13. The owner asked for the three pieces together
   (a tool bar that overflows, a bar of actions over a selection, breadcrumbs) and approved writing
   this record and building it in one round; the questions of section 6 were decided by their
-  recommendations so the build could proceed, and stand until the owner answers otherwise. Owed:
-  the reader runs of section 8.
+  recommendations so the build could proceed, and stand until the owner answers otherwise. Built
+  the same day (section 9). Owed: the reader runs of section 8.
 - **Date:** 2026-11-13
 - **Scope:** `ToolBar` when its items are wider than the box it is given; a new `SelectionBar`
   over the rows of a `Table`, a `ListView` or a `Tree`; a new `Breadcrumbs`.
@@ -120,8 +120,9 @@ menu mirrors itself.
 
 ### 2.5 Readers, keys and focus
 
-- **Tree:** the bar stays one `TOOL_BAR`. A moved item is invisible and leaves the tree, as an
-  invisible widget does; the button is the bar's last child, a `BUTTON` with the `POPUP_OWNER`
+- **Tree:** the bar stays one `TOOL_BAR`. A moved item is published as an invisible node, as
+  any invisible widget is, which readers skip; the button is out of the tree while everything
+  fits, so a bar that fits publishes exactly what it did, and otherwise is the bar's last child, a `BUTTON` with the `POPUP_OWNER`
   shape (`HAS_POPUP`, expanded while the menu is open, `EXPAND`/`COLLAPSE`), which is the tab
   strip's list button's shape. Every moved command is reachable by a reader through it, as a
   `MENU_ITEM` with its name and state.
@@ -299,3 +300,28 @@ The reader runs CONTRIBUTING asks of a component that publishes something new: u
 VoiceOver and Orca, the "More" button and its menu, the selection bar's name and its announced
 count, the breadcrumbs' group, the current page's description and the "…" button's description.
 None was run for this record; they are owed.
+
+## 9. Built, 2026-11-13
+
+On `feat/toolbar-overflow-selection-bar-breadcrumbs`, as the sections above say. Where the build
+had to choose what the text left open:
+
+- **`Button`** gained a package-private popup-owner hook, the one a popover already used, so the
+  "More" and "…" buttons publish the `POPUP_OWNER` shape with no public API; a package-private
+  press, so a menu row presses a button the way a click does (`INVOKED`/`USER`, `onAction`); and
+  `Checkbox` a package-private toggle as the user's.
+- **`ToolBar`** no longer gives room to an item the application hid; it did, which nothing relied
+  on. A bar that fits shows its dividers wherever the application put them, edges included; the
+  dropping of section 2.3 applies only while an item is out. The "…" is placed after the last shown
+  item, not pushed to the far end of a bar wider than its items.
+- **`SelectionBar`** is transparent to readers by ADR 039's predicate: it declares nothing, and its
+  tool bar, named by the count, is the node. The count is set as text when the selection changes,
+  so a language switched while rows stay selected shows the old count's words until the next
+  change.
+- **`Breadcrumbs`** shows a level that is an `I18nString` as it, following the language, when no
+  text function is set.
+- **Tests:** `ToolBarOverflowTest`, `ToolBarOverflowAccessibilityTest`, `SelectionBarTest`,
+  `BreadcrumbsTest`, `BreadcrumbsAccessibilityTest`; rows in `DamageContractTest`,
+  `NotificationContractTest` and `NonTextContrastAuditTest`, and `SelectionBar` on the coverage
+  test's transparent list. The Showcase's Basics page shows breadcrumbs over its form, its Table page
+  a selection bar over the stock, and the widgets guide a section on the three.

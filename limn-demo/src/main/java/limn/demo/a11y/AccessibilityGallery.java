@@ -56,6 +56,7 @@ import limn.components.TextField;
 import limn.components.Validation;
 import limn.components.Theme;
 import limn.components.ToolBar;
+import limn.components.Breadcrumbs;
 import limn.components.VideoView;
 import limn.components.Viewport3D;
 import limn.components.chart.BarChart;
@@ -725,6 +726,9 @@ public final class AccessibilityGallery {
                 new Entry("Tool bar", List.of(ToolBar.class),
                         List.of(Role.TOOL_BAR, Role.BUTTON, Role.SEPARATOR),
                         AccessibilityGallery::toolBar),
+                new Entry("Breadcrumbs", List.of(Breadcrumbs.class),
+                        List.of(Role.GROUP, Role.BUTTON, Role.LABEL),
+                        AccessibilityGallery::breadcrumbs),
                 new Entry("Image with a description", List.of(ImageView.class),
                         List.of(Role.IMAGE),
                         AccessibilityGallery::images),
@@ -1742,6 +1746,14 @@ public final class AccessibilityGallery {
         bar.addSeparator();
         bar.addItem(iconButton("Insert link"));
         page.add(bar);
+        return new Built(page);
+    }
+
+    private static Built breadcrumbs() {
+        Column page = page();
+        Breadcrumbs<String> crumbs = new Breadcrumbs<>();
+        crumbs.setPath(List.of("Clients", "ACME", "Order 123"));
+        page.add(crumbs);
         return new Built(page);
     }
 

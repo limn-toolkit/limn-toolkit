@@ -3,6 +3,7 @@ package limn.demo;
 import limn.components.Avatar;
 import limn.components.AvatarGroup;
 import limn.components.Badge;
+import limn.components.Breadcrumbs;
 import limn.components.Button;
 import limn.components.ButtonGroup;
 import limn.components.Checkbox;
@@ -52,6 +53,7 @@ final class BasicsScene {
     static Widget<?> content() {
         TextField name = new TextField().setText("Halcyon Foods").setLeadingIcon(Tabler.outline("building"));
         Column page = Page.column();
+        page.add(breadcrumbs());
         page.add(toolbar());
         page.add(Page.section(Text.CUSTOMER));
         page.add(customer(name));
@@ -70,7 +72,22 @@ final class BasicsScene {
         return Page.narrow(760, page);
     }
 
-    /** The record's commands, named for whoever cannot see their icons, and a search at the end. */
+    /**
+     * Where the form is: the customers, and this one. Going back is reported; the last level is
+     * the page itself.
+     */
+    private static Widget<?> breadcrumbs() {
+        Breadcrumbs<I18nString> crumbs = new Breadcrumbs<>();
+        crumbs.setPath(java.util.List.of(BidiScene.Text.CUSTOMERS, I18nString.literal("Halcyon Foods")));
+        crumbs.onNavigate(level -> Page.report(level.get()));
+        return crumbs;
+    }
+
+    /**
+     * The record's commands, named for whoever cannot see their icons, and a search at the end.
+     * In a narrow window the commands the bar has no room for move into its "More" menu, the
+     * export first.
+     */
     private static Widget<?> toolbar() {
         ToolBar bar = new ToolBar();
         bar.addItem(tool("user-plus", Text.NEW));

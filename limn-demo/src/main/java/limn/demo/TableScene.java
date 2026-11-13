@@ -7,6 +7,7 @@ import limn.components.Label;
 import limn.components.Menu;
 import limn.components.PopupMenu;
 import limn.components.ProgressBar;
+import limn.components.SelectionBar;
 import limn.components.SelectionMode;
 import limn.components.table.Column;
 import limn.components.table.SortOrder;
@@ -307,8 +308,17 @@ final class TableScene {
         tools.add(busy);
         tools.add(Page.row(8, summaryLabel, summary));
 
+        // ---- what the selected rows can do: shown over the rows while some are selected, in
+        // place of nothing
+        SelectionBar selection = new SelectionBar(table);
+        selection.addAction(new Button(BasicsScene.Text.EXPORT).setStyle(Button.Style.TERTIARY)
+                .onAction(() -> Page.report(BasicsScene.Text.EXPORT.get())));
+        selection.addAction(new Button(BasicsScene.Text.PRINT).setStyle(Button.Style.TERTIARY)
+                .onAction(() -> Page.report(BasicsScene.Text.PRINT.get())));
+
         limn.scene.layout.Column page = Page.column();
         page.add(tools);
+        page.add(selection);
         page.add(Expanded.of(table));
         return new Parts(page, table, product);
     }
