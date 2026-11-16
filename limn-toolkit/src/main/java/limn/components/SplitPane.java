@@ -118,8 +118,8 @@ public final class SplitPane extends Widget<SplitPane> {
 
     private SplitPane(Orientation orientation, Widget<?> first, Widget<?> second) {
         this.orientation = orientation;
-        this.firstPane = new Pane(Objects.requireNonNull(first, "first"));
-        this.secondPane = new Pane(Objects.requireNonNull(second, "second"));
+        this.firstPane = new Pane(Objects.requireNonNull(first, "first"), true);
+        this.secondPane = new Pane(Objects.requireNonNull(second, "second"), false);
         this.divider = new Divider(); // after `orientation`: it reads it for its cursor
         // Between the panes, where it is on screen, so Tab and a reader meet it there: added
         // last it came after the second pane's whole subtree, and in a split inside a split the
@@ -427,6 +427,12 @@ public final class SplitPane extends Widget<SplitPane> {
         widget.layoutBox(x, y, w, h);
     }
 
+    /** A pane lets a focus ring hang past the split's outer edges; damage has to reach it. */
+    @Override
+    protected float paintOutset() {
+        return Strokes.FOCUS_RING_OUTSET;
+    }
+
     @Override
     protected void onAccessibility(Accessibility a) {
         // The role and nothing else, and the role is the whole of the reason: a split declares no
@@ -448,10 +454,20 @@ public final class SplitPane extends Widget<SplitPane> {
      * One side of the split. Exists to clip: a pane is a region, and a child that
      * overflows its region has to stop at the gutter rather than paint into the
      * other pane, which is what "two panes" means to whoever is looking at it.
+     *
+     * <p><b>Only the side facing the other pane is cut at the box.</b> On its three other sides
+     * the clip reaches {@link Strokes#FOCUS_RING_OUTSET} past it, so a control laid flush against
+     * the split's outer edge (a page's tool row at the top of its pane) has its focus ring drawn
+     * whole. Until it did, every page put in a pane needed a padding of the ring's reach at its
+     * top, and a page that forgot it showed its buttons' rings cut. Nothing but what a widget
+     * paints past its own box lands in that band: the content is laid out in the pane's box.
      */
-    private static final class Pane extends Widget<Pane> {
+    private final class Pane extends Widget<Pane> {
 
-        Pane(Widget<?> content) {
+        private final boolean first;
+
+        Pane(Widget<?> content, boolean first) {
+            this.first = first;
             add(content);
         }
 
@@ -475,13 +491,49 @@ public final class SplitPane extends Widget<SplitPane> {
             return true; // partial rendering clamps a pane's damage to the pane
         }
 
+        /** Which physical side faces the other pane: 0 left, 1 top, 2 right, 3 bottom. */
+        private int dividerSide() {
+            if (orientation == Orientation.VERTICAL) {
+                return first ? 3 : 1;
+            }
+            boolean towardRight = first != SplitPane.this.isRightToLeft();
+            return towardRight ? 2 : 0;
+        }
+
+        @Override
+        protected float clipX(Widget<?> child) {
+            return dividerSide() == 0 ? 0 : -Strokes.FOCUS_RING_OUTSET;
+        }
+
+        @Override
+        protected float clipY(Widget<?> child) {
+            return dividerSide() == 1 ? 0 : -Strokes.FOCUS_RING_OUTSET;
+        }
+
+        @Override
+        protected float clipWidth(Widget<?> child) {
+            return width() - clipX(child) + (dividerSide() == 2 ? 0 : Strokes.FOCUS_RING_OUTSET);
+        }
+
+        @Override
+        protected float clipHeight(Widget<?> child) {
+            return height() - clipY(child) + (dividerSide() == 3 ? 0 : Strokes.FOCUS_RING_OUTSET);
+        }
+
+        /** The ring's reach past the three sides the clip lets it hang over. */
+        @Override
+        protected float paintOutset() {
+            return Strokes.FOCUS_RING_OUTSET;
+        }
+
         @Override
         protected void paintChildren(Canvas canvas) {
             // In a finally: the pane below is an arbitrary subtree and a throw in it unwinds
             // through here, leaving the clip pushed and the frame unbalanced.
             canvas.save();
             try {
-                canvas.clipRect(0, 0, width(), height());
+                Widget<?> content = content();
+                canvas.clipRect(clipX(content), clipY(content), clipWidth(content), clipHeight(content));
                 super.paintChildren(canvas);
             } finally {
                 canvas.restore();

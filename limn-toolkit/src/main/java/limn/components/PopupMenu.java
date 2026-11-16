@@ -449,6 +449,7 @@ public final class PopupMenu {
         }
         open = true;
         this.owner = ownerScene;
+        limn.components.internal.NestedPopups.opened(nestedMember);
         if (host != null) {
             // Hung from the widget it was shown at, as a popover is: left open over a widget that
             // went, it would hold the keyboard and every press, and its rows act on what left.
@@ -514,6 +515,7 @@ public final class PopupMenu {
             return;
         }
         open = false;
+        limn.components.internal.NestedPopups.closed(nestedMember);
         if (anchorLeaves != null) {
             anchorLeaves.cancel();
             anchorLeaves = null;
@@ -950,10 +952,34 @@ public final class PopupMenu {
         }
         boolean ownerFocused = owner != null && owner.isWindowFocused();
         boolean menuFocused = popupScene != null && popupScene.isWindowFocused();
-        if (!ownerFocused && !menuFocused) {
+        if (!ownerFocused && !menuFocused
+                && !limn.components.internal.NestedPopups.keyboardInside(popupScene)) {
+            Scene from = owner;
             close();
+            // A popover this menu was opened from heard no blur of its own while the menu had the
+            // keyboard: it asks again now that the menu is down.
+            limn.components.internal.NestedPopups.nestedClosedOnBlur(from);
         }
     }
+
+    /** This menu as the registry of open popups sees it, so a popover it opens from stays. */
+    private final limn.components.internal.NestedPopups.Member nestedMember =
+            new limn.components.internal.NestedPopups.Member() {
+                @Override
+                public @Nullable Scene ownerScene() {
+                    return owner;
+                }
+
+                @Override
+                public @Nullable Scene ownScene() {
+                    return popupScene;
+                }
+
+                @Override
+                public void recheckFocus() {
+                    closeUnlessRefocused();
+                }
+            };
 
     /**
      * Native mode: re-fit the window to the (already repositioned) cascade after a

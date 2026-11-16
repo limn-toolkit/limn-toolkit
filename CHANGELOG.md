@@ -8,7 +8,42 @@ Maven Central say which number that was.
 
 ## After 1.2.0
 
+### Added
+
+- A `ToolBar` narrower than its items moves them into a "More" menu instead of drawing them past
+  its edge (ADR 088). Items leave lowest priority first (`setOverflowPriority`), and the trailing
+  one first among equals; `setPinned` keeps one in the bar. A `Button` becomes a menu row that
+  presses it, a `Checkbox` a check row that toggles it, a `Separator` a divider dropped at either
+  end; any other widget stays unless `addItem(item, overflowItem)` says what it is in a menu. The
+  button is a quiet three-dot icon at the trailing end in either direction, named "More" for a reader, and a
+  bar that fits lays out and reads exactly as before.
+- `SelectionBar`: "3 selected", the application's actions and a clear, over the rows a `Table`, a
+  `ListView` or a `Tree` has selected. It goes above the rows, not over a table's header, tinted in
+  the accent so the screen reads as being in a mode: the close leads, then the count (the
+  language's plural, which names the bar for a reader), "Select all" while the selection is
+  partial, and the actions, which overflow into the bar's menu while the count and the close stay.
+  Idle content swaps with it in one box so the rows do not move; Escape inside it clears, and the
+  keyboard goes back to the rows when the selection is gone.
+- `Breadcrumbs`: a path whose levels but the last go back through `onNavigate`, each with an
+  optional icon (`setIconFunction`), with middle levels collapsing into a "…" menu when they do not
+  fit, chevrons that point along the reading direction, and a group named "Breadcrumb" for a reader
+  whose current level is described "Current page".
+- The Showcase shows them at work: a document's tool bar whose width a slider sets on the Basics
+  page, breadcrumbs and a selection bar over the shared drive on the Trees page, and a selection bar
+  whose Delete removes rows on the Table page.
+
 ### Fixed
+
+- A `ToolBar` no longer gives room to an item the application hid with `setVisible(false)`.
+- A combo box or a menu opened inside a popover keeps the popover open while it has the keyboard:
+  where a click gives the list's window the keyboard, as on macOS, the popover closed on losing it,
+  took the list down before the click chose its row, and the Showcase's status filter on the Orders
+  page kept nothing; a `PopupMenu` shown from a button in a popover took the keyboard as it opened
+  and closed the popover under it. A popup now counts a popup or a menu opened from inside it
+  holding the keyboard as its own, and asks again when that one closes.
+- A control flush against a `SplitPane`'s outer edge has its focus ring drawn whole: a pane cut its
+  content at its box on every side, which on the Showcase's Orders page cut the top of the Filter,
+  Mark as paid and New order buttons' rings. A pane now cuts only on the side facing the other.
 
 - The Showcase's Drawing page opens the Drawing guide from its documentation link; it opened the
   section of the custom-widgets guide that described the canvas before that guide was written.

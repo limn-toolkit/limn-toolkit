@@ -112,6 +112,26 @@ group is one group described by every name, the hidden ones included.
 
 {% snippet guide:avatars %}
 
+## Tool bars, selections and paths
+
+A `ToolBar` lays its items out from the leading edge, and when the box it is given is narrower
+than they are, it moves the ones that do not fit into a "More" menu behind a quiet three-dot button
+at its trailing end. Items leave lowest `setOverflowPriority` first, and the trailing one first among
+equals; `setPinned` keeps one in the bar. A button becomes a menu row that presses it and a check
+box a check row; any other widget stays in the bar unless `addItem(item, overflowItem)` says what
+it is in a menu.
+
+A `SelectionBar` goes above a `Table`, a `ListView` or a `Tree` and shows, while rows are
+selected, a close that clears the selection, how many ("3 selected", in the language's plural),
+"Select all" while the selection is partial, and the actions you add with `addAction`, on a bar
+tinted in the accent. Give it the tool bar the screen shows over its
+rows with `setIdleContent`, and it swaps the two in one box so the rows do not move.
+
+`Breadcrumbs` show where a screen is, root first. Every level but the last is a button that calls
+`onNavigate` with it; when they do not fit, the middle levels collapse into a "…" menu. A level
+that is an `I18nString` follows the language; `setTextFunction` writes any other, and
+`setIconFunction` gives a level an icon.
+
 ## Where null is allowed
 
 Every public signature says whether it takes or answers `null`, in

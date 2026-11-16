@@ -275,6 +275,7 @@ public final class AnchoredPopup {
             return;
         }
         open = true;
+        NestedPopups.opened(member);
         presentation++;
         ownerScene = scene;
         // Here and not in each component's onDetached, which a component that is no widget has no
@@ -540,10 +541,37 @@ public final class AnchoredPopup {
         Scene scene = ownerScene;
         boolean ownerFocused = scene != null && scene.isWindowFocused();
         boolean popupFocused = popupScene != null && popupScene.isWindowFocused();
-        if (!ownerFocused && !popupFocused) {
+        // A popup opened from inside this one holding the keyboard is still this one's: a click
+        // in a combo box's list inside a popover makes the list's window the focused one, and the
+        // popover closing on that took the list down before the click chose its row.
+        if (!ownerFocused && !popupFocused && !aNestedPopupIsFocused()) {
             host.dismiss(Change.Origin.ADJUSTMENT);
+            NestedPopups.nestedClosedOnBlur(scene);
         }
     }
+
+    /** Whether a popup opened from this one's window, or from one opened from that, has the keyboard. */
+    private boolean aNestedPopupIsFocused() {
+        return NestedPopups.keyboardInside(popupScene);
+    }
+
+    /** This popup as the registry of open popups sees it. */
+    private final NestedPopups.Member member = new NestedPopups.Member() {
+        @Override
+        public @Nullable Scene ownerScene() {
+            return ownerScene;
+        }
+
+        @Override
+        public @Nullable Scene ownScene() {
+            return popupScene;
+        }
+
+        @Override
+        public void recheckFocus() {
+            closeUnlessRefocused();
+        }
+    };
 
     /**
      * Its anchor left the window or stopped being shown: the component closes it as an
@@ -577,6 +605,7 @@ public final class AnchoredPopup {
             return;
         }
         open = false;
+        NestedPopups.closed(member);
         boolean leaving = anchorGone;
         anchorGone = false;
         // What this presentation holds comes off the fields before any application code can run:

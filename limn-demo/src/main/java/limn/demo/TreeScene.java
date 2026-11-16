@@ -477,6 +477,12 @@ final class TreeScene {
             }
 
             /** Where it is, from the top of the drive: "Finance › Invoices". */
+            /** The name, which is what a breadcrumb writes for a level that is not a string. */
+            @Override
+            public String toString() {
+                return name;
+            }
+
             String location() {
                 StringBuilder path = new StringBuilder();
                 for (Entry at = parent; at != null; at = at.parent) {
@@ -715,8 +721,60 @@ final class TreeScene {
             side.add(new Card(details));
             panes.add(limn.scene.layout.Expanded.of(side, 1));
 
+            // ---- where the lead of the selection is, as a path back up to the drive: a level goes
+            // there, choosing that folder; the drive clears the selection
+            limn.components.Breadcrumbs<Object> where = new limn.components.Breadcrumbs<>();
+            where.setIconFunction(level -> level instanceof Entry entry ? entry.icon()
+                    : TablerDocument.FOLDERS.icon());
+            where.onNavigate(level -> {
+                if (level instanceof Entry entry) {
+                    tree.setSelected(entry);
+                    tree.expand(entry);
+                    tree.requestFocus();
+                } else {
+                    tree.clearSelection();
+                }
+            });
+            Runnable located = () -> {
+                List<Entry> chosen = tree.selectedNodes();
+                List<Object> path = new java.util.ArrayList<>();
+                for (Entry at = chosen.isEmpty() ? null : chosen.get(0); at != null; at = at.parent) {
+                    path.add(0, at);
+                }
+                path.add(0, Text.DRIVE);
+                where.setPath(path);
+            };
+            tree.observeChanges((source, change) -> {
+                if (change.aspect() == limn.scene.Change.Aspect.SELECTION) {
+                    located.run();
+                }
+            });
+            located.run();
+
+            // ---- what the chosen files can be done with, over the tree while some are chosen;
+            // the hint in its place while none is, so the tree does not move
+            limn.components.SelectionBar chosenBar = new limn.components.SelectionBar(tree);
+            chosenBar.setIdleContent(Page.hint(Text.HINT));
+            chosenBar.addAction(new Button(Text.OPEN).setStyle(Button.Style.TERTIARY)
+                    .onAction(() -> {
+                        List<Entry> chosen = tree.selectedNodes();
+                        Page.report(chosen.size() == 1 ? Text.OPENED.format(chosen.get(0).name)
+                                : Text.OPENED_MANY.format(chosen.size()));
+                    }));
+            chosenBar.addAction(new Button(Text.SHARE).setStyle(Button.Style.TERTIARY)
+                    .onAction(() -> {
+                        List<Entry> chosen = tree.selectedNodes();
+                        if (!chosen.isEmpty()) {
+                            Page.report(Text.SHARED.format(chosen.get(0).name));
+                        }
+                    }));
+            chosenBar.addSeparator();
+            chosenBar.addAction(new Button(IconsScene.Text.ARCHIVE).setStyle(Button.Style.TERTIARY)
+                    .onAction(() -> Page.report(IconsScene.Text.ARCHIVE.get())));
+
             Column page = Page.column();
-            page.add(Page.hint(Text.HINT));
+            page.add(where);
+            page.add(chosenBar);
             page.add(limn.scene.layout.Expanded.of(panes, 1));
             return page;
         }

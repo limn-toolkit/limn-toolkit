@@ -256,6 +256,8 @@ class DamageContractTest extends ComponentTestBase {
                     new Avatar("Eva Melo")).setMaxShown(2), pointer()),
             inert("Badge", () -> new Badge("Paid").setTone(Tone.SUCCESS),
                     "a status: nothing to press, focus or hover"),
+            inert("Breadcrumbs", () -> new Breadcrumbs<String>().setPath(java.util.List.of("Clients", "ACME")),
+                    "buttons and a label, each with its own row here, and chevrons that are paint"),
             natural("Button", () -> new Button("Go"), both()),
             // An activated card with a footer (ADR 073 §2.10): the hover, the press and the focus
             // repaint the clicked area and its ring; that the pointer in the footer's band repaints
@@ -385,6 +387,8 @@ class DamageContractTest extends ComponentTestBase {
             inert("TokenColumn", TokenColumn::new, "a layout: it draws nothing"),
             inert("TokenPadding", () -> new TokenPadding(new Plain()), "a layout: it draws nothing"),
             inert("TokenRow", TokenRow::new, "a layout: it draws nothing"),
+            inert("SelectionBar", () -> new SelectionBar(new ListView<String>(Label::new)),
+                    "a tool bar of other widgets, each with its own row here"),
             inert("ToolBar", ToolBar::new, "a row of other widgets, each with its own row here"),
             inert("VideoView", VideoView::new,
                     "a surface: it has no gesture of its own, and its transport is MediaControls"),

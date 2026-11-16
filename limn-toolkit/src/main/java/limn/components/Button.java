@@ -291,10 +291,10 @@ public final class Button extends Widget<Button> {
     @Override
     protected void handleUserChange(Change.Aspect aspect) {
         if (aspect == Change.Aspect.INVOKED) {
-            if (popover != null) {
-                // The press opens the popover attached to this button, or closes it while open,
+            PopupOwnerAccessibility.Host owner = popupOwner();
+            if (owner != null) {
+                // The press opens the popup attached to this button, or closes it while open,
                 // before the application's own handler hears the press.
-                PopupOwnerAccessibility.Host owner = popover.ownerShape();
                 if (owner.isOpen()) {
                     owner.close();
                 } else {
@@ -319,6 +319,37 @@ public final class Button extends Widget<Button> {
     /** @return the popover attached to this button, or null */
     @Nullable Popover attachedPopover() {
         return popover;
+    }
+
+    /**
+     * A popup of the toolkit's own that this button opens, a tool bar's "More" menu or a
+     * breadcrumb's hidden levels: the button then publishes the shape a popover gives it. Never
+     * set together with a popover; package-private, for {@link ToolBar} and {@link Breadcrumbs}.
+     */
+    private PopupOwnerAccessibility.@Nullable Host menuOwner;
+
+    /** @param owner the popup this button opens and closes, or {@code null} for none */
+    void attachMenuOwner(PopupOwnerAccessibility.@Nullable Host owner) {
+        this.menuOwner = owner;
+        invalidateAccessible();
+    }
+
+    /** @return the popover's owner shape, or the toolkit's own popup's, or null */
+    private PopupOwnerAccessibility.@Nullable Host popupOwner() {
+        return popover != null ? popover.ownerShape() : menuOwner;
+    }
+
+    /**
+     * Presses this button as a click does, when it is enabled and accepts a press: what a tool
+     * bar's menu row runs for a button the bar moved into its menu. Package-private.
+     */
+    void pressAsUser() {
+        LeafActionAccessibility.perform(leafHost, Accessible.Action.PRESS);
+    }
+
+    /** @return the leading icon, or null; package-private, for a tool bar's menu row */
+    @Nullable Icon iconInternal() {
+        return icon;
     }
 
     /** Called by {@link Popover} alone, which has let go of any popover this button held. */
@@ -629,11 +660,12 @@ public final class Button extends Widget<Button> {
         limn.i18n.internal.AccessMarks.Parsed caption = shown();
         a.name(caption.text(), marked.witness(), Accessible.NameFrom.CONTENT);
         a.accessKey(marked.binding());
-        if (popover != null) {
+        PopupOwnerAccessibility.Host owner = popupOwner();
+        if (owner != null) {
             // A button that opens a popover is a POPUP_OWNER ahead of a leaf (ADR 045 §3), the
             // shape a tab strip's list button has: HAS_POPUP, the expand facet, and EXPAND or
             // COLLAPSE by state in place of PRESS.
-            PopupOwnerAccessibility.describe(a, popover.ownerShape().isOpen());
+            PopupOwnerAccessibility.describe(a, owner.isOpen());
             return;
         }
         // The LEAF_ACTION shape, written once (ADR 045 §3): PRESS exactly while accepted.
@@ -658,8 +690,9 @@ public final class Button extends Widget<Button> {
      */
     @Override
     protected boolean onAccessibilityAction(Accessible.Action verb, Accessible.Argument arg) {
-        if (popover != null) {
-            return isEnabled() && PopupOwnerAccessibility.perform(popover.ownerShape(), verb);
+        PopupOwnerAccessibility.Host owner = popupOwner();
+        if (owner != null) {
+            return isEnabled() && PopupOwnerAccessibility.perform(owner, verb);
         }
         return LeafActionAccessibility.perform(leafHost, verb);
     }
