@@ -35,6 +35,11 @@ Maven Central say which number that was.
 ### Fixed
 
 - A `ToolBar` no longer gives room to an item the application hid with `setVisible(false)`.
+- A combo box inside a popover keeps the choice a click makes in its list: where a click gives the
+  list's window the keyboard, as on macOS, the popover closed on losing it, took the list down
+  before the click chose its row, and the Showcase's status filter on the Orders page kept nothing.
+  A popup now counts a popup opened from inside it holding the keyboard as its own, and asks again
+  when that one closes.
 - A control flush against a `SplitPane`'s outer edge has its focus ring drawn whole: a pane cut its
   content at its box on every side, which on the Showcase's Orders page cut the top of the Filter,
   Mark as paid and New order buttons' rings. A pane now cuts only on the side facing the other.
