@@ -3,7 +3,7 @@ package limn.demo;
 import limn.components.Avatar;
 import limn.components.AvatarGroup;
 import limn.components.Badge;
-import limn.components.Breadcrumbs;
+import limn.components.Slider;
 import limn.components.Button;
 import limn.components.ButtonGroup;
 import limn.components.Checkbox;
@@ -53,7 +53,6 @@ final class BasicsScene {
     static Widget<?> content() {
         TextField name = new TextField().setText("Halcyon Foods").setLeadingIcon(Tabler.outline("building"));
         Column page = Page.column();
-        page.add(breadcrumbs());
         page.add(toolbar());
         page.add(Page.section(Text.CUSTOMER));
         page.add(customer(name));
@@ -67,20 +66,11 @@ final class BasicsScene {
         page.add(actions(name));
         page.add(Page.section(Text.BUTTON_STYLES));
         page.add(buttonStyles());
+        page.add(Page.section(Text.OVERFLOW));
+        page.add(overflowingToolBar());
         page.add(Page.section(Text.STATUS_PEOPLE));
         page.add(statusAndPeople());
         return Page.narrow(760, page);
-    }
-
-    /**
-     * Where the form is: the customers, and this one. Going back is reported; the last level is
-     * the page itself.
-     */
-    private static Widget<?> breadcrumbs() {
-        Breadcrumbs<I18nString> crumbs = new Breadcrumbs<>();
-        crumbs.setPath(java.util.List.of(BidiScene.Text.CUSTOMERS, I18nString.literal("Halcyon Foods")));
-        crumbs.onNavigate(level -> Page.report(level.get()));
-        return crumbs;
     }
 
     /**
@@ -105,6 +95,81 @@ final class BasicsScene {
         row.add(Expanded.spacer(1));
         row.add(new SizedBox(260, SizedBox.UNSET, search));
         return row;
+    }
+
+    /**
+     * A document's commands in a bar whose width a slider sets: narrowed, the commands it has no
+     * room for move into its "…" menu, the trailing ones first, Save last of all because it is
+     * the one that matters; the two toggles become check rows and the dividers at the edge of
+     * what left are dropped.
+     */
+    private static Widget<?> overflowingToolBar() {
+        ToolBar bar = new ToolBar();
+        Button save = new Button(ShowcaseStrings.ACTION_SAVE).setIcon(Tabler.outline("device-floppy"));
+        save.onAction(() -> Page.report(ShowcaseStrings.ACTION_SAVE.get()));
+        bar.addItem(save);
+        bar.setOverflowPriority(save, 10);
+        bar.addItem(command("copy", Text.DUPLICATE));
+        bar.addItem(command("printer", Text.PRINT));
+        bar.addItem(command("file-export", Text.EXPORT));
+        bar.addSeparator();
+        Checkbox bold = new Checkbox(BidiScene.Text.BOLD).setChecked(true);
+        bold.onChange(on -> Page.report(BidiScene.Text.BOLD.get()));
+        Checkbox italic = new Checkbox(BidiScene.Text.ITALIC);
+        italic.onChange(on -> Page.report(BidiScene.Text.ITALIC.get()));
+        bar.addItem(bold);
+        bar.addItem(italic);
+        bar.addSeparator();
+        bar.addItem(command("archive", IconsScene.Text.ARCHIVE));
+        Button delete = command("trash", Text.DELETE).setDestructive(true);
+        bar.addItem(delete);
+
+        Narrowed narrowed = new Narrowed(bar);
+        Slider width = new Slider(0.3f, 1f).setValue(1f);
+        width.setAccessibleName(Text.BAR_WIDTH);
+        width.onChange(narrowed::setFraction);
+        Column column = new Column();
+        column.gap(10).crossAlignment(Flex.CrossAlignment.STRETCH);
+        column.add(Page.hint(Text.OVERFLOW_HINT));
+        column.add(Page.row(12, new Label(Text.BAR_WIDTH).setLabelFor(width),
+                Expanded.of(width, 1)));
+        column.add(narrowed);
+        return column;
+    }
+
+    /** A command with its icon and its words, as a document's tool bar shows them. */
+    private static Button command(String icon, I18nString name) {
+        Button button = new Button(name).setStyle(Button.Style.TERTIARY).setIcon(Tabler.outline(icon));
+        button.onAction(() -> Page.report(name.get()));
+        return button;
+    }
+
+    /** Lays its child out at a share of its own width, which the slider above it sets. */
+    private static final class Narrowed extends Widget<Narrowed> {
+        private float fraction = 1f;
+
+        Narrowed(Widget<?> child) {
+            add(child);
+        }
+
+        void setFraction(float value) {
+            fraction = Math.max(0.05f, Math.min(1f, value));
+            markNeedsLayout();
+        }
+
+        @Override
+        protected limn.scene.Size onMeasure(limn.scene.Constraints constraints) {
+            limn.scene.Size child = children().get(0).measure(limn.scene.Constraints.loose(
+                    constraints.maxWidth() * fraction, constraints.maxHeight()));
+            return constraints.constrain(constraints.maxWidth(), child.height());
+        }
+
+        @Override
+        protected void onLayout() {
+            float w = width() * fraction;
+            limn.scene.Size child = children().get(0).measure(limn.scene.Constraints.loose(w, height()));
+            children().get(0).layoutBox(isRightToLeft() ? width() - w : 0, 0, w, child.height());
+        }
     }
 
     private static Button tool(String icon, I18nString name) {
@@ -533,6 +598,11 @@ final class BasicsScene {
         static final I18nString SAVE = new I18nString("showcase.inputs.save", "Save &customer");
         static final I18nString SAVE_NEW = new I18nString("showcase.inputs.saveNew", "Save and &add another");
         static final I18nString DELETE = new I18nString("showcase.inputs.delete", "Delete");
+        static final I18nString OVERFLOW =
+                new I18nString("showcase.inputs.overflow", "A tool bar narrower than its commands");
+        static final I18nString OVERFLOW_HINT = new I18nString("showcase.inputs.overflowHint",
+                "Narrow the bar: what does not fit moves into its … menu, the last commands first and Save last of all.");
+        static final I18nString BAR_WIDTH = new I18nString("showcase.inputs.barWidth", "Bar width");
         static final I18nString SAVED = new I18nString("showcase.inputs.saved", "Saved {0}");
 
         static final I18nString BUTTON_STYLES = new I18nString("showcase.inputs.buttonStyles", "Button styles");

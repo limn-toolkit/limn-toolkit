@@ -325,3 +325,35 @@ had to choose what the text left open:
   `NotificationContractTest` and `NonTextContrastAuditTest`, and `SelectionBar` on the coverage
   test's transparent list. The Showcase's Basics page shows breadcrumbs over its form, its Table page
   a selection bar over the stock, and the widgets guide a section on the three.
+
+## 10. Revised, 2026-11-16, after the owner tried the Showcase
+
+The owner found the three weak in use and in the Showcase. What changed:
+
+- **The "More" and the breadcrumbs' "…" are a three-dot icon** (`icons/more.svg`), not the
+  ellipsis as a caption: drawn at the body size the character read as a stray dot. Still no
+  direction to mirror; still named "More" and "Show hidden levels".
+- **The selection bar reads as a mode.** Its tool bar is tinted in the accent with an accent
+  edge (`ToolBar`'s package-private accent), the clear button leads as an icon-only close (the
+  search field's glyph) where a mode's bar keeps its way out, then the count, then "Select all"
+  (`limn.selectionBar.selectAll`, 21 languages) while a multiple selection holds less than every
+  row, the first item to leave when the bar is narrow, then a divider and the actions. It sits at
+  its own height, centred in the box when idle content is taller, rather than stretched to it.
+  The count is held as `PluralString.forCount`, so a language switched while rows stay selected
+  rewrites it, which section 9 had left owed.
+- **Breadcrumbs** take an icon per level (`setIconFunction`), a tighter chevron slot (the buttons
+  bring their padding), and the current level starts at a button's caption inset, so its text
+  lines up after the last chevron as every other level's does.
+- **The Showcase.** The Basics page's breadcrumbs over a single customer are gone; its new section
+  is a document's tool bar (Save with the highest priority, three commands, two toggles, Archive
+  and Delete) whose width a slider sets, so the overflow is seen happening. The Trees page shows
+  breadcrumbs of the selection's place in the drive, whose levels choose that folder, and a
+  selection bar over the tree with the hint as its idle content. The Table page's selection bar
+  takes the tool row's place while rows are selected, and its Delete removes them.
+- **Focus rings at a split pane's edge** (found on the Orders page): a split pane's panes clipped
+  their content exactly at their box, so a control flush against the split's outer edge had its
+  ring cut, and every page had been padded by hand to avoid it. A pane now cuts at the box only on
+  the side facing the other pane and reaches `Strokes.FOCUS_RING_OUTSET` past the three others.
+  `ShowcaseFocusRingsTest` walks every Showcase page at two window sizes and fails on a focusable
+  widget whose declared paint outset is cut by a clipping ancestor.
+

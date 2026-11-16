@@ -177,7 +177,7 @@ final class TableScene {
 
     private static Parts parts() {
         List<Item> rows = items();
-        List<Item> catalogue = List.copyOf(rows); // the order the server keeps them in
+        List<Item> catalogue = new ArrayList<>(rows); // the order the server keeps them in
         Currency money = Currency.getInstance("USD");
 
         Column<Item> sku = Column.<Item>text(Text.SKU, Item::sku).width(110);
@@ -308,16 +308,30 @@ final class TableScene {
         tools.add(busy);
         tools.add(Page.row(8, summaryLabel, summary));
 
-        // ---- what the selected rows can do: shown over the rows while some are selected, in
-        // place of nothing
+        // ---- what the selected rows can do: the tool row's place while rows are selected, so
+        // the table does not move when the first one is chosen
         SelectionBar selection = new SelectionBar(table);
+        selection.setIdleContent(tools);
         selection.addAction(new Button(BasicsScene.Text.EXPORT).setStyle(Button.Style.TERTIARY)
                 .onAction(() -> Page.report(BasicsScene.Text.EXPORT.get())));
         selection.addAction(new Button(BasicsScene.Text.PRINT).setStyle(Button.Style.TERTIARY)
                 .onAction(() -> Page.report(BasicsScene.Text.PRINT.get())));
+        selection.addSeparator();
+        Button delete = new Button(BasicsScene.Text.DELETE).setStyle(Button.Style.TERTIARY).setDestructive(true);
+        delete.onAction(() -> {
+            List<Item> gone = new ArrayList<>();
+            for (int index : table.selectedRows()) {
+                gone.add(rows.get(index));
+            }
+            rows.removeAll(gone);
+            catalogue.removeAll(gone);
+            table.clearSelection();
+            table.refresh();
+            Page.report(BasicsScene.Text.DELETE.get());
+        });
+        selection.addAction(delete);
 
         limn.scene.layout.Column page = Page.column();
-        page.add(tools);
         page.add(selection);
         page.add(Expanded.of(table));
         return new Parts(page, table, product);
