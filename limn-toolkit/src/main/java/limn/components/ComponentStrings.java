@@ -204,6 +204,8 @@ final class ComponentStrings {
             "limn.selectionBar.count", "{0} selected", "{0} selected");
     static final I18nString SELECTION_CLEAR =
             new I18nString("limn.selectionBar.clear", "Clear selection");
+    static final I18nString SELECTION_ALL =
+            new I18nString("limn.selectionBar.selectAll", "Select all");
 
     // ADR 088. Breadcrumbs: the group's name, what the current level is described by, and the
     // button that holds the levels that did not fit.

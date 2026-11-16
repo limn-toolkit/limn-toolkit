@@ -88,26 +88,47 @@ class SelectionBarTest extends ComponentTestBase {
     }
 
     @Test
-    void actionsGoBetweenTheCountAndTheClearAndTheTwoArePinned() {
+    void theClearLeadsTheCountFollowsAndTheActionsComeAfterADivider() {
         buildTable();
+        List<Widget<?>> before = bar.toolBar().children();
+        assertSame(bar.clearButton(), before.get(0), "the way out first");
+        assertSame(bar.countLabel(), before.get(1));
+        assertSame(bar.selectAllButton(), before.get(2));
+        Separator divider = (Separator) before.get(3);
+        assertFalse(divider.isVisible(), "no divider before actions that are not there");
+
         Button export = new Button("Export");
         bar.addAction(export).addSeparator();
         Button delete = new Button("Delete");
         bar.addAction(delete);
+        assertTrue(divider.isVisible());
         List<Widget<?>> items = bar.toolBar().children();
-        assertSame(bar.countLabel(), items.get(0));
-        assertSame(export, items.get(1));
-        assertTrue(items.get(2) instanceof Separator);
-        assertSame(delete, items.get(3));
-        assertSame(bar.clearButton(), items.get(4));
+        assertSame(export, items.get(4));
+        assertTrue(items.get(5) instanceof Separator);
+        assertSame(delete, items.get(6));
 
         table.setSelectedRows(0, 1);
         // Narrow enough that the actions must leave: the count and the clear stay.
-        scene.layoutPass(120, 400);
+        scene.layoutPass(150, 400);
         assertTrue(bar.countLabel().isVisible());
         assertTrue(bar.clearButton().isVisible());
         assertTrue(bar.toolBar().isOverflowing());
         assertFalse(delete.isVisible());
+        assertFalse(bar.selectAllButton().isVisible(), "Select all is the first to leave");
+    }
+
+    @Test
+    void selectAllShowsWhileTheSelectionIsPartial() {
+        buildTable();
+        table.setSelectedRows(0, 1);
+        assertTrue(bar.selectAllButton().isVisible());
+        bar.selectAllButton().pressAsUser();
+        assertEquals(6, table.selectedRows().length);
+        assertEquals(6, bar.count());
+        assertFalse(bar.selectAllButton().isVisible(), "nothing left to add");
+        table.setSelectionMode(SelectionMode.SINGLE);
+        table.setSelectedRows(2);
+        assertFalse(bar.selectAllButton().isVisible(), "a single selection has no all");
     }
 
     @Test

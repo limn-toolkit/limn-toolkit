@@ -7,6 +7,7 @@ import limn.concurrent.Subscription;
 import limn.concurrent.Ui;
 import limn.i18n.I18nString;
 import limn.graphics.Canvas;
+import limn.graphics.Color;
 import limn.scene.Change;
 import limn.scene.Constraints;
 import limn.scene.ControlSize;
@@ -97,16 +98,20 @@ public final class ToolBar extends Widget<ToolBar> {
     private final Map<Widget<?>, Entry> entries = new IdentityHashMap<>();
 
     /** The trailing "More" button, always the last child, shown only while items are out. */
-    private final Button moreButton = new Button(I18nString.literal("\u2026"));
+    private final Button moreButton = new Button(I18nString.literal(""));
     /** The menu the button has open, or null. */
     private @Nullable PopupMenu openMenu;
     /** True while the bar itself moves an item's visibility, so its own write is not heard as the app's. */
     private boolean adjusting;
     private int overflowCount;
+    /** Drawn in the accent, as a bar that stands for a mode (a selection's) is; package-private. */
+    private boolean accent;
 
     /** An empty bar. */
     public ToolBar() {
         moreButton.setStyle(Button.Style.TERTIARY);
+        // Three dots, which have no direction to mirror: an icon-only button, named by its tooltip.
+        moreButton.setIcon(limn.graphics.SvgIcon.fromResource("/limn/components/icons/more.svg"));
         moreButton.setTooltip(ComponentStrings.TOOLBAR_MORE);
         moreButton.setAccessibleName(ComponentStrings.TOOLBAR_MORE);
         moreButton.attachMenuOwner(new PopupOwnerAccessibility.Host() {
@@ -240,6 +245,14 @@ public final class ToolBar extends Widget<ToolBar> {
             throw new IllegalArgumentException("not an item of this tool bar: " + item);
         }
         return entry;
+    }
+
+    /** Draws the bar's surface tinted in the accent and its border in it. Package-private. */
+    void setAccent(boolean value) {
+        if (accent != value) {
+            accent = value;
+            invalidate();
+        }
     }
 
     /** The "More" button; package-private, for tests and for {@link SelectionBar}. */
@@ -652,6 +665,13 @@ public final class ToolBar extends Widget<ToolBar> {
     protected void onPaint(Canvas canvas) {
         Theme theme = Theme.of(this);
         SizeTokens t = theme.tokensFor(this);
+        if (accent) {
+            // The tint a badge of the accent tone takes, over the surface, and the accent's edge.
+            Color fill = theme.surface().lerp(theme.primary(), theme.isDark() ? 0.26f : 0.12f);
+            canvas.fillRoundRectWithBorder(0, 0, width(), height(), t.radiusMedium(), fill,
+                    Strokes.BORDER, theme.primary());
+            return;
+        }
         canvas.fillRoundRectWithBorder(0, 0, width(), height(), t.radiusMedium(), theme.surface(),
                 Strokes.BORDER, theme.outline());
     }

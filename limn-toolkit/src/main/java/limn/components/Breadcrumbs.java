@@ -55,11 +55,12 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
 
     private List<T> path = List.of();
     private @Nullable Function<? super T, String> textFunction;
+    private @Nullable Function<? super T, limn.graphics.@Nullable Icon> iconFunction;
     private @Nullable Consumer<? super T> onNavigate;
 
     /** One widget per level, in path order: buttons, then the current level's label. */
     private final List<Widget<?>> crumbs = new ArrayList<>();
-    private final Button more = new Button(I18nString.literal("…"));
+    private final Button more = new Button(I18nString.literal(""));
     private @Nullable PopupMenu openMenu;
     /** Which levels are collapsed into the "…", by the last layout. */
     private boolean[] collapsed = new boolean[0];
@@ -71,6 +72,8 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
     /** Breadcrumbs with no levels. */
     public Breadcrumbs() {
         more.setStyle(Button.Style.TERTIARY);
+        // Three dots, which have no direction to mirror: an icon-only button, named by its tooltip.
+        more.setIcon(limn.graphics.SvgIcon.fromResource("/limn/components/icons/more.svg"));
         more.setTooltip(ComponentStrings.BREADCRUMBS_MORE);
         more.setAccessibleName(ComponentStrings.BREADCRUMBS_MORE);
         more.attachMenuOwner(new PopupOwnerAccessibility.Host() {
@@ -129,6 +132,20 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
     }
 
     /**
+     * The icon a level is shown with, leading its text, or {@code null} for none: a drive or a
+     * home for the root, a folder for the levels under it. None by default. UI thread only.
+     *
+     * @param icon the function, or {@code null} for no icons
+     * @return this widget
+     */
+    public Breadcrumbs<T> setIconFunction(@Nullable Function<? super T, limn.graphics.@Nullable Icon> icon) {
+        Ui.checkUiThread();
+        iconFunction = icon;
+        rebuild();
+        return this;
+    }
+
+    /**
      * The application's response to the user choosing a level to go back to: a click, Space or
      * Enter on its button, a row of the "…" menu, an assistive technology's press. Never for the
      * current level.
@@ -175,12 +192,18 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
                 Button button = new Button(text);
                 button.setStyle(Button.Style.TERTIARY);
                 button.onAction(() -> navigate(level));
+                if (iconFunction != null) {
+                    button.setIcon(iconFunction.apply(level));
+                }
                 crumb = button;
             } else {
                 Label current = new Label(text);
                 current.setStrong(true);
                 current.setOverflow(Label.Overflow.ELLIPSIS);
                 current.setAccessibleDescription(ComponentStrings.BREADCRUMBS_CURRENT);
+                if (iconFunction != null) {
+                    current.setIcon(iconFunction.apply(level));
+                }
                 crumb = current;
             }
             crumbs.add(crumb);
@@ -239,9 +262,21 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
         more.invalidateAccessible();
     }
 
-    /** The room a chevron takes between two shown levels. */
+    /**
+     * The room a chevron takes between two shown levels: its own width and a little air. The
+     * buttons beside it bring their padding, so the gap reads as a path and not as a row of
+     * separate controls.
+     */
     private static float chevronSlot(SizeTokens t) {
-        return 2 * t.chevronHalfW() + 2 * t.spacingSmall();
+        return 2 * t.chevronHalfW() + t.spacingSmall();
+    }
+
+    /**
+     * Where the current level's text starts inside its box: a button's caption inset, so its
+     * text sits after the last chevron as every other level's does.
+     */
+    private static float currentInset(SizeTokens t) {
+        return t.padH();
     }
 
     @Override
@@ -256,6 +291,7 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
             h = Math.max(h, s.height());
         }
         if (crumbs.size() > 1) {
+            w += currentInset(t);
             w += (crumbs.size() - 1) * chevronSlot(t);
             h = Math.max(h, more.measure(loose).height());
         }
@@ -272,7 +308,8 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
         float[] heights = new float[n];
         for (int i = 0; i < n; i++) {
             Size s = crumbs.get(i).measure(loose);
-            widths[i] = s.width();
+            // The current level carries its inset in its width, so collapsing counts it.
+            widths[i] = s.width() + (i == n - 1 && n > 1 ? currentInset(t) : 0);
             heights[i] = s.height();
         }
         Size moreSize = more.measure(loose);
@@ -337,6 +374,11 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
             if (!first) {
                 chevrons[chevronCount++] = rtl ? width() - (x + slot / 2) : x + slot / 2;
                 x += slot;
+            }
+            if (!out[i] && i == n - 1 && n > 1) {
+                float inset = currentInset(t);
+                x += inset;
+                w = Math.max(0, w - inset);
             }
             first = false;
             float y = (height() - h) / 2;

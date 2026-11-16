@@ -37,10 +37,11 @@ import java.util.function.IntSupplier;
  * the rows do not move when the first one is chosen; without, it takes no height while nothing is
  * selected.
  *
- * <p><b>The selection face</b> is a {@link ToolBar}: the count at the leading end, the actions,
- * and the clear button at the trailing end. The count and the clear button are pinned, so the
- * actions move into the tool bar's "More" menu when the bar is narrow and the count and the way
- * out never do. {@link #toolBar()} gives the bar, for priorities and pinning of the actions.
+ * <p><b>The selection face</b> is a {@link ToolBar} tinted in the accent, so the screen reads as
+ * being in a mode: the clear button at the leading end, the count, "Select all" while the
+ * selection is part of what a multiple selection could hold, and the actions. The clear button
+ * and the count are pinned, so the actions move into the tool bar's "More" menu when the bar is
+ * narrow, "Select all" first, and the count and the way out never do. {@link #toolBar()} gives the bar, for priorities and pinning of the actions.
  *
  * <p><b>The count</b> is written by the language's plural rules in its own digits, and re-read on
  * every selection change the rows announce, whatever made it. <b>The clear button</b> and Escape
@@ -56,44 +57,68 @@ public final class SelectionBar extends Widget<SelectionBar> {
     private final Widget<?> rows;
     private final IntSupplier count;
     private final Runnable clear;
+    /** How many rows there are to select, or {@code Integer.MAX_VALUE} where the widget cannot say. */
+    private final IntSupplier total;
+    private final java.util.function.BooleanSupplier multi;
+    private final Runnable selectAll;
+    private final Button selectAllButton = new Button(ComponentStrings.SELECTION_ALL);
+    private final Separator divider = Separator.vertical();
     private final ToolBar bar = new ToolBar();
     private final Label countLabel = new Label("");
-    private final Button clearButton = new Button(I18nString.literal("×"));
+    private final Button clearButton = new Button(I18nString.literal(""));
     private @Nullable Widget<?> idle;
     /** The count the face shows, or -1 before the first read. */
     private int shown = -1;
 
     /** A bar over the rows {@code table} selects. */
     public SelectionBar(Table<?> table) {
-        this(table, () -> table.selectedRows().length, table::clearSelection);
+        this(table, () -> table.selectedRows().length, table::clearSelection, table::rowCount,
+                () -> table.selectionMode() == SelectionMode.MULTI, table::selectAll);
     }
 
     /** A bar over the items {@code list} selects. */
     public SelectionBar(ListView<?> list) {
-        this(list, () -> list.selectedIndices().length, list::clearSelection);
+        this(list, () -> list.selectedIndices().length, list::clearSelection, () -> list.items().size(),
+                () -> list.selectionMode() == SelectionMode.MULTI, list::selectAll);
     }
 
     /** A bar over the nodes {@code tree} selects. */
     public SelectionBar(Tree<?> tree) {
-        this(tree, () -> tree.selectedNodes().size(), tree::clearSelection);
+        this(tree, () -> tree.selectedNodes().size(), tree::clearSelection, () -> Integer.MAX_VALUE,
+                () -> tree.selectionMode() == SelectionMode.MULTI, tree::selectAll);
     }
 
-    private SelectionBar(Widget<?> rows, IntSupplier count, Runnable clear) {
+    private SelectionBar(Widget<?> rows, IntSupplier count, Runnable clear, IntSupplier total,
+                         java.util.function.BooleanSupplier multi, Runnable selectAll) {
         Ui.checkUiThread();
         this.rows = Objects.requireNonNull(rows, "rows");
         this.count = count;
         this.clear = clear;
+        this.total = total;
+        this.multi = multi;
+        this.selectAll = selectAll;
         countLabel.setStrong(true);
         // The bar is named by the count; the label saying it again would be heard twice.
         countLabel.setAccessibleIgnored(true);
         clearButton.setStyle(Button.Style.TERTIARY);
+        // The search field's own close glyph: an icon-only button, named by its tooltip.
+        clearButton.setIcon(limn.graphics.SvgIcon.fromResource("/limn/components/icons/close.svg"));
         clearButton.setTooltip(ComponentStrings.SELECTION_CLEAR);
         clearButton.setAccessibleName(ComponentStrings.SELECTION_CLEAR);
         clearButton.onAction(this::clearAsUser);
-        bar.addItem(countLabel);
+        selectAllButton.setStyle(Button.Style.TERTIARY);
+        selectAllButton.onAction(() -> this.selectAll.run());
+        // The way out first, where a mode's bar keeps it, then what the actions apply to, and
+        // "Select all" while the selection is part of what could be.
         bar.addItem(clearButton);
+        bar.addItem(countLabel);
+        bar.addItem(selectAllButton);
+        bar.addItem(divider);
         bar.setPinned(countLabel, true);
         bar.setPinned(clearButton, true);
+        bar.setOverflowPriority(selectAllButton, -1);
+        bar.setAccent(true);
+        divider.setVisible(false); // until an action comes after it
         add(bar);
         rows.observeChanges((source, change) -> {
             if (change.aspect() == Change.Aspect.SELECTION) {
@@ -104,14 +129,15 @@ public final class SelectionBar extends Widget<SelectionBar> {
     }
 
     /**
-     * Adds an action after the ones already added, before the clear button.
+     * Adds an action after the ones already added.
      *
      * @param action a button, a check box or any widget, as {@link ToolBar#addItem(Widget)} takes
      * @return this bar
      */
     public SelectionBar addAction(Widget<?> action) {
         Ui.checkUiThread();
-        bar.insertItem(action, clearButton);
+        divider.setVisible(true);
+        bar.addItem(action);
         return this;
     }
 
@@ -125,14 +151,15 @@ public final class SelectionBar extends Widget<SelectionBar> {
      */
     public SelectionBar addAction(Widget<?> action, MenuItem overflowItem) {
         Ui.checkUiThread();
-        bar.insertItem(action, overflowItem, clearButton);
+        divider.setVisible(true);
+        bar.addItem(action, overflowItem);
         return this;
     }
 
     /** Adds a divider after the actions already added. */
     public SelectionBar addSeparator() {
         Ui.checkUiThread();
-        bar.insertSeparator(clearButton);
+        bar.addSeparator();
         return this;
     }
 
@@ -176,6 +203,11 @@ public final class SelectionBar extends Widget<SelectionBar> {
         return clearButton;
     }
 
+    /** The "Select all" button, package-private for tests. */
+    Button selectAllButton() {
+        return selectAllButton;
+    }
+
     /** The count label, package-private for tests. */
     Label countLabel() {
         return countLabel;
@@ -196,9 +228,12 @@ public final class SelectionBar extends Widget<SelectionBar> {
         int before = shown;
         shown = n;
         if (n > 0) {
-            String text = ComponentStrings.SELECTION_COUNT.format(n);
+            // Held as a value that follows the language, so a switch while rows stay selected
+            // rewrites the count in the new one.
+            I18nString text = ComponentStrings.SELECTION_COUNT.forCount(n);
             countLabel.setText(text);
             bar.setAccessibleName(text);
+            selectAllButton.setVisible(multi.getAsBoolean() && n < total.getAsInt());
         }
         boolean selecting = n > 0;
         if (!selecting && bar.isVisible()) {
@@ -262,6 +297,9 @@ public final class SelectionBar extends Widget<SelectionBar> {
         if (idle != null) {
             idle.layoutBox(0, 0, width(), height());
         }
-        bar.layoutBox(0, 0, width(), height());
+        // At its own height, centred in the box the idle content may have made taller: a bar
+        // stretched to two lines of filters reads as a panel, not as a bar.
+        float h = Math.min(height(), bar.measure(Constraints.loose(width(), height())).height());
+        bar.layoutBox(0, (height() - h) / 2, width(), h);
     }
 }
