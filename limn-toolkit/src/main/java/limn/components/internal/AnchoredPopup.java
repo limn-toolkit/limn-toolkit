@@ -179,12 +179,6 @@ public final class AnchoredPopup {
         }
     }
 
-    /**
-     * Every popup open now, so one can tell that the window holding the keyboard is a popup opened
-     * from inside it (a combo box's list in a popover). UI thread only.
-     */
-    private static final java.util.List<AnchoredPopup> OPEN = new java.util.ArrayList<>();
-
     private final Host host;
     private boolean open;
     /**
@@ -281,7 +275,7 @@ public final class AnchoredPopup {
             return;
         }
         open = true;
-        OPEN.add(this);
+        NestedPopups.opened(member);
         presentation++;
         ownerScene = scene;
         // Here and not in each component's onDetached, which a component that is no widget has no
@@ -551,37 +545,33 @@ public final class AnchoredPopup {
         // in a combo box's list inside a popover makes the list's window the focused one, and the
         // popover closing on that took the list down before the click chose its row.
         if (!ownerFocused && !popupFocused && !aNestedPopupIsFocused()) {
-            // The popup this one was opened from heard no blur of its own while this one had the
-            // keyboard: it asks again, a turn later, once this one is down.
-            AnchoredPopup outer = null;
-            for (int i = 0; i < OPEN.size(); i++) {
-                AnchoredPopup each = OPEN.get(i);
-                if (each != this && each.open && each.popupScene != null && each.popupScene == scene) {
-                    outer = each;
-                }
-            }
             host.dismiss(Change.Origin.ADJUSTMENT);
-            if (outer != null) {
-                Ui.post(outer::closeUnlessRefocused);
-            }
+            NestedPopups.nestedClosedOnBlur(scene);
         }
     }
 
-    /** Whether a popup opened from this one's window, or from one opened from it, has the keyboard. */
+    /** Whether a popup opened from this one's window, or from one opened from that, has the keyboard. */
     private boolean aNestedPopupIsFocused() {
-        if (popupScene == null) {
-            return false;
-        }
-        for (int i = 0; i < OPEN.size(); i++) {
-            AnchoredPopup nested = OPEN.get(i);
-            if (nested != this && nested.open && nested.ownerScene == popupScene
-                    && ((nested.popupScene != null && nested.popupScene.isWindowFocused())
-                        || nested.aNestedPopupIsFocused())) {
-                return true;
-            }
-        }
-        return false;
+        return NestedPopups.keyboardInside(popupScene);
     }
+
+    /** This popup as the registry of open popups sees it. */
+    private final NestedPopups.Member member = new NestedPopups.Member() {
+        @Override
+        public @Nullable Scene ownerScene() {
+            return ownerScene;
+        }
+
+        @Override
+        public @Nullable Scene ownScene() {
+            return popupScene;
+        }
+
+        @Override
+        public void recheckFocus() {
+            closeUnlessRefocused();
+        }
+    };
 
     /**
      * Its anchor left the window or stopped being shown: the component closes it as an
@@ -615,7 +605,7 @@ public final class AnchoredPopup {
             return;
         }
         open = false;
-        OPEN.remove(this);
+        NestedPopups.closed(member);
         boolean leaving = anchorGone;
         anchorGone = false;
         // What this presentation holds comes off the fields before any application code can run:

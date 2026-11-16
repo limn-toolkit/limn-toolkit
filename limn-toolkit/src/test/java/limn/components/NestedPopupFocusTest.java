@@ -95,4 +95,50 @@ class NestedPopupFocusTest extends ComponentTestBase {
         frames(3);
         assertFalse(popover.isOpen(), "the application losing the keyboard still closes it");
     }
+
+    @Test
+    void aMenuOpenedFromAButtonInsideAPopoverKeepsThePopoverWhileItHasTheKeyboard() {
+        Button filter = new Button("Filter");
+        Column root = new Column();
+        root.add(filter);
+        backend = new HeadlessBackend(runtime);
+        owner = backend.open("Orders", 600, 400);
+        runtime.setDelayClock(() -> now[0]);
+        scene = new Scene(root, () -> now[0]);
+        scene.setTextRuler(RULER);
+        scene.bind(owner);
+        owner.frame();
+
+        List<String> ran = new ArrayList<>();
+        Button more = new Button("More");
+        PopupMenu[] menu = new PopupMenu[1];
+        more.onAction(() -> {
+            menu[0] = new PopupMenu(new Menu().addItem("Export", () -> ran.add("Export")));
+            menu[0].showFor(more);
+        });
+        Popover popover = new Popover(new SizedBox(200, 32, more))
+                .setDisplayMode(DisplayMode.NATIVE_WINDOW).attachTo(filter);
+        drive(scene).click(filter);
+        frames(3);
+        assertTrue(popover.isOpen(), "sanity: the popover is up");
+        HeadlessWindow popoverWindow = backend.windows().get(backend.windows().size() - 1);
+
+        drive(popoverWindow.scene()).click(more);
+        frames(3);
+        assertTrue(menu[0] != null && menu[0].isOpen(), "sanity: the menu is up");
+        HeadlessWindow menuWindow = backend.windows().get(backend.windows().size() - 1);
+
+        // The menu takes the keyboard, as it does on every desktop.
+        owner.desktopFocus(false);
+        popoverWindow.desktopFocus(false);
+        menuWindow.desktopFocus(true);
+        frames(3);
+        assertTrue(popover.isOpen(), "the popover stays while the menu opened inside it has the keyboard");
+        assertTrue(menu[0].isOpen(), "and so does the menu");
+
+        menuWindow.desktopFocus(false);
+        frames(3);
+        assertFalse(menu[0].isOpen(), "the application losing the keyboard closes the menu");
+        assertFalse(popover.isOpen(), "and the popover it was opened from");
+    }
 }
