@@ -95,10 +95,16 @@ class GlOffscreenTest {
             GlOffscreen.paint(canvas, 40, 20, 1, c -> c.fillRect(0, 0, 40, 20, Color.BLACK));
             assertNotSame(kept, canvas.offscreenTarget, "another size replaces it");
 
+            GlOffscreen.Target forty = canvas.offscreenTarget;
             GlOffscreen.keptPixels = 40 * 20 - 1;
-            Image larger = GlOffscreen.paint(canvas, 40, 20, 1, c -> c.fillRect(0, 0, 40, 20, Color.WHITE));
-            assertNull(canvas.offscreenTarget, "a picture over the size allowed keeps nothing");
-            assertEquals(255, rgba(larger, 39, 19)[0], "and is drawn all the same");
+            Image larger = GlOffscreen.paint(canvas, 41, 20, 1, c -> c.fillRect(0, 0, 41, 20, Color.WHITE));
+            assertSame(forty, canvas.offscreenTarget, "a picture over the size allowed keeps nothing of its own");
+            assertEquals(255, rgba(larger, 40, 19)[0], "and is drawn all the same");
+            GlOffscreen.paint(canvas, 41, 20, 1, c -> c.fillRect(0, 0, 41, 20, Color.WHITE));
+            GlOffscreen.Target repeated = canvas.offscreenTarget;
+            assertNotNull(repeated, "unless its size comes again: then it is being drawn again and again");
+            GlOffscreen.paint(canvas, 41, 20, 1, c -> c.fillRect(0, 0, 41, 20, Color.WHITE));
+            assertSame(repeated, canvas.offscreenTarget, "and drawn into again");
             GlOffscreen.paint(canvas, 30, 20, 1, c -> c.fillRect(0, 0, 30, 20, Color.WHITE));
             assertNotNull(canvas.offscreenTarget, "one under it is kept");
             GlOffscreen.keptPixels = 0;

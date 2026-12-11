@@ -10,6 +10,13 @@ Maven Central say which number that was.
 
 ### Added
 
+- `CanvasSurface`, a picture kept on the device (ADR 089): `CanvasSurfaces.create(w, h)`, then
+  `paint` draws into it with the canvas, `drawSurface` composites it as one rectangle, and
+  `readPixels` / `writePixels` move its bytes to and from any direct `ByteBuffer` (a mapped file
+  included) in the device's layout, with nothing converted or allocated. Made inside a window's
+  frame it is that window's; made outside every frame it is the backend's own context's, with or
+  without a display. A frame handed from one process to another this way took 0.9 ms to show at
+  1080p instead of 15.9 ms through a new `Image`, on Linux's software renderer.
 - A `ToolBar` narrower than its items moves them into a "More" menu instead of drawing them past
   its edge (ADR 088). Items leave lowest priority first (`setOverflowPriority`), and the trailing
   one first among equals; `setPinned` keeps one in the bar. A `Button` becomes a menu row that
@@ -31,6 +38,13 @@ Maven Central say which number that was.
 - The Showcase shows them at work: a document's tool bar whose width a slider sets on the Basics
   page, breadcrumbs and a selection bar over the shared drive on the Trees page, and a selection bar
   whose Delete removes rows on the Table page.
+
+### Changed
+
+- `Images.render` and the first draw of an `Image` spend less on the processor: the readback's flip
+  and unpremultiply and the upload's premultiply go by row and by table, giving the same bytes
+  (about half the time for a translucent picture), and a picture larger than
+  `limn.backend.keptPicturePixels` keeps its framebuffer once its size comes twice in a row.
 
 ### Fixed
 

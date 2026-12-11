@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import limn.concurrent.Ui;
 import limn.concurrent.UiRuntime;
+import limn.graphics.CanvasSurfaces;
 import limn.graphics.FontCatalog;
 import limn.graphics.FontLoader;
 import limn.graphics.Fonts;
@@ -29,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  * as zero wide, with no error anywhere. A backend now builds this record in its constructor and calls
  * {@link #install()}; the record's constructor refuses a missing required service on the spot.
  *
- * <p>Five services are <b>required</b> — nothing draws without them. Six are <b>optional</b>, and
+ * <p>Five services are <b>required</b> — nothing draws without them. Seven are <b>optional</b>, and
  * {@code null} is how a backend says it has none: a machine with no audio device, a backend without
  * 3D or without GPU video surfaces, one that cannot outline glyphs or draw off a window. The toolkit
  * then reports the capability as unavailable ({@code Sounds.isAvailable()}, {@code Graphics3D},
@@ -51,13 +52,16 @@ import org.jspecify.annotations.Nullable;
  *                      writes as text, or {@code null} for none
  * @param offscreenPainter draws into a picture off any window, which a printed document asks for
  *                      where PDF has no operator for what was drawn, or {@code null} for none
+ * @param canvasSurfaces pictures kept on the device that the canvas draws into and composites, or
+ *                      {@code null} for none
  */
 public record BackendServices(UiRuntime ui, TextRuler textRuler, FontCatalog fontCatalog,
                               FontLoader fontLoader, ImageDecoder imageDecoder,
                               SvgRenderer svgRenderer, Graphics3D.@Nullable Provider graphics3d,
                               VideoSurfaces.@Nullable Provider videoSurfaces, @Nullable AudioEngine audioEngine,
                               @Nullable AudioDecoder audioDecoder, @Nullable GlyphOutlines glyphOutlines,
-                              @Nullable OffscreenPainter offscreenPainter) {
+                              @Nullable OffscreenPainter offscreenPainter,
+                              CanvasSurfaces.@Nullable Provider canvasSurfaces) {
 
     public BackendServices {
         Objects.requireNonNull(ui, "ui: a backend must provide the user-interface runtime");
@@ -66,6 +70,20 @@ public record BackendServices(UiRuntime ui, TextRuler textRuler, FontCatalog fon
         Objects.requireNonNull(fontLoader, "fontLoader (FontLoader.UNAVAILABLE when files cannot be read)");
         Objects.requireNonNull(imageDecoder, "imageDecoder: images and icons decode through it");
         Objects.requireNonNull(svgRenderer, "svgRenderer: every icon is an SVG");
+    }
+
+    /**
+     * The services of a backend that keeps no canvas surface, as the record stood before canvas
+     * surfaces were added.
+     */
+    public BackendServices(UiRuntime ui, TextRuler textRuler, FontCatalog fontCatalog,
+                           FontLoader fontLoader, ImageDecoder imageDecoder,
+                           SvgRenderer svgRenderer, Graphics3D.@Nullable Provider graphics3d,
+                           VideoSurfaces.@Nullable Provider videoSurfaces, @Nullable AudioEngine audioEngine,
+                           @Nullable AudioDecoder audioDecoder, @Nullable GlyphOutlines glyphOutlines,
+                           @Nullable OffscreenPainter offscreenPainter) {
+        this(ui, textRuler, fontCatalog, fontLoader, imageDecoder, svgRenderer, graphics3d, videoSurfaces,
+                audioEngine, audioDecoder, glyphOutlines, offscreenPainter, null);
     }
 
     /**
@@ -78,7 +96,7 @@ public record BackendServices(UiRuntime ui, TextRuler textRuler, FontCatalog fon
                            VideoSurfaces.@Nullable Provider videoSurfaces, @Nullable AudioEngine audioEngine,
                            @Nullable AudioDecoder audioDecoder, @Nullable GlyphOutlines glyphOutlines) {
         this(ui, textRuler, fontCatalog, fontLoader, imageDecoder, svgRenderer, graphics3d, videoSurfaces,
-                audioEngine, audioDecoder, glyphOutlines, null);
+                audioEngine, audioDecoder, glyphOutlines, null, null);
     }
 
     /**
@@ -90,7 +108,7 @@ public record BackendServices(UiRuntime ui, TextRuler textRuler, FontCatalog fon
                            VideoSurfaces.@Nullable Provider videoSurfaces, @Nullable AudioEngine audioEngine,
                            @Nullable AudioDecoder audioDecoder) {
         this(ui, textRuler, fontCatalog, fontLoader, imageDecoder, svgRenderer, graphics3d, videoSurfaces,
-                audioEngine, audioDecoder, null, null);
+                audioEngine, audioDecoder, null, null, null);
     }
 
     /**
@@ -121,6 +139,9 @@ public record BackendServices(UiRuntime ui, TextRuler textRuler, FontCatalog fon
         }
         if (offscreenPainter != null) {
             OffscreenPainter.install(offscreenPainter);
+        }
+        if (canvasSurfaces != null) {
+            CanvasSurfaces.install(canvasSurfaces);
         }
     }
 }

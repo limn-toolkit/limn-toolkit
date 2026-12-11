@@ -104,6 +104,7 @@ public final class LwjglBackend implements BackendPeer {
     private final LwjglGraphics3D graphics3d = new LwjglGraphics3D();
     // Same shape for video surfaces → the current window's GlVideoContext.
     private final LwjglVideoSurfaces videoSurfaces = new LwjglVideoSurfaces();
+    private final limn.graphics.CanvasSurfaces.Provider canvasSurfaces = this::createCanvasSurface;
     private final ModalStack modalStack = new ModalStack();
     private final TinyFdDialogs fileDialogs = new TinyFdDialogs(this);
     private final OpenAlAudio audio = new OpenAlAudio();
@@ -474,7 +475,7 @@ public final class LwjglBackend implements BackendPeer {
         // Every service at once, through the one call the SPI names (ADR 046 §5).
         new limn.backend.spi.BackendServices(uiRuntime, textRuler, fontCatalog, fontLoader, imageDecoder,
                 svgRenderer, graphics3d, videoSurfaces, audio, audioDecoder, glyphOutlines,
-                offscreenPainter).install();
+                offscreenPainter, canvasSurfaces).install();
         // Same shape as the font store's background loads: pay the file-dialog
         // library's extract-and-link on a worker now, not on the click that
         // wants a chooser. It buys back milliseconds, not the panel's real
@@ -1735,6 +1736,21 @@ public final class LwjglBackend implements BackendPeer {
         return picture;
     }
 
+    /**
+     * A canvas surface: of the frame's context inside a frame, of the backend's own context outside
+     * every frame (the one a picture off screen falls back to), made now if it has not been.
+     */
+    private limn.graphics.CanvasSurface createCanvasSurface(int width, int height) {
+        GlCanvas frame = GlCanvas.current();
+        if (frame != null) {
+            return frame.surfaceHome().create(width, height);
+        }
+        if (offscreen == null) {
+            offscreen = new OffscreenContext(fontStore, headless);
+        }
+        return offscreen.surfaces().create(width, height);
+    }
+
     /** The backend's own context for pictures off screen, made when no window can draw one. */
     private @org.jspecify.annotations.Nullable OffscreenContext offscreen;
     private boolean offscreenFailureLogged;
@@ -1898,6 +1914,8 @@ public final class LwjglBackend implements BackendPeer {
         // Each window's GlVideoContext was disposed by its GlCanvas above, with
         // that window's context current; this router holds nothing of its own.
         limn.video.VideoSurfaces.uninstall(videoSurfaces);
+        // Each context's canvas surfaces went with its canvas, the backend's own context's included.
+        limn.graphics.CanvasSurfaces.uninstall(canvasSurfaces);
         Sounds.uninstallEngine(audio);
         Sounds.uninstallDecoder(audioDecoder);
         audio.close();

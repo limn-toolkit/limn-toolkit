@@ -54,9 +54,44 @@ final class OffscreenContext {
     /** The profile the context was made on: the process may move onto ANGLE after it. */
     private @Nullable GlApi profile;
 
+    /** The canvas surfaces made outside every frame: they live in this context, through its losses. */
+    private final CanvasSurfaceHome surfaces;
+
     OffscreenContext(FontStore fonts, boolean headless) {
         this.fonts = fonts;
         this.headless = headless;
+        this.surfaces = CanvasSurfaceHome.of(this, fonts);
+    }
+
+    /** @return the home of the canvas surfaces made outside every frame */
+    CanvasSurfaceHome surfaces() {
+        return surfaces;
+    }
+
+    /**
+     * Makes this context current, made now if it has not been, for a canvas surface's use.
+     *
+     * @return why no context can be had here, or null when it is current
+     */
+    @Nullable String enter() {
+        if (profile != null && profile != Gl.api()) {
+            forget(); // as paint does: the binding this context was made on went
+        }
+        if (!open()) {
+            return failure != null ? failure : "no OpenGL context can be had here";
+        }
+        makeCurrent();
+        canvas();
+        return null;
+    }
+
+    /** This context's canvas, made on first use; the context must be current. */
+    GlCanvas canvas() {
+        if (canvas == null) {
+            canvas = new GlCanvas(fonts);
+            canvas.adoptSurfaceHome(surfaces);
+        }
+        return canvas;
     }
 
     /**
@@ -74,10 +109,7 @@ final class OffscreenContext {
             return null;
         }
         makeCurrent();
-        if (canvas == null) {
-            canvas = new GlCanvas(fonts);
-        }
-        return GlOffscreen.paint(canvas, width, height, scale, painter);
+        return GlOffscreen.paint(canvas(), width, height, scale, painter);
     }
 
     /** @return why no context could be had, or null */
@@ -261,6 +293,7 @@ final class OffscreenContext {
      * whole context behind, with its atlas and its pictures, on macOS and on ANGLE.
      */
     private void forget() {
+        surfaces.contextLost();
         if (canvas != null) {
             canvas.contextLost();
             canvas = null;
