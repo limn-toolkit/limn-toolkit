@@ -122,11 +122,16 @@ final class GlOffscreen {
             } finally {
                 canvas.endFrame();
             }
-            int size = width * height * 4;
-            pixels = MemoryUtil.memAlloc(size);
             Gl.glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            Gl.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-            return new Image(width, height, straightTopDown(pixels, width, height));
+            // Where that is the faster read, through the target's pack buffer, converted straight
+            // out of its mapping; elsewhere, or when the device refuses, into memory of this call.
+            byte[] rgba = PackBufferRead.wanted() ? target.readThroughPackBuffer() : null;
+            if (rgba == null) {
+                pixels = MemoryUtil.memAlloc(width * height * 4);
+                Gl.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+                rgba = straightTopDown(pixels, width, height);
+            }
+            return new Image(width, height, rgba);
         } finally {
             if (pixels != null) {
                 MemoryUtil.memFree(pixels);
@@ -193,7 +198,8 @@ final class GlOffscreen {
      * 4194304 (2048 x 2048) by default, 0 to keep none. Making a texture, a framebuffer and a depth
      * and stencil buffer for every picture cost a third of a 512-pixel picture's time on a GPU, and
      * a server draws the same size again and again; a kept one holds 8 bytes a pixel, 32 MB at the
-     * default's largest, until a picture of another size replaces it or the backend stops. A
+     * default's largest (12 and 48 MB where pictures are read through a pack buffer, {@link
+     * PackBufferRead}), until a picture of another size replaces it or the backend stops. A
      * picture larger than this has its framebuffer made and let go of, unless the picture before it
      * on the same canvas had its size: then that one is kept as well, since it is being drawn again
      * and again (66 MB at 3840 x 2160).
@@ -214,13 +220,20 @@ final class GlOffscreen {
         }
     }
 
-    /** A picture's framebuffer: its colour texture and its depth and stencil buffer, of one size. */
+    /**
+     * A picture's framebuffer: its colour texture and its depth and stencil buffer, of one size,
+     * and the pack buffer it is read through where that is the faster read, made by the first such
+     * read.
+     */
     static final class Target {
         final int width;
         final int height;
         final int texture;
         final int framebuffer;
         final int depthStencil;
+        private int packBuffer;
+        /** The device refused the pack buffer or its mapping once: this target is read directly. */
+        private boolean packBufferRefused;
 
         private Target(int width, int height, int texture, int framebuffer, int depthStencil) {
             this.width = width;
@@ -258,10 +271,48 @@ final class GlOffscreen {
             return made;
         }
 
+        /**
+         * This target, bound for reading, read through its pack buffer and put to straight alpha,
+         * top-down, out of the buffer's mapping with no copy between; null when the device
+         * refuses, and then on every later read of this target.
+         */
+        byte @Nullable [] readThroughPackBuffer() {
+            if (packBufferRefused) {
+                return null;
+            }
+            int bytes = width * height * 4;
+            boolean made = packBuffer == 0;
+            if (made) {
+                packBuffer = Gl.glGenBuffers();
+            }
+            long mapped = 0;
+            byte[] rgba = null;
+            boolean whole = false;
+            try {
+                mapped = PackBufferRead.begin(packBuffer, made ? bytes : 0, width, height);
+                if (mapped != 0) {
+                    rgba = straightTopDown(MemoryUtil.memByteBuffer(mapped, bytes), width, height);
+                }
+            } finally {
+                whole = PackBufferRead.end(mapped);
+            }
+            if (!whole) {
+                Gl.glDeleteBuffers(packBuffer);
+                packBuffer = 0;
+                packBufferRefused = true;
+                return null;
+            }
+            return rgba;
+        }
+
         void delete() {
             Gl.glDeleteFramebuffers(framebuffer);
             Gl.glDeleteTextures(texture);
             Gl.glDeleteRenderbuffers(depthStencil);
+            if (packBuffer != 0) {
+                Gl.glDeleteBuffers(packBuffer);
+                packBuffer = 0;
+            }
         }
     }
 }

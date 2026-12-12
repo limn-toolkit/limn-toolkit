@@ -2,7 +2,8 @@
 
 - **Status:** **Accepted**, 2026-12-11, at the owner's word, after a first proposal (pictures shared
   between processes with no copy: IOSurface, dmabuf, D3D11 handles, and video decoded into them) was
-  set aside as too large for what it bought; built the same day.
+  set aside as too large for what it bought; built the same day. Revised 2026-12-12 (section 7):
+  on ANGLE over Metal `readPixels` and `Images.render` read through a pack buffer.
 - **Date:** 2026-12-11
 - **Scope:** a picture the canvas draws into and composites without a round trip through an
   `Image`, its bytes in and out without a conversion, and the two conversions an `Image` still pays.
@@ -79,16 +80,19 @@ The Mac's figures are in section 6.
 
 - No memory shared between processes and no video decoded into a shared texture; the first
   proposal stays on record in the project's notes, set aside.
-- No asynchronous readback (a pixel pack buffer): on ANGLE over Metal `glReadPixels` is the costly
-  stage, and is the next to measure.
+- No asynchronous readback, one asked in a frame and collected in a later one. A pack buffer is
+  used where it was measured faster, and synchronously (section 7); split in two it would take
+  0.1 to 0.2 ms of the frame that asks instead of 0.5 to 1.3 ms, which no caller has asked for.
 
 ## 4. Tests
 
 `GlCanvasSurfaceTest` (a real context: the painted bytes against `Images.render`'s, written bytes
-drawn against `drawImage`, a paint inside a frame, sizes, a lost context, the context rules),
+drawn against `drawImage`, a paint inside a frame, sizes, a lost context, the context rules, and
+the read through a pack buffer against the direct one on whatever device the test has),
 `CanvasSurfaceHandoffTest` (a second JVM paints and reads into a mapped file; this one writes and
 draws: the picture against the image's, and 300 frames each whole), `PixelConversionTest` (every
-alpha and channel against the arithmetic replaced), and `GlOffscreenTest`'s keep rule.
+alpha and channel against the arithmetic replaced), and `GlOffscreenTest`'s keep rule and its
+picture read through a pack buffer against the one read directly.
 
 ## 5. Where it ran
 
@@ -112,5 +116,56 @@ ANGLE over Metal (`-Dlimn.backend.angle=force`), none skipped. Translucent scene
 
 On the system's OpenGL a frame from one process shows in another in about 2 ms at either size,
 against about 7 ms at 1080p and 20 ms at 4K through `Images.render` and a new `Image`. On ANGLE the
-receiving side gains as much, and the drawing side is held by ANGLE's `glReadPixels` (10 ms at
-1080p, 35 ms at 4K), the stage section 3 leaves for later.
+receiving side gains as much, and the drawing side was held by ANGLE's `glReadPixels` (10 ms at
+1080p, 35 ms at 4K) until section 7.
+
+## 7. The read on ANGLE, and two figures checked (2026-12-12)
+
+The same Mac, the benchmark extended. Median of 25 after 8, milliseconds.
+
+**A pack buffer.** `glReadPixels` into a pack buffer, the buffer mapped, its bytes copied to the
+mapped file: the call still returns with the whole picture in the caller's memory, because mapping
+waits for the read. The bytes are the direct read's, compared whole at both sizes on both contexts.
+
+| `paint` + read into a mapped file | OpenGL 1080p | OpenGL 4K | ANGLE 1080p | ANGLE 4K |
+| --- | --- | --- | --- | --- |
+| direct, into the caller's memory | 1.2 | 1.3 | 10.3 | 36.7 |
+| through a pack buffer | 0.4 | 1.4 | 0.5 | 1.7 |
+| of that: asked and flushed / the device's time / mapped and copied | 0.1 / 0.2 / 0.1 | 0.2 / 0.5 / 0.6 | 0.1 / 0.2 / 0.1 | 0.2 / 0.6 / 0.6 |
+
+So on ANGLE over Metal `GlCanvasSurface.readPixels` goes through a pack buffer the surface keeps
+from its first read (four more bytes a pixel, counted in its statistics), and through the API a
+painted frame is in the mapped file in 0.5 ms at 1080p and 1.3 ms at 4K. A device that refuses the
+buffer or its mapping gets the direct read, from then on. Everywhere else the read stays the
+direct one: on the system's OpenGL the two are within a millisecond of each other, and on Linux,
+on Windows and on ANGLE over Direct3D 11 the pack buffer is unmeasured.
+
+**`Images.render`** paid the same read. Its framebuffer now has a pack buffer of its own where
+the read goes through one, and the conversion to straight alpha, top-down, reads straight out of
+the buffer's mapping, with no copy between:
+
+| `Images.render` | OpenGL 1080p | OpenGL 4K | ANGLE 1080p | ANGLE 4K |
+| --- | --- | --- | --- | --- |
+| empty scene, direct read | 2.5 | 5.8 | 7.6 | 30.7 |
+| empty scene, pack buffer | 1.2 | 5.2 | 1.2 | 5.1 |
+| translucent scene, direct read | 4.0 | 12.1 | 12.5 | 44.3 |
+| translucent scene, pack buffer | 3.0 | 11.3 | 3.0 | 10.8 |
+| empty scene, framebuffer not kept, direct read | 3.2 | 7.6 | 8.9 | 34.7 |
+| empty scene, framebuffer not kept, pack buffer | 1.6 | 7.1 | 2.0 | 8.1 |
+
+On ANGLE over Metal a picture now costs no more than on the system's OpenGL, a quarter of what
+it did or less. A kept framebuffer holds 12 bytes a pixel there instead of 8; one made for a single
+picture makes and deletes its buffer with it, and still gains. On the system's OpenGL the pack
+buffer was the faster one too at 1080p and level at 4K, on this one Mac; that context stays on
+the direct read until more than one machine says otherwise.
+
+**Does `glFinish` wait?** The 0.4 to 0.7 ms of "`paint`, finished" looked too short. A scene whose
+cost is all on the device (200 translucent layers) takes 1.4 ms at 1080p and 5.0 ms at 4K waited
+for by `glFinish`, by a fence, or by reading one pixel, the three within 0.1 ms of each other on
+the system's OpenGL and within 0.6 ms on ANGLE, and 0.02 ms not waited for. It waits; the usual
+scene is that cheap on this machine.
+
+**The 4K read no slower than the 1080p one** on the system's OpenGL (0.5 against 0.8 ms). The
+processor alone copies a 4K frame into the mapped file in 0.56 ms and a 1080p one in 0.13 ms, and
+a sentinel written first is gone from the first, middle and last pixel after the read: the bytes
+arrive, a 4K read costs about one copy, and the 1080p figure is mostly a fixed cost.

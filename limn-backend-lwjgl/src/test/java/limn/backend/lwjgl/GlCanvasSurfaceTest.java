@@ -274,6 +274,51 @@ class GlCanvasSurfaceTest {
     }
 
     @Test
+    void aReadThroughAPackBufferGivesTheBytesOfTheDirectRead() {
+        frame(f -> {
+            CanvasSurface surface = create(W, H);
+            try {
+                surface.paint(1, SCENE);
+                PackBufferRead.forced = false;
+                byte[] direct = read(surface);
+                long without = ((GlCanvasSurface) surface).stats().textureBytes();
+                PackBufferRead.forced = true;
+                byte[] buffered = read(surface);
+                assertEquals(null, compare(direct, buffered, 0, true), "the same bytes, either way");
+                assertEquals(without + W * H * 4, ((GlCanvasSurface) surface).stats().textureBytes(),
+                        "the pack buffer is counted, four bytes a pixel");
+                assertEquals(0, Gl.glGetInteger(GL33C.GL_PIXEL_PACK_BUFFER_BINDING), "and is left unbound");
+
+                // A second picture and a second read through the same buffer: nothing of the first.
+                surface.paint(1, c -> c.fillRect(0, 0, W, H, Color.rgb(0x00FF00)));
+                byte[] green = read(surface);
+                assertEquals(0xFF, green[1] & 0xff, "the new picture");
+                assertEquals(0xFF, green[green.length - 3] & 0xff, "to its last pixel");
+
+                // Read into the middle of a larger buffer, the bytes land at its position.
+                ByteBuffer larger = MemoryUtil.memCalloc(W * H * 4 + 8);
+                try {
+                    surface.readPixels(larger.position(8));
+                    assertEquals(0, larger.getInt(0), "nothing before the position");
+                    assertEquals(0xFF, larger.get(8 + 1) & 0xff, "the picture from the position on");
+                } finally {
+                    MemoryUtil.memFree(larger);
+                }
+
+                // A new size makes a new buffer of that size.
+                surface.resize(W / 2, H / 2);
+                surface.paint(1, c -> c.fillRect(0, 0, W, H, Color.WHITE));
+                byte[] smaller = read(surface);
+                assertEquals(W / 2 * (H / 2) * 4, smaller.length);
+                assertEquals(0xFF, smaller[smaller.length - 1] & 0xff, "whole at the new size");
+            } finally {
+                PackBufferRead.forced = null;
+                surface.dispose();
+            }
+        });
+    }
+
+    @Test
     void aLostContextDropsThePictureAndTheNextPaintMakesItAgain() {
         frame(f -> {
             CanvasSurface surface = create(8, 8);

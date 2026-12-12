@@ -6,6 +6,7 @@ import limn.graphics.Canvas;
 import limn.graphics.CanvasSurface;
 import limn.graphics.Color;
 import limn.internal.lang.Checks;
+import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.util.Objects;
@@ -48,6 +49,10 @@ import static org.lwjgl.opengl.GL33C.GL_VIEWPORT;
  * a surface that only ever receives pixels (a compositor's copy of another process's frames) holds
  * four bytes a pixel and not eight.
  *
+ * <p>Where a read through a pack buffer is the faster one ({@link PackBufferRead}: ANGLE over
+ * Metal), {@link #readPixels} goes through one the surface keeps from its first read, four more
+ * bytes a pixel, and stays synchronous: mapping the buffer waits for the read.
+ *
  * <p>Which context it lives in, and when that context is current, is its
  * {@link CanvasSurfaceHome}'s to say; every method that touches the device asks it first.
  */
@@ -59,6 +64,10 @@ final class GlCanvasSurface implements CanvasSurface {
     private int texture;
     private int framebuffer;
     private int depthStencil;
+    /** The pack buffer {@link #readPixels} goes through where that is the faster read, or 0. */
+    private int packBuffer;
+    /** The device refused the pack buffer or its mapping once: this surface reads directly. */
+    private boolean packBufferRefused;
     private boolean picture;
     private boolean disposed;
 
@@ -124,12 +133,45 @@ final class GlCanvasSurface implements CanvasSurface {
         try {
             Gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
             Gl.glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            // Synchronous by the call's own definition: with no pack buffer bound it returns with
-            // every byte in client memory, which is what lets the caller tell another process.
-            Gl.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, target);
+            if (!(!packBufferRefused && PackBufferRead.wanted() && readThroughPackBuffer(target))) {
+                // Synchronous by the call's own definition: with no pack buffer bound it returns
+                // with every byte in client memory, which is what lets the caller tell another
+                // process.
+                Gl.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, target);
+            }
         } finally {
             Gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
         }
+    }
+
+    /**
+     * Reads the framebuffer bound for reading into the pack buffer and copies that out to
+     * {@code target} ({@link PackBufferRead}). False when the device refused the buffer, the
+     * mapping, or lost the buffer's contents while it was mapped; the caller then reads directly,
+     * and so does every later read of this surface.
+     */
+    private boolean readThroughPackBuffer(ByteBuffer target) {
+        int bytes = byteSize();
+        boolean made = packBuffer == 0;
+        if (made) {
+            packBuffer = Gl.glGenBuffers();
+        }
+        long mapped = 0;
+        boolean whole = false;
+        try {
+            mapped = PackBufferRead.begin(packBuffer, made ? bytes : 0, width, height);
+            if (mapped != 0) {
+                MemoryUtil.memCopy(mapped, MemoryUtil.memAddress(target), bytes);
+            }
+        } finally {
+            whole = PackBufferRead.end(mapped);
+        }
+        if (!whole) {
+            Gl.glDeleteBuffers(packBuffer);
+            packBuffer = 0;
+            packBufferRefused = true;
+        }
+        return whole;
     }
 
     @Override
@@ -152,12 +194,12 @@ final class GlCanvasSurface implements CanvasSurface {
         } else {
             // A heap buffer has no address the driver can read: it is staged once, here, and the
             // caller who cares about the copy hands over a direct one.
-            ByteBuffer staged = org.lwjgl.system.MemoryUtil.memAlloc(byteSize());
+            ByteBuffer staged = MemoryUtil.memAlloc(byteSize());
             try {
                 staged.put(0, source, source.position(), byteSize());
                 Gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, staged);
             } finally {
-                org.lwjgl.system.MemoryUtil.memFree(staged);
+                MemoryUtil.memFree(staged);
             }
         }
         picture = true;
@@ -203,6 +245,8 @@ final class GlCanvasSurface implements CanvasSurface {
         texture = 0;
         framebuffer = 0;
         depthStencil = 0;
+        packBuffer = 0;
+        packBufferRefused = false;
         picture = false;
     }
 
@@ -220,7 +264,7 @@ final class GlCanvasSurface implements CanvasSurface {
             return RenderStats.EMPTY;
         }
         long pixels = (long) width * height;
-        return new RenderStats(1, pixels * (depthStencil != 0 ? 8 : 4));
+        return new RenderStats(1, pixels * (4 + (depthStencil != 0 ? 4 : 0) + (packBuffer != 0 ? 4 : 0)));
     }
 
     private void enter() {
@@ -340,9 +384,13 @@ final class GlCanvasSurface implements CanvasSurface {
         if (depthStencil != 0) {
             Gl.glDeleteRenderbuffers(depthStencil);
         }
+        if (packBuffer != 0) {
+            Gl.glDeleteBuffers(packBuffer);
+        }
         texture = 0;
         framebuffer = 0;
         depthStencil = 0;
+        packBuffer = 0;
     }
 
     private void checkRemaining(ByteBuffer buffer) {

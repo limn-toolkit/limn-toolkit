@@ -2,6 +2,7 @@ package limn.backend.lwjgl;
 
 import limn.backend.spi.OffscreenPainter;
 import limn.graphics.BlendMode;
+import limn.graphics.Canvas;
 import limn.graphics.Color;
 import limn.graphics.Gradient;
 import limn.graphics.Image;
@@ -15,7 +16,9 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -111,6 +114,40 @@ class GlOffscreenTest {
             GlOffscreen.paint(canvas, 30, 20, 1, c -> c.fillRect(0, 0, 30, 20, Color.WHITE));
             assertNull(canvas.offscreenTarget, "0 keeps none");
         } finally {
+            GlOffscreen.keptPixels = allowed;
+            canvas.dispose();
+        }
+    }
+
+    @Test
+    void aPictureReadThroughAPackBufferIsTheSamePicture() {
+        // Opaque, clear, and translucent over translucent: every branch of the conversion.
+        Consumer<Canvas> scene = c -> {
+            c.fillRect(0, 0, 64, 48, Color.rgba(0x3366CC, 0.5f));
+            c.fillCircle(20, 24, 14, Color.rgb(0xCC2020));
+            c.fillCircle(44, 24, 14, Color.rgba(0xFF8019, 0.6f));
+            c.setBlendMode(BlendMode.DESTINATION_OUT);
+            c.fillCircle(32, 40, 5, Color.BLACK);
+        };
+        GlCanvas canvas = new GlCanvas(fonts);
+        long allowed = GlOffscreen.keptPixels;
+        try {
+            PackBufferRead.forced = false;
+            byte[] direct = GlOffscreen.paint(canvas, 64, 48, 1, scene).pixels();
+            PackBufferRead.forced = true;
+            assertArrayEquals(direct, GlOffscreen.paint(canvas, 64, 48, 1, scene).pixels(),
+                    "the kept framebuffer's first read through a buffer");
+            assertEquals(0, Gl.glGetInteger(GL33C.GL_PIXEL_PACK_BUFFER_BINDING), "the buffer is left unbound");
+            Image other = GlOffscreen.paint(canvas, 64, 48, 1, c -> c.fillRect(0, 0, 64, 48, Color.rgb(0x00FF00)));
+            assertEquals(0xFF, rgba(other, 63, 47)[1], "another picture through the same buffer, whole");
+            assertEquals(0, rgba(other, 63, 47)[0], "and nothing of the one before");
+            assertArrayEquals(direct, GlOffscreen.paint(canvas, 64, 48, 1, scene).pixels(), "and the first again");
+            GlOffscreen.keptPixels = 0;
+            assertArrayEquals(direct, GlOffscreen.paint(canvas, 64, 48, 1, scene).pixels(),
+                    "a framebuffer made for one picture, and its buffer with it");
+            assertNull(canvas.offscreenTarget);
+        } finally {
+            PackBufferRead.forced = null;
             GlOffscreen.keptPixels = allowed;
             canvas.dispose();
         }

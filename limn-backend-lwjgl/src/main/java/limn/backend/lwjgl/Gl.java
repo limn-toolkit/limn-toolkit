@@ -407,6 +407,10 @@ final class Gl {
         api.glLinkProgram(program);
     }
 
+    static long nglMapBufferRange(int target, long offset, long length, int access) {
+        return api.nglMapBufferRange(target, offset, length, access);
+    }
+
     static void glPixelStorei(int pname, int param) {
         api.glPixelStorei(pname, param);
     }
@@ -429,6 +433,10 @@ final class Gl {
 
     static void glReadPixels(int x, int y, int width, int height, int format, int type, IntBuffer pixels) {
         api.glReadPixels(x, y, width, height, format, type, pixels);
+    }
+
+    static void glReadPixels(int x, int y, int width, int height, int format, int type, long offset) {
+        api.glReadPixels(x, y, width, height, format, type, offset);
     }
 
     static void glRenderbufferStorage(int target, int internalformat, int width, int height) {
@@ -513,6 +521,10 @@ final class Gl {
 
     static void glUniformMatrix4fv(int location, boolean transpose, float[] value) {
         api.glUniformMatrix4fv(location, transpose, value);
+    }
+
+    static boolean glUnmapBuffer(int target) {
+        return api.glUnmapBuffer(target);
     }
 
     static void glUseProgram(int program) {

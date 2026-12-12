@@ -16,7 +16,9 @@ Maven Central say which number that was.
   included) in the device's layout, with nothing converted or allocated. Made inside a window's
   frame it is that window's; made outside every frame it is the backend's own context's, with or
   without a display. A frame handed from one process to another this way took 0.9 ms to show at
-  1080p instead of 15.9 ms through a new `Image`, on Linux's software renderer.
+  1080p instead of 15.9 ms through a new `Image`, on Linux's software renderer. On ANGLE over
+  Metal `readPixels` goes through a pack buffer the surface keeps, still synchronous: a painted
+  frame is in the caller's buffer in 0.5 ms at 1080p and 1.3 ms at 4K, instead of 10 ms and 36 ms.
 - A `ToolBar` narrower than its items moves them into a "More" menu instead of drawing them past
   its edge (ADR 088). Items leave lowest priority first (`setOverflowPriority`), and the trailing
   one first among equals; `setPinned` keeps one in the bar. A `Button` becomes a menu row that
@@ -45,6 +47,9 @@ Maven Central say which number that was.
   and unpremultiply and the upload's premultiply go by row and by table, giving the same bytes
   (about half the time for a translucent picture), and a picture larger than
   `limn.backend.keptPicturePixels` keeps its framebuffer once its size comes twice in a row.
+- On ANGLE over Metal `Images.render` reads its picture through a pack buffer: an empty picture
+  takes 1.2 ms at 1080p and 5.1 ms at 4K instead of 7.6 ms and 30.7 ms, as on the system's OpenGL.
+  A framebuffer kept there holds 12 bytes a pixel instead of 8.
 
 ### Fixed
 
