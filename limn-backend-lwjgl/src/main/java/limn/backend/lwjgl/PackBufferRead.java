@@ -15,9 +15,9 @@ import static org.lwjgl.opengl.GL33C.GL_UNSIGNED_BYTE;
  *
  * <p>Where, and why only there: on ANGLE over Metal a read into the caller's memory took 10 ms at
  * 1920 x 1080 and 35 ms at 3840 x 2160, and this one 0.5 ms and 1.7 ms (an Apple M5 Max,
- * 2026-12-12; ADR 089, section 7). On that Mac's own OpenGL the two were within a millisecond of
- * each other, and on Linux, on Windows and on ANGLE over Direct3D 11 this one is unmeasured, so
- * everywhere but ANGLE on macOS the read stays the direct one.
+ * 2026-12-12). On that Mac's own OpenGL the two were within a millisecond of each other, and on
+ * Linux, on Windows and on ANGLE over Direct3D 11 this one is unmeasured, so everywhere but ANGLE
+ * on macOS the read stays the direct one.
  *
  * <p>The buffer is its user's ({@link GlCanvasSurface}, {@link GlOffscreen.Target}), four bytes a
  * pixel kept beside the framebuffer it reads, and so is what to do when the device refuses.
