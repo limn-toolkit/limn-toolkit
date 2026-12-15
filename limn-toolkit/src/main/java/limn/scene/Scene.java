@@ -8800,6 +8800,9 @@ public final class Scene {
             // One of them could not keep its promise, so do the full pass it escalated to, now,
             // rather than leaving the caller with a layout that is neither.
         }
+        // A frame that finds the layout dirty repaints whole; one drawn after somebody else ran the
+        // pass, as an owner of a scene in no window may, finds it clean and has to be told.
+        fullDamagePending = true;
         containedLayouts.clear(); // a full pass covers every contained request outstanding
         visibilityChanges.clear(); // and every visibility change, having measured from the root
         // A full pass moves boxes, and a box is what the accessible tree publishes, so the pass

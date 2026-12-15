@@ -212,6 +212,50 @@ class SceneWithoutAWindowTest extends ComponentTestBase {
         assertTrue(frame(scene, 0).whole());
     }
 
+    /** Asks for a pass over itself alone, as a list does, and comes out of it another size. */
+    private static final class Growing extends Widget<Growing> {
+        private float height = 20;
+
+        void grow() {
+            height += 30;
+            markNeedsContainedLayout();
+        }
+
+        @Override
+        public boolean clipsChildren() {
+            return true;
+        }
+
+        @Override
+        protected Size onMeasure(Constraints constraints) {
+            return constraints.constrain(50, height);
+        }
+    }
+
+    /**
+     * An owner may lay the scene out itself before it draws, to read where things are. The frame then
+     * finds nothing to lay out, and still has to say that a pass moved things.
+     */
+    @Test
+    void aLayoutTheOwnerRanFirstIsTheWholeSceneToo() {
+        Growing growing = new Growing();
+        Column column = new Column();
+        column.add(growing);
+        column.add(new Label("below"));
+        Scene scene = settledAndHeard(column);
+
+        growing.grow();
+        scene.layoutPass(W, H);
+        assertTrue(frame(scene, 0).whole(), "the label below moved");
+
+        scene.layoutPass(W, H);
+        assertTrue(frame(scene, 0).isEmpty(), "a pass with nothing to do changes nothing");
+
+        scene.layoutPass(W - 100, H);
+        scene.layoutPass(W, H);
+        assertTrue(frame(scene, 0).whole(), "laid out at another size since");
+    }
+
     /** Throws while it is told to. */
     private static final class Fragile extends Widget<Fragile> {
         private boolean broken;
