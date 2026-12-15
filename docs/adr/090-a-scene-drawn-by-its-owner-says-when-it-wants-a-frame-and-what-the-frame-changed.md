@@ -96,10 +96,11 @@ the number of changes.
 
 `SceneWithoutAWindowTest`: an idle scene asks for nothing, fifty changes ask once, a label's new
 text damages the label's box, an animation asks until it ends and a paused one does not, and the
-cases that are the whole scene. `GlCanvasSurfaceTest`: a rectangle's bytes against the whole read's,
+cases that are the whole scene, a layout its owner ran before the frame among them. `GlCanvasSurfaceTest`: a rectangle's bytes against the whole read's,
 directly and through a pack buffer; a copy kept outside the device by reading only each frame's
 damage, equal byte for byte to the surface's picture after every one of 120 frames, at three scales,
-painted whole and painted over; section 4's comparison, 300 changes at each scale; what a repaint
+painted whole and painted over (to one level on Apple's software renderer, where two whole paints of
+one unchanged scene already differ by that now and then); section 4's comparison, 300 changes at each scale; what a repaint
 leaves alone; and every case in which its painter is told to start from nothing.
 
 ## 6. Proposed with it, and not built

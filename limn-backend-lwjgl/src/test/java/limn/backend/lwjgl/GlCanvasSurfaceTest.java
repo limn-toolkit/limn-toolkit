@@ -458,7 +458,8 @@ class GlCanvasSurfaceTest {
     /**
      * What a stream does: a copy of the picture outside the device, kept in step by reading only the
      * rectangles each frame says it changed, is the whole picture read after every frame. Drawn
-     * whole, and drawn over the last picture.
+     * whole, and drawn over the last picture. To a level of a channel where the processor draws:
+     * there two whole paints of one unchanged scene are already that far apart now and then.
      */
     @Test
     void aCopyKeptByTheFramesDamageIsThePicture() {
@@ -494,7 +495,7 @@ class GlCanvasSurfaceTest {
                                     part.get(row * wide * 4, copy, ((h - y - high + row) * w + x) * 4, wide * 4);
                                 }
                             }
-                            assertArrayEquals(read(surface), copy,
+                            assertEquals(null, compare(read(surface), copy, HeadlessGl.isSoftware() ? 1 : 0, false),
                                     "frame " + i + " at scale " + scale + ", over the last " + over + ", " + damage);
                         }
                         assertTrue(narrow > 100, "most frames changed less than everything: " + narrow);
