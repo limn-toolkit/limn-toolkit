@@ -38,17 +38,19 @@ final class PackBufferRead {
     }
 
     /**
-     * Reads {@code width} by {@code height} pixels of the framebuffer bound for reading into
-     * {@code buffer}, as RGBA bytes with the pack alignment already set, and maps it. The buffer's
-     * store is made first when {@code storeBytes} is above 0. Answers the mapping's address, or 0
-     * when the device refuses; either way {@link #end} follows, in a {@code finally}.
+     * Reads {@code width} by {@code height} pixels of the framebuffer bound for reading, from
+     * {@code x}, {@code y} counted from its bottom left corner, into the start of {@code buffer},
+     * as RGBA bytes with the pack alignment already set, and maps it. The buffer's store is made
+     * first when {@code storeBytes} is above 0, and holds at least what is read. Answers the
+     * mapping's address, or 0 when the device refuses; either way {@link #end} follows, in a
+     * {@code finally}.
      */
-    static long begin(int buffer, long storeBytes, int width, int height) {
+    static long begin(int buffer, long storeBytes, int x, int y, int width, int height) {
         Gl.glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer);
         if (storeBytes > 0) {
             Gl.glBufferData(GL_PIXEL_PACK_BUFFER, storeBytes, GL_STREAM_READ);
         }
-        Gl.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, 0L);
+        Gl.glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, 0L);
         return Gl.nglMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (long) width * height * 4, GL_MAP_READ_BIT);
     }
 

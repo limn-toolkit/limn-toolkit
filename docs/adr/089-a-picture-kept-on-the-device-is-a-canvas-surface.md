@@ -3,7 +3,9 @@
 - **Status:** **Accepted**, 2026-12-11, at the owner's word, after a first proposal (pictures shared
   between processes with no copy: IOSurface, dmabuf, D3D11 handles, and video decoded into them) was
   set aside as too large for what it bought; built the same day. Revised 2026-12-12 (section 7):
-  on ANGLE over Metal `readPixels` and `Images.render` read through a pack buffer.
+  on ANGLE over Metal `readPixels` and `Images.render` read through a pack buffer. Extended
+  2026-12-15 by [ADR 090](090-a-scene-drawn-by-its-owner-says-when-it-wants-a-frame-and-what-the-frame-changed.md):
+  `readPixels` of one rectangle, and `repaint`, which draws over the last picture.
 - **Date:** 2026-12-11
 - **Scope:** a picture the canvas draws into and composites without a round trip through an
   `Image`, its bytes in and out without a conversion, and the two conversions an `Image` still pays.

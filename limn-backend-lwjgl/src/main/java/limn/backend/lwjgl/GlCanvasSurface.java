@@ -69,6 +69,8 @@ final class GlCanvasSurface implements CanvasSurface {
     /** The device refused the pack buffer or its mapping once: this surface reads directly. */
     private boolean packBufferRefused;
     private boolean picture;
+    /** The scale of the picture the canvas left, or 0 where there is none whole to draw over. */
+    private float paintedScale;
     private boolean disposed;
 
     GlCanvasSurface(CanvasSurfaceHome home, int width, int height) {
@@ -101,29 +103,67 @@ final class GlCanvasSurface implements CanvasSurface {
     @Override
     public void paint(float scale, Consumer<Canvas> painter) {
         Objects.requireNonNull(painter, "painter");
+        paint(scale, false, (canvas, bufferAge) -> painter.accept(canvas));
+    }
+
+    @Override
+    public void repaint(float scale, Repainter painter) {
+        Objects.requireNonNull(painter, "painter");
+        paint(scale, true, painter);
+    }
+
+    private void paint(float scale, boolean overTheLast, Repainter painter) {
         if (!(scale > 0) || !Float.isFinite(scale)) {
             throw new IllegalArgumentException("a canvas surface is painted at a scale above 0: " + scale);
         }
         enter();
         allocate(true);
-        draw(scale, painter);
+        boolean keep = overTheLast && picture && paintedScale == scale;
+        paintedScale = 0; // a painter that throws leaves half a picture, which nothing draws over
+        draw(scale, keep, painter);
         // The first text of a process may ask for faces still loading in the background, which
         // a window heals at its next frame and a kept picture would keep as boxes: Images.render's
         // rule, and the same once-per-backend cost.
         if (home.fonts().settleNow()) {
-            draw(scale, painter);
+            draw(scale, false, painter); // from nothing: the boxes may lie where nothing else changed
         }
         picture = true;
+        paintedScale = scale;
     }
 
     @Override
     public void readPixels(ByteBuffer target) {
+        checkTarget(target);
+        checkRemaining(target);
+        enter();
+        read(target, 0, 0, width, height);
+    }
+
+    @Override
+    public void readPixels(ByteBuffer target, int x, int y, int w, int h) {
+        checkTarget(target);
+        enter(); // before the rectangle: a disposed surface has no size to hold it against
+        if (x < 0 || y < 0 || w <= 0 || h <= 0 || w > width - x || h > height - y) {
+            throw new IllegalArgumentException("a rectangle of " + w + " x " + h + " pixels at " + x + ", " + y
+                    + " does not lie in a canvas surface of " + width + " x " + height);
+        }
+        int bytes = w * h * 4; // no more than the whole picture's, which fits
+        if (target.remaining() < bytes) {
+            throw new IllegalArgumentException("a rectangle of " + w + " x " + h + " pixels takes " + bytes
+                    + " bytes; the buffer has " + target.remaining() + " remaining");
+        }
+        read(target, x, height - y - h, w, h);
+    }
+
+    private static void checkTarget(ByteBuffer target) {
         Objects.requireNonNull(target, "target");
         if (!target.isDirect()) {
             throw new IllegalArgumentException("a canvas surface reads into a direct buffer, not a heap one");
         }
-        checkRemaining(target);
-        enter();
+    }
+
+    /** Reads a rectangle counted from the bottom left corner, as the device does; this context is current. */
+    private void read(ByteBuffer target, int x, int y, int w, int h) {
         allocate(false);
         GlCanvas frame = GlCanvas.current();
         if (frame != null) {
@@ -133,11 +173,11 @@ final class GlCanvasSurface implements CanvasSurface {
         try {
             Gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
             Gl.glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            if (!(!packBufferRefused && PackBufferRead.wanted() && readThroughPackBuffer(target))) {
+            if (!(!packBufferRefused && PackBufferRead.wanted() && readThroughPackBuffer(target, x, y, w, h))) {
                 // Synchronous by the call's own definition: with no pack buffer bound it returns
                 // with every byte in client memory, which is what lets the caller tell another
                 // process.
-                Gl.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, target);
+                Gl.glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, target);
             }
         } finally {
             Gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
@@ -145,13 +185,13 @@ final class GlCanvasSurface implements CanvasSurface {
     }
 
     /**
-     * Reads the framebuffer bound for reading into the pack buffer and copies that out to
-     * {@code target} ({@link PackBufferRead}). False when the device refused the buffer, the
-     * mapping, or lost the buffer's contents while it was mapped; the caller then reads directly,
-     * and so does every later read of this surface.
+     * Reads a rectangle of the framebuffer bound for reading into the pack buffer, whose store holds
+     * the whole picture whatever the first read asked for, and copies that out to {@code target}
+     * ({@link PackBufferRead}). False when the device refused the buffer, the mapping, or lost the
+     * buffer's contents while it was mapped; the caller then reads directly, and so does every
+     * later read of this surface.
      */
-    private boolean readThroughPackBuffer(ByteBuffer target) {
-        int bytes = byteSize();
+    private boolean readThroughPackBuffer(ByteBuffer target, int x, int y, int w, int h) {
         boolean made = packBuffer == 0;
         if (made) {
             packBuffer = Gl.glGenBuffers();
@@ -159,9 +199,9 @@ final class GlCanvasSurface implements CanvasSurface {
         long mapped = 0;
         boolean whole = false;
         try {
-            mapped = PackBufferRead.begin(packBuffer, made ? bytes : 0, width, height);
+            mapped = PackBufferRead.begin(packBuffer, made ? byteSize() : 0, x, y, w, h);
             if (mapped != 0) {
-                MemoryUtil.memCopy(mapped, MemoryUtil.memAddress(target), bytes);
+                MemoryUtil.memCopy(mapped, MemoryUtil.memAddress(target), (long) w * h * 4);
             }
         } finally {
             whole = PackBufferRead.end(mapped);
@@ -203,6 +243,7 @@ final class GlCanvasSurface implements CanvasSurface {
             }
         }
         picture = true;
+        paintedScale = 0; // somebody else's picture: no scene's last frame
     }
 
     @Override
@@ -273,7 +314,7 @@ final class GlCanvasSurface implements CanvasSurface {
         home.enter();
     }
 
-    private void draw(float scale, Consumer<Canvas> painter) {
+    private void draw(float scale, boolean keep, Repainter painter) {
         GlCanvas outer = GlCanvas.current();
         if (outer != null) {
             outer.flushForOffscreen(); // what the frame queued is drawn into its own target first
@@ -290,9 +331,11 @@ final class GlCanvasSurface implements CanvasSurface {
             Gl.glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
             Gl.glViewport(0, 0, width, height);
             canvas.beginFrame(width, height, scale);
-            canvas.clear(Color.TRANSPARENT); // colour and stencil: the last picture's are still there
+            if (!keep) {
+                canvas.clear(Color.TRANSPARENT); // colour and stencil: the last picture's are still there
+            }
             try {
-                painter.accept(canvas);
+                painter.paint(canvas, keep ? 1 : 0);
             } finally {
                 canvas.endFrame();
             }

@@ -1,6 +1,9 @@
 package limn.backend.lwjgl;
 
 import limn.backend.spi.OffscreenPainter;
+import limn.components.BackdropPanel;
+import limn.components.Label;
+import limn.components.ProgressBar;
 import limn.graphics.BlendMode;
 import limn.graphics.Canvas;
 import limn.graphics.CanvasSurface;
@@ -8,6 +11,15 @@ import limn.graphics.Color;
 import limn.graphics.Gradient;
 import limn.graphics.Image;
 import limn.graphics.Images;
+import limn.graphics.Rect;
+import limn.scene.FrameDamage;
+import limn.scene.Insets;
+import limn.scene.Scene;
+import limn.scene.layout.Column;
+import limn.scene.layout.Opacity;
+import limn.scene.layout.Padding;
+import limn.scene.layout.SizedBox;
+import limn.scene.layout.Stack;
 import limn.testing.HeadlessUi;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,8 +28,14 @@ import org.lwjgl.opengl.GL33C;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -315,6 +333,318 @@ class GlCanvasSurfaceTest {
                 PackBufferRead.forced = null;
                 surface.dispose();
             }
+        });
+    }
+
+    @Test
+    void aRectangleReadsTheBytesTheWholeReadGivesForIt() {
+        frame(f -> {
+            for (boolean buffered : new boolean[] {false, true}) {
+                PackBufferRead.forced = buffered;
+                CanvasSurface surface = create(W, H);
+                ByteBuffer target = MemoryUtil.memCalloc(W * H * 4 + 8);
+                try {
+                    surface.paint(1, SCENE);
+                    // The rectangle first: the pack buffer it makes must hold the whole read after it.
+                    int[][] rects = {{5, 3, 17, 11}, {0, 0, 1, 1}, {W - 1, H - 1, 1, 1}, {0, 0, W, H}, {W - 9, 0, 9, H}};
+                    byte[][] parts = new byte[rects.length][];
+                    for (int i = 0; i < rects.length; i++) {
+                        int[] r = rects[i];
+                        surface.readPixels(target.position(4), r[0], r[1], r[2], r[3]);
+                        assertEquals(4, target.position(), "the position stays");
+                        parts[i] = new byte[r[2] * r[3] * 4];
+                        target.get(4, parts[i]);
+                    }
+                    byte[] whole = read(surface);
+                    for (int i = 0; i < rects.length; i++) {
+                        int[] r = rects[i];
+                        for (int row = 0; row < r[3]; row++) {
+                            int from = ((H - r[1] - r[3] + row) * W + r[0]) * 4;
+                            assertArrayEquals(Arrays.copyOfRange(whole, from, from + r[2] * 4),
+                                    Arrays.copyOfRange(parts[i], row * r[2] * 4, (row + 1) * r[2] * 4),
+                                    "rectangle " + i + ", row " + row + ", pack buffer " + buffered);
+                        }
+                    }
+                    assertEquals(W * H * (buffered ? 12L : 8L), ((GlCanvasSurface) surface).stats().textureBytes(),
+                            "the pack buffer served every one of them, and was not refused on the way");
+                    target.position(0);
+                    int[][] refused = {{-1, 0, 2, 2}, {0, -1, 2, 2}, {0, 0, 0, 2}, {0, 0, 2, 0}, {W - 1, 0, 2, 1},
+                        {0, H - 1, 1, 2}, {1, 0, Integer.MAX_VALUE, 1}};
+                    for (int[] r : refused) {
+                        assertThrows(IllegalArgumentException.class,
+                                () -> surface.readPixels(target, r[0], r[1], r[2], r[3]), Arrays.toString(r));
+                    }
+                    assertThrows(IllegalArgumentException.class,
+                            () -> surface.readPixels(target.limit(15), 0, 0, 2, 2), "too small");
+                    assertThrows(IllegalArgumentException.class,
+                            () -> surface.readPixels(ByteBuffer.allocate(16), 0, 0, 2, 2), "not direct");
+                } finally {
+                    PackBufferRead.forced = null;
+                    MemoryUtil.memFree(target.clear());
+                    surface.dispose();
+                }
+            }
+        });
+    }
+
+    /** A small screen that moves: text, two bars, one of them behind glass, and a ring over it all. */
+    private static final class Screen {
+        static final int WIDTH = 240;
+        static final int HEIGHT = 160;
+
+        private final Label title = new Label("Channel 12");
+        private final Label note = new Label("live");
+        private final Label faded = new Label("soon");
+        private final Label onGlass = new Label("now");
+        private final ProgressBar bar = new ProgressBar();
+        // Part of what moves lies behind the glass: the panel shows it well past its own box.
+        private final ProgressBar behind = new ProgressBar();
+        private final AtomicLong nanos = new AtomicLong();
+        private final Random random = new Random(11);
+        private Rect ring = new Rect(10, 10, 40, 16);
+        final Scene scene;
+
+        Screen() {
+            Stack pane = new Stack();
+            pane.add(new Padding(new Insets(8, 0, 0, 0), new SizedBox(90, 6, behind)));
+            pane.add(new Padding(new Insets(0, 0, 0, 30), BackdropPanel.frosted(Insets.all(4), onGlass)));
+            Column column = new Column();
+            column.gap(5.3f);
+            column.add(new SizedBox(100, 14, title));
+            column.add(new SizedBox(90, 6, bar));
+            column.add(new SizedBox(40, 14, note));
+            column.add(pane);
+            column.add(new Opacity(new SizedBox(40, 14, faded)).setOpacity(0.55f));
+            scene = new Scene(new Padding(new Insets(3.4f, 0, 0, 5.7f), column), nanos::get);
+            scene.setFrontPainter(c -> c.fillRoundRect(ring.x(), ring.y(), ring.width(), ring.height(), 5,
+                    Color.rgba(0xFFFFFF, 0.3f)));
+        }
+
+        /** One change picked at random, or none, and the clock a frame further. */
+        void turn() {
+            switch (random.nextInt(8)) {
+                case 0 -> title.setText("Channel " + random.nextInt(1000));
+                case 1 -> note.setText("n" + random.nextInt(100));
+                case 2 -> onGlass.setText("g" + random.nextInt(100));
+                case 3 -> bar.setProgress(random.nextFloat());
+                case 4 -> behind.setProgress(random.nextFloat());
+                case 5 -> faded.setText("f" + random.nextInt(100));
+                case 6 -> {
+                    damageRing();
+                    ring = new Rect(random.nextInt(70), random.nextInt(50), 40, 16);
+                    damageRing();
+                }
+                default -> { }
+            }
+            nanos.addAndGet(33_000_000L);
+        }
+
+        /** A unit past it on every side, where its antialiased edge reaches. */
+        private void damageRing() {
+            scene.damage(new Rect(ring.x() - 1, ring.y() - 1, ring.width() + 2, ring.height() + 2));
+        }
+
+        /** The scene drawn whole into {@code surface}, every time. */
+        void whole(CanvasSurface surface, float scale) {
+            surface.paint(scale, c -> scene.renderFrame(c, false, Float.NaN, 0));
+        }
+
+        /** What changed of it, drawn over the last picture. */
+        void changed(CanvasSurface surface, float scale) {
+            surface.repaint(scale, (c, age) -> scene.renderFrame(c, false, Float.NaN, age));
+        }
+    }
+
+    /**
+     * What a stream does: a copy of the picture outside the device, kept in step by reading only the
+     * rectangles each frame says it changed, is the whole picture read after every frame. Drawn
+     * whole, and drawn over the last picture.
+     */
+    @Test
+    void aCopyKeptByTheFramesDamageIsThePicture() {
+        int w = Screen.WIDTH;
+        int h = Screen.HEIGHT;
+        for (boolean over : new boolean[] {false, true}) {
+            for (float scale : new float[] {1, 1.5f, 2}) {
+                frame(f -> {
+                    Screen screen = new Screen();
+                    CanvasSurface surface = create(w, h);
+                    ByteBuffer part = MemoryUtil.memAlloc(surface.byteSize());
+                    byte[] copy = new byte[surface.byteSize()];
+                    int narrow = 0;
+                    try {
+                        for (int i = 0; i < 120; i++) {
+                            screen.turn();
+                            if (over) {
+                                screen.changed(surface, scale);
+                            } else {
+                                screen.whole(surface, scale);
+                            }
+                            FrameDamage damage = screen.scene.lastFrameDamage();
+                            List<Rect> changed = damage.whole() ? List.of(new Rect(0, 0, w / scale, h / scale))
+                                    : damage.rects();
+                            narrow += damage.whole() ? 0 : 1;
+                            for (Rect r : changed) {
+                                int x = Math.round(r.x() * scale);
+                                int y = Math.round(r.y() * scale);
+                                int wide = Math.round(r.right() * scale) - x;
+                                int high = Math.round(r.bottom() * scale) - y;
+                                surface.readPixels(part, x, y, wide, high);
+                                for (int row = 0; row < high; row++) {
+                                    part.get(row * wide * 4, copy, ((h - y - high + row) * w + x) * 4, wide * 4);
+                                }
+                            }
+                            assertArrayEquals(read(surface), copy,
+                                    "frame " + i + " at scale " + scale + ", over the last " + over + ", " + damage);
+                        }
+                        assertTrue(narrow > 100, "most frames changed less than everything: " + narrow);
+                    } finally {
+                        MemoryUtil.memFree(part);
+                        surface.dispose();
+                    }
+                });
+            }
+        }
+    }
+
+    /**
+     * Drawn over its last picture, a scene shows what it shows drawn whole, after every change and
+     * after hundreds of them: one level of a channel apart at most, since an edge cut by a changed
+     * rectangle is interpolated over other triangles, and no further apart as they add up. A
+     * processor that rasterizes is coarser there: over 12 000 changes, 5 levels and a few channels.
+     */
+    @Test
+    void aSceneDrawnOverItsLastPictureIsTheSceneDrawnWhole() {
+        for (float scale : new float[] {1, 1.25f, 1.5f, 1.75f, 2}) {
+            frame(f -> {
+                Screen screen = new Screen();
+                CanvasSurface surface = create(Screen.WIDTH, Screen.HEIGHT);
+                CanvasSurface whole = create(Screen.WIDTH, Screen.HEIGHT);
+                int narrow = 0;
+                for (int i = 0; i < 300; i++) {
+                    screen.turn();
+                    screen.changed(surface, scale);
+                    narrow += screen.scene.lastFrameDamage().whole() ? 0 : 1;
+                    // The same frame again, whole: a re-present moves nothing and spends no damage.
+                    whole.paint(scale, c -> screen.scene.renderFrame(c, true, Float.NaN, 0));
+                    byte[] expected = read(whole);
+                    byte[] actual = read(surface);
+                    String frame = "frame " + i + " at scale " + scale + ", " + screen.scene.lastFrameDamage();
+                    assertEquals(null, compare(expected, actual, HeadlessGl.isSoftware() ? 8 : 1, false), frame);
+                    int apart = 0;
+                    for (int at = 0; at < expected.length; at++) {
+                        apart += Math.abs((expected[at] & 0xff) - (actual[at] & 0xff)) > 1 ? 1 : 0;
+                    }
+                    assertTrue(apart < 100, apart + " channels more than a level apart, " + frame);
+                }
+                assertTrue(narrow > 280, "and it was drawn in parts: " + narrow);
+                surface.dispose();
+                whole.dispose();
+            });
+        }
+    }
+
+    @Test
+    void aRepaintKeepsWhatItDoesNotDrawOver() {
+        frame(f -> {
+            CanvasSurface surface = create(W, H);
+            surface.paint(1, SCENE);
+            byte[] before = read(surface);
+            surface.repaint(1, (c, age) -> { });
+            assertArrayEquals(before, read(surface), "nothing drawn, nothing changed");
+            surface.repaint(1, (c, age) -> c.fillRect(10, 20, 8, 4, Color.rgb(0x00FF00)));
+            byte[] after = read(surface);
+            for (int at = 0; at < after.length; at += 4) {
+                int x = at / 4 % W;
+                int y = H - 1 - at / 4 / W;
+                boolean drawn = x >= 11 && x < 17 && y >= 21 && y < 23;
+                boolean near = x >= 9 && x < 19 && y >= 19 && y < 25;
+                for (int c = 0; c < 4 && (drawn || !near); c++) { // its antialiased edge is either's
+                    int expected = drawn ? (c == 1 || c == 3 ? 0xFF : 0) : before[at + c] & 0xFF;
+                    assertEquals(expected, after[at + c] & 0xFF, "channel " + c + " of " + x + "," + y);
+                }
+            }
+            surface.paint(1, c -> { });
+            assertArrayEquals(new byte[W * H * 4], read(surface), "and a paint keeps nothing");
+            surface.dispose();
+        });
+    }
+
+    @Test
+    void aRepainterIsToldWhenThereIsNoPictureToDrawOver() {
+        CanvasSurface[] made = new CanvasSurface[1];
+        List<Integer> ages = new ArrayList<>();
+        CanvasSurface.Repainter painter = (c, age) -> {
+            ages.add(age);
+            if (age == 0) {
+                c.fillRect(0, 0, 4, 4, Color.WHITE);
+            }
+        };
+        frame(f -> {
+            CanvasSurface surface = made[0] = create(W, H);
+            repaints(surface, 1, painter, ages, 0, "a new surface");
+            repaints(surface, 1, painter, ages, 1, "its own last picture");
+            surface.paint(1, SCENE);
+            repaints(surface, 1, painter, ages, 1, "a picture painted whole");
+            repaints(surface, 2, painter, ages, 0, "another scale");
+            repaints(surface, 2, painter, ages, 1, "the same one again");
+            ByteBuffer pixels = MemoryUtil.memCalloc(W * H * 4);
+            surface.writePixels(pixels);
+            MemoryUtil.memFree(pixels);
+            repaints(surface, 2, painter, ages, 0, "pixels from elsewhere");
+
+            assertThrows(IllegalArgumentException.class, () -> surface.repaint(0, painter), "no scale");
+            repaints(surface, 2, painter, ages, 1, "a call refused drew nothing");
+            for (boolean over : new boolean[] {true, false}) {
+                assertThrows(ArithmeticException.class, () -> {
+                    if (over) {
+                        surface.repaint(2, (c, age) -> {
+                            c.fillRect(0, 0, W, H, Color.BLACK);
+                            throw new ArithmeticException();
+                        });
+                    } else {
+                        surface.paint(2, c -> {
+                            throw new ArithmeticException();
+                        });
+                    }
+                });
+                repaints(surface, 2, painter, ages, 0, "half a picture, over the last " + over);
+                assertEquals(0, read(surface)[(W - 1) * 4 + 3], "and nothing of it is left");
+            }
+            surface.resize(W / 2, H);
+            repaints(surface, 2, painter, ages, 0, "another size");
+            int texture = ((GlCanvasSurface) surface).texture();
+            window.surfaceHome().contextLost();
+            Gl.glDeleteTextures(texture); // the test's context is not lost: let the old one go here
+            repaints(surface, 2, painter, ages, 0, "a lost context");
+        });
+        frame(f -> repaints(made[0], 2, painter, ages, 1, "another frame of the window, the same picture"));
+        frame(f -> made[0].dispose());
+        assertThrows(IllegalStateException.class, () -> made[0].repaint(1, painter), "disposed");
+    }
+
+    private static void repaints(CanvasSurface surface, float scale, CanvasSurface.Repainter painter,
+                                 List<Integer> ages, int expected, String after) {
+        ages.clear();
+        surface.repaint(scale, painter);
+        assertEquals(List.of(expected), ages, after);
+        assertTrue(surface.hasPicture());
+    }
+
+    /** A glyph whose face is still loading: the second call heals the whole picture, so it starts over. */
+    @Test
+    void aRepaintThatWaitedForAFaceStartsFromNothing() {
+        frame(f -> {
+            CanvasSurface surface = create(W, H);
+            surface.repaint(1, (c, age) -> c.fillRect(0, 0, W, H, Color.WHITE));
+            List<Integer> ages = new ArrayList<>();
+            surface.repaint(1, (c, age) -> {
+                ages.add(age);
+                c.drawText("\u65E5", 10, 30, limn.graphics.Font.of(20), Color.BLACK);
+            });
+            assertEquals(List.of(1, 0), ages);
+            assertEquals(0, read(surface)[3], "the white of the picture before went with the boxes");
+            surface.dispose();
         });
     }
 

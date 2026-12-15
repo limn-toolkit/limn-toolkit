@@ -19,6 +19,16 @@ Maven Central say which number that was.
   1080p instead of 15.9 ms through a new `Image`, on Linux's software renderer. On ANGLE over
   Metal `readPixels` goes through a pack buffer the surface keeps, still synchronous: a painted
   frame is in the caller's buffer in 0.5 ms at 1080p and 1.3 ms at 4K, instead of 10 ms and 36 ms.
+- A scene bound to no window says when it wants to be drawn and what changed (ADR 090), for an
+  application that draws it into a `CanvasSurface` or a picture: `Scene.onFrameRequested(handler)`
+  is told once when anything asks for a frame and never while the scene stands still,
+  `isFrameRequested()` answers the same when asked, and `lastFrameDamage()` says what the last frame
+  changed: nothing, everything, or a few rectangles (`FrameDamage`).
+- `CanvasSurface.readPixels(target, x, y, width, height)` reads one rectangle of the picture, in the
+  layout of the whole read, so a stream reads only what a frame changed. `repaint(scale, painter)`
+  draws over the last picture instead of from nothing and tells its painter whether there is one, so
+  a scene draws only what changed: with no GPU, a label changing on a full 1080p screen takes 0.4 ms
+  where the whole scene took 46.
 - A `ToolBar` narrower than its items moves them into a "More" menu instead of drawing them past
   its edge (ADR 088). Items leave lowest priority first (`setOverflowPriority`), and the trailing
   one first among equals; `setPinned` keeps one in the bar. A `Button` becomes a menu row that

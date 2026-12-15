@@ -1801,7 +1801,92 @@ public final class Scene {
         Ui.checkUiThread();
         fullDamagePending = true;
         markAccessibleNodesDirty();
-        renderRequester.run();
+        scheduleFrame();
+    }
+
+    // -------------------------------------------------------------- a scene drawn by its owner
+    // A window asks for nothing here: it hears every request through renderRequester, and what a
+    // frame changed goes no further than its own back buffers.
+
+    /** Whether a frame was asked for since the last one began; a scene never drawn owes its first. */
+    private boolean frameRequested = true;
+    private @Nullable Runnable frameRequestHandler;
+    /** What the last content frame changed; whole before the first, and after one that threw. */
+    private final DamageRects lastDamage = new DamageRects(MAX_DAMAGE_RECTS, true);
+
+    /**
+     * Says when this scene wants to be drawn, for a scene in no window, whose frames are drawn by
+     * whoever calls {@link #renderFrame(Canvas, boolean, float, int)}: into a
+     * {@link limn.graphics.CanvasSurface}, a picture, a stream. A window asks for its scene's
+     * frames by itself and needs none of this.
+     *
+     * <p>Told once when the first thing asks for a frame, and not again until a frame has been
+     * drawn: an {@link Widget#invalidate()}, a {@link #requestRender()} or {@link #damage}, a layout
+     * owed, an animation or {@link Ticker} with more to run, a palette or a language that changed. A
+     * scene where nothing moves says nothing. A frame already owed as the handler is set, which a
+     * scene never drawn always owes, is told at once.
+     *
+     * <p><b>The handler only takes note</b>, and the frame is drawn later: it runs inside whatever
+     * asked, which may be a widget halfway through changing, a layout or another frame of this
+     * scene. Set a flag a timer reads, or post the frame with {@link Ui#post}; the pace is the
+     * caller's, and {@link #isFrameRequested()} answers the same question when asked.
+     *
+     * <p>A frame can turn out to change nothing, the one after an animation's last step for
+     * instance: {@link #lastFrameDamage()} says so.
+     *
+     * @param handler told that a frame is wanted, on the UI thread; {@code null} for none. One at a
+     *                time: a second replaces the first
+     */
+    public void onFrameRequested(@Nullable Runnable handler) {
+        Ui.checkUiThread();
+        frameRequestHandler = handler;
+        if (frameRequested) {
+            tellFrameRequested();
+        }
+    }
+
+    /**
+     * Whether a frame is owed: asked before one is drawn, whether there is anything to draw; asked
+     * after it, whether another will follow, as it does while an animation runs. See
+     * {@link #onFrameRequested}.
+     */
+    public boolean isFrameRequested() {
+        return frameRequested;
+    }
+
+    /**
+     * What the last frame changed from the one before it, whichever surface and
+     * {@code bufferAge} it was drawn with: a frame drawn whole into a cleared canvas still reports
+     * only what moved. Read after {@code renderFrame} returns; a re-present, which draws the same
+     * frame again, leaves the answer as it was.
+     *
+     * <p>It is about the scene and not about a picture: a surface that missed a frame, or never had
+     * one, or is drawn at another scale than the last, needs the whole scene whatever this says. It
+     * covers what the scene draws, so what an application draws itself on the same canvas is in it
+     * only when declared with {@link #damage}.
+     *
+     * <p>The whole scene before the first frame, after a layout pass or a {@link #requestRender()},
+     * after a frame that threw, and after every frame with {@link #setPartialRendering} off, where
+     * nothing finer is kept.
+     */
+    public FrameDamage lastFrameDamage() {
+        // Made when asked: most scenes are never asked, and a frame allocates nothing.
+        if (lastDamage.isWhole()) {
+            return FrameDamage.WHOLE;
+        }
+        return lastDamage.isEmpty() ? FrameDamage.NOTHING : new FrameDamage(false, lastDamage.toList());
+    }
+
+    private void tellFrameRequested() {
+        Runnable handler = frameRequestHandler;
+        if (handler == null) {
+            return;
+        }
+        try {
+            handler.run();
+        } catch (Throwable error) {
+            Listeners.failed(limn.backend.CrashPhase.OBSERVER, error);
+        }
     }
 
     // ------------------------------------------------------- accessibility flags
@@ -2505,7 +2590,11 @@ public final class Scene {
      * node flag on the way out and make the walk those paths exist to avoid run anyway.
      */
     void scheduleFrame() {
-        renderRequester.run();
+        renderRequester.run(); // every time: a window drops a request it cannot serve yet
+        if (!frameRequested) {
+            frameRequested = true;
+            tellFrameRequested();
+        }
     }
 
     /**
@@ -2513,6 +2602,9 @@ public final class Scene {
      * somewhere a widget's {@link Widget#invalidate()} does not reach: its bounds grown by
      * its {@code paintOutset()}, which is where a shadow or a focus ring is declared. A
      * caret drawn in an overlay is one. {@link Widget#invalidate()} is the common path.
+     *
+     * <p>The region is taken as given, so grow it by a unit on every side of what is drawn: an
+     * antialiased edge reaches a little past its shape, as {@code invalidate()} allows for by itself.
      */
     public void damage(Rect region) {
         addDamage(region.x(), region.y(), region.width(), region.height());
@@ -7641,12 +7733,16 @@ public final class Scene {
      *                  canvas of one's own has always been treated as
      */
     public void renderFrame(Canvas canvas, boolean rePresent, float gpuFrameMs, int bufferAge) {
+        if (!rePresent) {
+            frameRequested = false; // what asks from here on asks for the next one
+        }
         try {
             renderFrameImpl(canvas, rePresent, gpuFrameMs, bufferAge);
             frameCrashStreak = 0;
         } catch (limn.backend.Crashes.ShutdownRequested shutdown) {
             throw shutdown; // already dispatched below (or by nested code)
         } catch (Throwable error) {
+            lastDamage.setWhole(); // what was drawn of it is anyone's guess
             containFrameCrash(error);
         }
     }
@@ -7769,6 +7865,10 @@ public final class Scene {
                 change.unionWith(flashNow);
                 change.unionWith(flashPrev1); // the frame that erases a flash changes its area
                 flashPrev1 = flashNow;
+            }
+            lastDamage.copyFrom(change);
+            if (!partialRendering || change.coversWhole(canvas.width(), canvas.height())) {
+                lastDamage.setWhole(); // off, invalidate() records nothing: empty would be a lie
             }
         }
         // The back buffer holds the frame from bufferAge presents ago, so this present's change

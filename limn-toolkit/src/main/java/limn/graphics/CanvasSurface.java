@@ -67,6 +67,11 @@ public interface CanvasSurface extends GpuSurface {
      * {@link #readPixels} or a draw of the surface waits for it as it must. After the first call,
      * a picture of the same size allocates nothing on the device.
      *
+     * <p>A {@link limn.scene.Scene} is drawn here whole, with a {@code bufferAge} of 0
+     * ({@code scene.renderFrame(canvas, false, Float.NaN, 0)}): the canvas starts transparent, and a
+     * frame told it holds an earlier picture repaints only what changed on top of nothing. To draw
+     * only what changed, see {@link #repaint}.
+     *
      * @param scale   pixels to a unit: the canvas is {@code widthPx() / scale} units wide
      * @param painter draws it; the canvas is valid only during the call. It may be called a second
      *                time, at most once while a backend runs, for the reason {@link Images#render}
@@ -77,6 +82,55 @@ public interface CanvasSurface extends GpuSurface {
      *                                  {@link #dispose()}
      */
     void paint(float scale, Consumer<Canvas> painter);
+
+    /** Draws over the picture a {@link CanvasSurface} holds, or from nothing when it holds none. */
+    @FunctionalInterface
+    interface Repainter {
+
+        /**
+         * @param canvas    the surface's canvas, valid only during the call
+         * @param bufferAge 1 when the canvas holds the picture the last {@link CanvasSurface#repaint}
+         *                  or {@link CanvasSurface#paint} left, to be changed where it changed; 0
+         *                  when it starts transparent and everything is to be drawn. What
+         *                  {@link limn.scene.Scene#renderFrame(Canvas, boolean, float, int)} takes
+         *                  under the same name
+         */
+        void paint(Canvas canvas, int bufferAge);
+    }
+
+    /**
+     * Changes the picture instead of replacing it: {@code painter} draws over the last one, and what
+     * it does not draw over stays. For a scene drawn again and again, which then draws only what
+     * changed, as it does in a window:
+     *
+     * <pre>{@code
+     * surface.repaint(scale, (canvas, age) -> scene.renderFrame(canvas, false, Float.NaN, age));
+     * }</pre>
+     *
+     * <p>{@code painter} is told whether there is a picture to draw over, and has to heed it: there
+     * is none the first time, at another scale than the last, after {@link #resize}, a lost context
+     * or {@link #writePixels}, and after a painter that threw, whose picture is half of one. It may
+     * be called a second time, as {@link #paint}'s may, and then starts from nothing.
+     *
+     * <p><b>The picture must be the scene's last frame.</b> A scene also drawn elsewhere since, into
+     * another surface or a picture, has spent there what it knew to have changed: give it 0 for
+     * that frame. What the application draws around the scene belongs inside it, behind its widgets
+     * as the root's own painting or over them as its
+     * {@linkplain limn.scene.Scene#setFrontPainter front painter}, with {@link limn.scene.Scene#damage}
+     * for the place it left and the one it takes, each grown by a unit for its antialiased edge:
+     * drawn on this canvas beside the scene, a translucent ring would lie over its own last copy.
+     *
+     * <p>The picture is the one {@link #paint} would draw, but for single levels of 255 in a channel
+     * at some antialiased edges that a changed rectangle cuts, and a few levels where the processor
+     * does the drawing. They do not add up over frames. Where the picture must be exact, every so
+     * often or before it is kept, {@link #paint} it.
+     *
+     * @param scale   pixels to a unit, as {@link #paint} takes it
+     * @param painter draws what is to change
+     * @throws IllegalArgumentException as {@link #paint} throws it
+     * @throws IllegalStateException    as {@link #paint} throws it
+     */
+    void repaint(float scale, Repainter painter);
 
     /**
      * Copies the picture into {@code target}, in the layout the type's description gives, from
@@ -92,6 +146,29 @@ public interface CanvasSurface extends GpuSurface {
      * @throws IllegalStateException    as {@link #paint} throws it
      */
     void readPixels(ByteBuffer target);
+
+    /**
+     * Copies one rectangle of the picture into {@code target}, for a caller that keeps the rest from
+     * an earlier read: what {@link limn.scene.Scene#lastFrameDamage()} says a frame changed, say.
+     * The bytes are those {@link #readPixels(ByteBuffer)} gives for the same pixels, in the same
+     * layout, with the rectangle's rows packed one after another and bottom-up: {@code target}'s
+     * first row is the rectangle's bottom row. Synchronous as that one is.
+     *
+     * <p>The rectangle is in device pixels, counted from the picture's <b>top</b> left corner as the
+     * canvas counts, so a rectangle in the canvas's units is multiplied by the scale it was painted
+     * with and nothing is turned over.
+     *
+     * @param target a direct buffer, with at least {@code width * height * 4} bytes remaining; they
+     *               go in from its position on, which does not move
+     * @param x      the rectangle's left edge
+     * @param y      its top edge
+     * @param width  its width, above 0
+     * @param height its height, above 0
+     * @throws IllegalArgumentException if {@code target} is not direct or is too small, or the
+     *                                  rectangle is empty or reaches outside the picture
+     * @throws IllegalStateException    as {@link #paint} throws it
+     */
+    void readPixels(ByteBuffer target, int x, int y, int width, int height);
 
     /**
      * Replaces the picture with {@code source}'s pixels, in the layout the type's description

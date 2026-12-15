@@ -289,7 +289,7 @@ final class GlOffscreen {
             byte[] rgba = null;
             boolean whole = false;
             try {
-                mapped = PackBufferRead.begin(packBuffer, made ? bytes : 0, width, height);
+                mapped = PackBufferRead.begin(packBuffer, made ? bytes : 0, 0, 0, width, height);
                 if (mapped != 0) {
                     rgba = straightTopDown(MemoryUtil.memByteBuffer(mapped, bytes), width, height);
                 }
