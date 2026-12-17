@@ -172,6 +172,29 @@ machine's ANGLE in and the target's out. The quotes keep the shell from reading 
 versions are the ones this release was tested with; `lwjgl-egl` has no natives, because it binds
 the system's own library.
 
+## Where the natives are unpacked
+
+A native library cannot be loaded out of a jar, so the first start on a machine copies each one to
+the temporary directory, in a folder of the user's own, and later starts find it there. Several
+processes of an application may start at once, the first time included.
+
+To choose the place, or where nothing may be written, lay the libraries out with your application
+and name their folders. Nothing is extracted then:
+
+| Libraries | Property | Take them from |
+| --- | --- | --- |
+| LWJGL's | `org.lwjgl.librarypath` | the `lwjgl-*-natives-*` jars, which must then **not** be on the class path: LWJGL prefers what it finds there |
+| The SVG renderer's | `limn.svg.library` | `limn-lunasvg-natives` |
+| ANGLE's (Windows and macOS) | `limn.angle.dir` | `limn-angle-natives` |
+| FFmpeg's | `limn.video.ffmpeg.library` | `limn-ffmpeg-natives` |
+
+```bash
+java -Dorg.lwjgl.librarypath=/opt/your-app/natives -Dlimn.svg.library=/opt/your-app/natives ...
+```
+
+The files lie flat in the folder, with the names they have in the jars, and have to be the ones of
+the versions your application uses: unpack them again when you update.
+
 ## The macOS flag, one more time
 
 macOS needs `-XstartOnFirstThread`, and Windows and Linux JVMs refuse to start when they are

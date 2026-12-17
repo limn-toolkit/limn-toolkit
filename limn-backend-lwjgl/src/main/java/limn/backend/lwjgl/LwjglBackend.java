@@ -363,6 +363,11 @@ public final class LwjglBackend implements BackendPeer {
         if (name != null && !name.isBlank()) {
             this.applicationName = name;
         }
+        try {
+            LwjglNatives.prepare(); // before the first question below that LWJGL answers
+        } catch (UnsatisfiedLinkError missing) {
+            throw nativesMissing(missing);
+        }
         boolean initialized;
         String headlessMode = System.getProperty(HEADLESS_PROPERTY, "auto").trim().toLowerCase(java.util.Locale.ROOT);
         headless = "true".equals(headlessMode) || ("auto".equals(headlessMode) && headlessByDefault(

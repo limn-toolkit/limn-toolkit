@@ -18,7 +18,9 @@ import java.nio.file.attribute.UserPrincipal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -62,7 +64,33 @@ public final class NativeExtraction {
      * @throws IOException naming what failed: a resource missing, a directory not this user's own
      */
     public Path extract(ClassLoader loader, String root, List<String> names, String salt) throws IOException {
-        String digest = digestOf(loader, root, names, salt);
+        Map<String, String> resources = new LinkedHashMap<>();
+        for (String name : names) {
+            resources.put(name, root + name);
+        }
+        return extractTo(digestOf(loader, root, names, salt), loader, resources);
+    }
+
+    /**
+     * Extracts libraries whose contents something shorter already names, such as the checksums shipped
+     * beside them, or finds them extracted already. Unlike
+     * {@link #extract(ClassLoader, String, List, String)} it does not read them to know which they
+     * are, which at every start of an application costs more than finding them does.
+     *
+     * @param loader    what the resources are read through
+     * @param resources the resource behind each file name, in order, the first being the one whose
+     *                  presence marks a complete extraction; they may lie in different folders
+     * @param identity  text that differs whenever any of the libraries does
+     * @return the directory the files lie in
+     * @throws IOException naming what failed: a resource missing, a directory not this user's own
+     */
+    public Path extract(ClassLoader loader, Map<String, String> resources, String identity) throws IOException {
+        return extractTo(HexFormat.of().formatHex(sha256().digest(identity.getBytes(StandardCharsets.UTF_8)), 0, 10),
+                loader, resources);
+    }
+
+    private Path extractTo(String digest, ClassLoader loader, Map<String, String> resources) throws IOException {
+        List<String> names = List.copyOf(resources.keySet());
         Path base = privateBase();
         Path target = base.resolve(digest);
         if (complete(target, names)) {
@@ -75,7 +103,7 @@ public final class NativeExtraction {
         Path staging = Files.createTempDirectory(base, "staging-");
         try {
             for (String name : names) {
-                try (InputStream in = loader.getResourceAsStream(root + name)) {
+                try (InputStream in = loader.getResourceAsStream(resources.get(name))) {
                     if (in == null) {
                         throw new IOException(name + " is named but is not in this build");
                     }
@@ -287,14 +315,16 @@ public final class NativeExtraction {
         if (tag.isEmpty()) {
             tag.append("user");
         }
-        MessageDigest sha;
+        return tag + "-"
+                + HexFormat.of().formatHex(sha256().digest(name.getBytes(StandardCharsets.UTF_8)), 0, 6);
+    }
+
+    private static MessageDigest sha256() throws IOException {
         try {
-            sha = MessageDigest.getInstance("SHA-256");
+            return MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException impossible) {
             throw new IOException("no SHA-256", impossible);
         }
-        return tag + "-"
-                + HexFormat.of().formatHex(sha.digest(name.getBytes(StandardCharsets.UTF_8)), 0, 6);
     }
 
     /** {@code rwx------} where the file system understands it, nothing where it does not. */
@@ -317,12 +347,7 @@ public final class NativeExtraction {
      */
     private static String digestOf(ClassLoader loader, String root, List<String> names, String salt)
             throws IOException {
-        MessageDigest sha;
-        try {
-            sha = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IOException("no SHA-256", impossible);
-        }
+        MessageDigest sha = sha256();
         sha.update(salt.getBytes(StandardCharsets.UTF_8));
         byte[] chunk = new byte[64 * 1024];
         for (String name : names) {

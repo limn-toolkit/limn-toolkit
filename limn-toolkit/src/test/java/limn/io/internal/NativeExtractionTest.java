@@ -9,9 +9,12 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Extraction finding a directory a cleaner of temporary files has been through. */
@@ -72,6 +75,23 @@ class NativeExtractionTest {
         Path second = extract();
 
         assertTrue(Files.isRegularFile(second.resolve("libdependency.so")));
+    }
+
+    /** Libraries of different folders, known by what names them: another name, another directory. */
+    @Test
+    void librariesNamedByTheirChecksumsLieTogether() throws Exception {
+        Files.createDirectories(payload.resolve("other/place"));
+        Files.writeString(payload.resolve("other/place/libthird.so"), "from elsewhere");
+        Map<String, String> resources = new LinkedHashMap<>();
+        resources.put("liblimn.so", "limn/test/native/liblimn.so");
+        resources.put("libthird.so", "other/place/libthird.so");
+
+        Path first = extraction.extract(loader, resources, "a1 b2");
+
+        assertEquals("the library", Files.readString(first.resolve("liblimn.so")));
+        assertEquals("from elsewhere", Files.readString(first.resolve("libthird.so")));
+        assertEquals(first, extraction.extract(loader, resources, "a1 b2"));
+        assertNotEquals(first, extraction.extract(loader, resources, "a1 c3"));
     }
 
     /** The directory set aside goes, and so does the staging one. */

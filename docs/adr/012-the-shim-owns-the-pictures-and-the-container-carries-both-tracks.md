@@ -179,6 +179,35 @@ machine this phase was built on runs an x86_64 JDK under Rosetta on Apple Silico
 says `arm64`, `os.arch` says `x86_64`, and only the second one names a library the JVM can load. The
 build script asks the JVM for the same reason.
 
+### LWJGL's own libraries go the same way (2026-12-17)
+
+The idiom above was built because LWJGL's loader could not be borrowed. Its libraries were still
+extracted by it, and it has the race the table's third row is about: it writes a library to the path
+it loads it from and locks the file only afterwards, and it tests that it may write there by making
+and deleting that very file. Four processes of an application starting together on an empty temporary
+directory failed 16 times in 96, on either graphics binding and in any of the libraries.
+
+`LwjglNatives` runs before the backend's first use of LWJGL: it extracts the eight libraries as
+every payload is, and points LWJGL at the directory, where LWJGL finds each with the checksum it
+expects and writes none. Afterwards 180 of 180 started, six at once.
+
+- **The directory is named after the checksums LWJGL ships**, not after the bytes: reading four
+  megabytes at every start cost 22 ms, and naming them this way 11 to 15, on a 73 ms load. LWJGL
+  still checks each file it loads against its jar.
+- **The first load is made under a file lock.** LWJGL makes and deletes one test file there as it
+  loads its first library, and two processes doing that at once send one of them back to its own
+  place. The system drops the lock of a process that dies, and one that holds it for ten seconds is
+  not waited for.
+- **Not a directory to a process**, which would end the race too: each start would extract
+  everything again (about 300 ms against 75) and leave four megabytes behind, which on Windows a
+  process cannot delete while it has them loaded.
+- **Extraction stays on by default.** An application that wants no file written lays the libraries
+  out itself and names the directory (`org.lwjgl.librarypath`, without LWJGL's natives jars), which
+  needs nothing from the toolkit; the packaging guide shows it.
+
+`LwjglNativesTest` starts six processes at once on an empty directory. Measured on a Mac; on Linux
+and Windows the code is the same and has not been run.
+
 ## 9. What this deliberately is not
 
 - **Not a Gradle native build.** A toolkit build must not need a C compiler, and on any machine

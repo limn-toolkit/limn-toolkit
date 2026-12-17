@@ -67,6 +67,12 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- Processes of one application that start together on a machine's first run all start. LWJGL writes
+  its native libraries straight to the path it loads them from, so one process could load a file
+  another was still writing, or find none: about one start in six failed with four at once
+  ("Failed to locate library", "Platform/architecture mismatch"). The backend now extracts them
+  whole before LWJGL looks. An application that sets `org.lwjgl.system.SharedLibraryExtractPath`
+  keeps its own place, and one can lay them out itself and extract nothing (packaging guide).
 - A widget may draw another `Scene` from its `onPaint`, into a `CanvasSurface` of its window's. The
   inner frame was refused with "a paint may not announce a change (LAYOUT)" whenever it laid out. A
   write from there to a widget of a scene being painted is still refused. The Javadoc of
