@@ -432,6 +432,7 @@ public final class Scene {
     private void repaintForThePalette() {
         if (!Ui.isInstalled()) {
             fullDamagePending = true;
+            reachesUnsettled = true;
             return;
         }
         requestRender();
@@ -1667,6 +1668,12 @@ public final class Scene {
     private boolean partialRendering = true; // ADR 043: repaint what changed, name every exception
     private boolean damageDebug;
     private boolean fullDamagePending = true; // first frame paints everything
+    /**
+     * Whether something no widget announced may have changed how far widgets paint past their boxes,
+     * a palette with larger shadows: what each layout holds of its children's reach
+     * ({@link Widget#paintReach()}) is worked out again before the next frame paints.
+     */
+    private boolean reachesUnsettled;
     // Damage is a SMALL LIST of rects, not one bounding box: a progress bar
     // animating at the top and a status footer at the bottom must not conspire
     // to repaint everything between them. Rects whose union wastes little area
@@ -1800,6 +1807,7 @@ public final class Scene {
     public void requestRender() {
         Ui.checkUiThread();
         fullDamagePending = true;
+        reachesUnsettled = true;
         markAccessibleNodesDirty();
         scheduleFrame();
     }
@@ -1849,6 +1857,10 @@ public final class Scene {
      * Whether a frame is owed: asked before one is drawn, whether there is anything to draw; asked
      * after it, whether another will follow, as it does while an animation runs. See
      * {@link #onFrameRequested}.
+     *
+     * <p>A {@link Ticker} that goes on returning {@code true} is an animation that never ends,
+     * whether or not it changes anything: with one, the answer is always yes. Work to be done now
+     * and then belongs on {@link Ui#postDelayed}, or wherever the news of it arrives.
      */
     public boolean isFrameRequested() {
         return frameRequested;
@@ -2567,6 +2579,14 @@ public final class Scene {
      * {@link #requestRender()} does; the capture harness renders whole frames and so does not
      * have to.
      *
+     * <p><b>A mark around a widget, over its neighbours</b>, needs no damage of its own: have the
+     * widget count the mark in its {@link Widget#paintOutset()} and note its place as it paints,
+     * and draw here what was noted, and forget it. Whatever repaints any of the mark then paints
+     * the widget, which notes it again, and the widget's own {@code invalidate()} covers the mark.
+     * A container that does not clip has to let it through, with {@code paintOverflow}. What the
+     * mark looks like is settled before the frame and not here, for this runs once for every
+     * rectangle repainted.
+     *
      * <p>Painted before the damage-debug flashes, so those stay legible on top of it.
      */
     public void setFrontPainter(java.util.function.@Nullable Consumer<Canvas> painter) {
@@ -2625,9 +2645,9 @@ public final class Scene {
     void damageWidget(Widget<?> widget) {
         if (partialRendering || damageDebug) {
             // +1px on every side: analytic AA lets a shape hugging the widget
-            // edge feather just outside its bounds. paintOutset() widens it for
-            // widgets that declare painting beyond their box.
-            float outset = 1 + widget.paintOutset();
+            // edge feather just outside its bounds. paintReach() widens it for
+            // widgets that paint beyond their box, themselves or through a child.
+            float outset = 1 + widget.paintReach();
             addClippedDamage(widget, -outset, -outset,
                     widget.width() + 2 * outset, widget.height() + 2 * outset);
         }
@@ -3539,7 +3559,7 @@ public final class Scene {
             float wy = widget.y();
             float ww = widget.width();
             float wh = widget.height();
-            float wo = 1 + widget.paintOutset();
+            float wo = 1 + widget.paintReach();
             List<Widget<?>> children = List.copyOf(anchor.children());
             float[] was = new float[children.size() * 4];
             float[] wasReach = new float[children.size()];
@@ -3550,7 +3570,7 @@ public final class Scene {
                 was[i * 4 + 1] = child.y();
                 was[i * 4 + 2] = child.width();
                 was[i * 4 + 3] = child.height();
-                wasReach[i] = 1 + child.paintOutset();
+                wasReach[i] = 1 + child.paintReach();
                 wasVisible[i] = child.isVisible();
             }
             absorbedInsidePass = false;
@@ -3585,7 +3605,7 @@ public final class Scene {
                             was[i * 4 + 2] + 2 * o, was[i * 4 + 3] + 2 * o);
                 }
                 if (child.isVisible()) {
-                    float o = 1 + child.paintOutset();
+                    float o = 1 + child.paintReach();
                     damageInParent(anchor, child, child.x() - o, child.y() - o,
                             child.width() + 2 * o, child.height() + 2 * o);
                 }
@@ -4527,6 +4547,12 @@ public final class Scene {
      * Registers an animation ticker on <b>scene time</b>; frames keep coming while any is active.
      * Safe to call from inside another ticker's {@code tick} (e.g. one animation
      * kicking off another); such a ticker joins on the next frame.
+     *
+     * <p>Each {@code true} it returns asks for another frame, changed or not, so a ticker that
+     * looks for something to do keeps the scene from ever standing still: a window drawing, and a
+     * scene in none {@linkplain #isFrameRequested() owing a frame}. Have it return {@code false}
+     * when there is nothing to move and add it again when there is, or look from
+     * {@link Ui#postDelayed}.
      *
      * <p>Its {@code dt} is clamped to {@link #MAX_TICK_SECONDS} and multiplied by
      * {@link #timeScale()}, so {@link #setPaused} freezes it. That is the right default for
@@ -7723,6 +7749,27 @@ public final class Scene {
     }
 
     /**
+     * Renders a frame into a canvas that may hold an earlier one, saying how old that one is.
+     *
+     * <p>May be called from inside a paint of another scene, by a widget that shows this one through
+     * a {@link limn.graphics.CanvasSurface}: this frame ticks and lays out as any does, and what it
+     * runs may change any widget but those of the scenes being painted. A paint runs once for each
+     * rectangle its frame repaints, and by the second this scene may have asked for its next frame
+     * already, so the widget draws it when a note taken between frames says to, and not when
+     * {@link #isFrameRequested()} does:
+     *
+     * <pre>{@code
+     * shown.onFrameRequested(() -> Ui.post(() -> { wanted = true; invalidate(); }));
+     *
+     * protected void onPaint(Canvas canvas) {
+     *     if (wanted || !surface.hasPicture()) {
+     *         wanted = false;
+     *         surface.repaint(scale, (c, age) -> shown.renderFrame(c, false, Float.NaN, age));
+     *     }
+     *     canvas.drawSurface(surface, 0, 0, width(), height());
+     * }
+     * }</pre>
+     *
      * @param gpuFrameMs backend-measured GPU time of a recently completed frame
      *                   in ms ({@link Float#NaN} = no new sample); recorded into
      *                   {@link #metrics()} alongside this frame's CPU numbers
@@ -7736,6 +7783,7 @@ public final class Scene {
         if (!rePresent) {
             frameRequested = false; // what asks from here on asks for the next one
         }
+        int outer = Widget.suspendPaint(); // a paint of another scene may be drawing this one
         try {
             renderFrameImpl(canvas, rePresent, gpuFrameMs, bufferAge);
             frameCrashStreak = 0;
@@ -7744,6 +7792,8 @@ public final class Scene {
         } catch (Throwable error) {
             lastDamage.setWhole(); // what was drawn of it is anyone's guess
             containFrameCrash(error);
+        } finally {
+            Widget.resumePaint(outer);
         }
     }
 
@@ -7843,6 +7893,13 @@ public final class Scene {
             // pointer NOW, because pointer events alone would leave a
             // scrolled-away widget with stale ENTER state and the wrong cursor.
             updateHover(hitAt(mouseX, mouseY));
+        }
+        if (reachesUnsettled) { // and no layout pass ran since, which settles them itself
+            reachesUnsettled = false;
+            root.settlePaintReach();
+            for (int i = 0; i < overlays.size(); i++) {
+                overlays.get(i).settlePaintReach();
+            }
         }
         accessibilityStep(rePresent);
         DamageRects repaint = repaintRegion; // whole = the whole frame, empty = nothing
@@ -8054,15 +8111,27 @@ public final class Scene {
      * from one lands on a frame that has already laid out, and a mutator that announces after
      * the pass tells the truth about the state and not about the layout it implies -- so a paint
      * paints. The counter lives on {@link Widget} rather than here because a widget mutated
-     * during a paint need not belong to the scene being painted, or to any scene at all.
+     * during a paint need not belong to the scene being painted, or to any scene at all. This
+     * scene keeps one of its own besides, for the widgets of it that a frame drawn from inside
+     * this paint could reach while that one's count starts again.
      */
     private void paintFramePass(Canvas canvas) {
         Widget.beginPaint();
+        painting++;
         try {
             paintFrameContent(canvas);
         } finally {
+            painting--;
             Widget.endPaint();
         }
+    }
+
+    /** How deep this scene is inside a paint of its own. */
+    private int painting;
+
+    /** Whether this scene is being painted, a frame of another scene drawn from inside that included. */
+    boolean isPainting() {
+        return painting > 0;
     }
 
     private void paintFrameContent(Canvas canvas) {
@@ -8112,7 +8181,7 @@ public final class Scene {
         }
         // +1: analytic AA feathers up to a pixel past the box (invalidate()
         // inflates damage by the same margin).
-        float outset = 1 + widget.paintOutset();
+        float outset = 1 + widget.paintReach();
         float[] box = cullScratch;
         widget.localToSceneBounds(-outset, -outset, widget.width() + outset, widget.height() + outset, box);
         // A box whose every corner lies behind the eye answers NaN, and NaN is not culled: what
@@ -8780,9 +8849,11 @@ public final class Scene {
      */
     public void layoutPass(float newWidth, float newHeight) {
         layoutDepth++;
+        int outer = Widget.suspendPaint(); // as a frame does: its owner may run it from a paint
         try {
             layoutPassNow(newWidth, newHeight);
         } finally {
+            Widget.resumePaint(outer);
             layoutDepth--;
         }
     }
@@ -8821,6 +8892,7 @@ public final class Scene {
             overlay.layoutBox(0, 0, newWidth, newHeight);
         }
         layoutDirty = false;
+        reachesUnsettled = false; // every box laid out has just worked its own out
         // A pass has run, so the boxes are real. Until it has, there is nothing truthful to say
         // about this window's geometry and the accessible tree says nothing rather than zeros.
         hasLaidOut = true;

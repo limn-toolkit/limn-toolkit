@@ -2451,10 +2451,94 @@ public abstract class Widget<W extends Widget<W>> {
         this.width = width;
         this.height = height;
         Locale enclosing = I18n.pushScope(locale());
+        boolean outer = placingChildren;
+        placingChildren = true;
         try {
             onLayout();
         } finally {
+            placingChildren = outer;
             I18n.popScope(enclosing);
+        }
+        childReach = reachOfChildren();
+        carryReachUp();
+    }
+
+    // ---------------------------------------------------------- paint reach
+
+    /**
+     * How far the children, with everything under them, may paint past this widget's box: worked
+     * out as each layout ends, from the direct children alone, whose own answers are already
+     * complete, and raised between layouts by {@link #carryReachUp()}. It only falls at a layout or
+     * at a whole repaint ({@link #settlePaintReach()}), so between two of them it may be more than
+     * is painted, which repaints more than it must, and never less. Held rather than worked out when asked, because a repaint pass asks it of every
+     * widget it considers.
+     */
+    private float childReach;
+
+    /** While {@link #onLayout()} runs: this widget works its children's reach out when it ends. */
+    private boolean placingChildren;
+
+    /**
+     * How far anything under this widget, itself included, may paint past its box: what it declares
+     * ({@link #paintOutset()}) or what its children reach, whichever is farther. What partial
+     * rendering skips a subtree by and grows its damage by. O(1) and allocation-free.
+     */
+    final float paintReach() {
+        float declared = paintOutset();
+        return childReach > declared ? childReach : declared;
+    }
+
+    /** {@link #childReach} from the children as they stand; nothing where this widget clips them. */
+    private float reachOfChildren() {
+        int n = children.size();
+        if (n == 0 || clipsChildren()) {
+            return 0;
+        }
+        float farthest = 0;
+        for (int i = 0; i < n; i++) {
+            Widget<?> child = children.get(i);
+            if (child.isVisible()) {
+                float past = reachPastThis(child);
+                if (past > farthest) { // and not Math.max: an outset that is no number counts for nothing
+                    farthest = past;
+                }
+            }
+        }
+        return farthest;
+    }
+
+    /** How far past this box {@code child}, where layout put it, paints on the side it reaches farthest. */
+    private float reachPastThis(Widget<?> child) {
+        float reach = child.paintReach();
+        return Math.max(Math.max(reach - child.x, reach - child.y),
+                Math.max(child.x + child.width + reach - width, child.y + child.height + reach - height));
+    }
+
+    /** Works {@link #childReach} out again for this whole subtree, from the leaves up. */
+    final void settlePaintReach() {
+        int n = children.size();
+        for (int i = 0; i < n; i++) {
+            children.get(i).settlePaintReach();
+        }
+        childReach = reachOfChildren();
+    }
+
+    /**
+     * Tells the ancestors how far this widget reaches now, when something other than their own
+     * layout changed it: a repaint asked for with a larger outset, a child moved or laid out by
+     * itself. Stops at the first that already reaches as far, which is the parent in the usual
+     * case, at one that clips its children, and at one in the middle of its layout, which works
+     * its own out as it ends.
+     */
+    final void carryReachUp() {
+        Widget<?> child = this;
+        for (Widget<?> up = parent; up != null && !up.placingChildren && !up.clipsChildren(); up = up.parent) {
+            float past = up.reachPastThis(child);
+            if (!(past > up.childReach)) {
+                return;
+            }
+            up.childReach = past;
+            child = up;
         }
     }
 
@@ -2469,6 +2553,7 @@ public abstract class Widget<W extends Widget<W>> {
     protected static void moveChild(Widget<?> child, float x, float y) {
         child.x = x;
         child.y = y;
+        child.carryReachUp();
     }
 
     /** Marks this widget's measure dirty and schedules a scene layout pass. */
@@ -2570,12 +2655,14 @@ public abstract class Widget<W extends Widget<W>> {
      * {@linkplain Scene#setPartialRendering(boolean) partial rendering} on, which is the
      * default, repaints only the changed region. The region is the bounds grown by
      * {@link #paintOutset()}: a widget whose painting extends beyond its bounds by a fixed
-     * reach (a shadow, a focus ring) answers that reach there, and this covers it.
+     * reach (a shadow, a focus ring) answers that reach there, and this covers it, with what
+     * anything under this widget paints past it in the same way.
      * {@link Scene#damage(Rect)} is for painting somewhere else in the scene, outside any
      * such reach.
      */
     public final void invalidate() {
         if (scene != null) {
+            carryReachUp();
             scene.damageWidget(this);
         }
     }
@@ -2589,6 +2676,7 @@ public abstract class Widget<W extends Widget<W>> {
      */
     public final void invalidate(float x, float y, float width, float height) {
         if (scene != null) {
+            carryReachUp();
             scene.damageWidgetRegion(this, x, y, width, height);
         }
     }
@@ -2900,7 +2988,7 @@ public abstract class Widget<W extends Widget<W>> {
             if (!child.isVisible()) {
                 continue;
             }
-            float o = child.paintOutset();
+            float o = child.paintReach();
             b[0] = child.x - o;
             b[1] = child.y - o;
             b[2] = child.x + child.width + o;
@@ -2981,7 +3069,7 @@ public abstract class Widget<W extends Widget<W>> {
     }
 
     /**
-     * Whether this widget's box, grown by {@link #paintOutset()} and the pixel analytic
+     * Whether this widget's box, grown by {@link #paintReach()} and the pixel analytic
      * antialiasing feathers, lies wholly outside the canvas's current clip. The same test partial
      * rendering makes against its pass rect ({@code Scene.culledFromPaint}), made against the
      * clip instead, so that a ScrollView over a long column walks and emits only the rows that
@@ -2994,7 +3082,7 @@ public abstract class Widget<W extends Widget<W>> {
         if (clip == null) {
             return false;
         }
-        float outset = 1 + paintOutset();
+        float outset = 1 + paintReach();
         boolean misses = width + outset <= clip.x() || -outset >= clip.x() + clip.width()
                 || height + outset <= clip.y() || -outset >= clip.y() + clip.height();
         // Unless something under it is drawn moved into the clip: a drawer slid past this box is
@@ -3068,25 +3156,26 @@ public abstract class Widget<W extends Widget<W>> {
     }
 
     /**
-     * How far beyond this widget's bounds its painting may reach, in logical
-     * points: its own painting and any descendant no ancestor clips (a drop
-     * shadow, a glow, a child positioned outside the parent's box). Partial
-     * rendering uses it both ways: {@link #invalidate()} damage grows by it,
-     * and a repaint pass skips this subtree only when bounds + outset miss the
-     * pass region; painting farther than declared leaves stale pixels.
+     * How far beyond this widget's bounds its own painting may reach, in logical
+     * points: a drop shadow, a glow, a focus ring. Partial rendering uses it both
+     * ways: {@link #invalidate()} damage grows by it, and a repaint pass skips this
+     * subtree only when bounds + outset miss the pass region; painting farther than
+     * declared leaves stale pixels.
      *
-     * <p><b>The work is divided by who knows the number.</b> A widget declares what it
-     * paints itself outside its box: {@code Label}'s icon overhang, the focus ring
-     * {@code Button}, {@code Checkbox} and {@code RadioButton} draw outside theirs. A widget
-     * that lays out children and does not clip them declares how far <em>they</em> may
-     * paint past it, because a ring on a child at its edge hangs past it too, and a pass
-     * landing only in that band would otherwise skip it and never reach the child. Every
-     * layout the toolkit ships does that by default with the reach the theme gives a focus
-     * ring, and takes another number through its public {@code paintOverflow}, which sets
-     * what this hook answers; a layout an application writes inherits both by extending
-     * {@code limn.scene.layout.Container}, and one that extends this class directly
-     * overrides this hook itself. A widget that {@linkplain #clipsChildren() clips its
-     * children} declares only its own painting, since the clip bounds theirs.
+     * <p><b>Each widget declares what it paints itself, and that is enough.</b> {@code Label}
+     * declares its icon's overhang, {@code Button}, {@code Checkbox} and {@code RadioButton} the
+     * focus ring they draw outside their box. What is around a widget learns it from there: as
+     * each layout ends, every widget that does not {@linkplain #clipsChildren() clip its children}
+     * works out how far they, with everything under them, paint past its own box, and both uses
+     * above take that when it is the larger. So a shadow is repainted through any number of rows
+     * and columns, none of which declares it. A widget whose answer grows between layouts says so
+     * with the {@link #invalidate()} it owes anyway; a change nobody announces, a palette with
+     * larger shadows, is found at the whole repaint it brings.
+     *
+     * <p>The layouts the toolkit ships answer something here all the same, for a child that draws
+     * a focus ring and does not declare it: the reach the theme gives a ring, or the number given
+     * to their public {@code paintOverflow}. A layout an application writes inherits that by
+     * extending {@code limn.scene.layout.Container}.
      *
      * <p>Asked of every widget a repaint pass considers, and on every {@code invalidate()},
      * so an override answers in constant time without allocating: a number held or looked
@@ -3302,7 +3391,7 @@ public abstract class Widget<W extends Widget<W>> {
             for (int i = 0; i < children.size(); i++) {
                 Widget<?> child = children.get(i);
                 if (child.isVisible()) {
-                    float grow = painted ? 1 + child.paintOutset() : 0;
+                    float grow = painted ? 1 + child.paintReach() : 0;
                     x0 = Math.min(x0, child.x - grow);
                     y0 = Math.min(y0, child.y - grow);
                     x1 = Math.max(x1, child.x + child.width + grow);
@@ -3557,6 +3646,11 @@ public abstract class Widget<W extends Widget<W>> {
      * because nesting must not clear it early. There is exactly one UI thread in a process and
      * both the paint and every announcement are confined to it, so this is a plain field that one
      * thread writes and reads.
+     *
+     * <p>A widget may draw another scene from its own paint, and that scene's frame ticks and lays
+     * out before it paints, which is no paint: the scene {@linkplain #suspendPaint sets the count
+     * aside} for it. What the outer paint protects is then held by its scene
+     * ({@link Scene#isPainting}), which {@link #checkNotPainting} asks as well.
      */
     private static int paintDepth;
 
@@ -3568,6 +3662,23 @@ public abstract class Widget<W extends Widget<W>> {
     /** Lowered by {@link Scene}, in a {@code finally}. */
     static void endPaint() {
         paintDepth--;
+    }
+
+    /**
+     * Sets the count aside for a frame or a layout of a scene that a paint of another may be
+     * drawing.
+     *
+     * @return what {@link #resumePaint} must be given back, in a {@code finally}
+     */
+    static int suspendPaint() {
+        int depth = paintDepth;
+        paintDepth = 0;
+        return depth;
+    }
+
+    /** Puts back what {@link #suspendPaint} set aside. */
+    static void resumePaint(int depth) {
+        paintDepth = depth;
     }
 
     /**
@@ -3769,10 +3880,14 @@ public abstract class Widget<W extends Widget<W>> {
      * no watcher anywhere, since a watcher is something a bridge or an inspector attaches later,
      * so the check that would have named the mistake never runs, the habit sets, and the first
      * thing to trip it is a screen reader attaching to a shipped application. What it costs the
-     * quiet path is one field read and one branch.
+     * quiet path is two field reads and their branches.
+     *
+     * <p>Two questions, because a paint may draw another scene. Inside the innermost paint nothing
+     * announces, whatever it belongs to. In the part of a nested frame that is not yet its paint,
+     * the widgets of every scene still being painted further out announce nothing either.
      */
-    static void checkNotPainting(Change.Aspect aspect) {
-        if (paintDepth > 0) {
+    final void checkNotPainting(Change.Aspect aspect) {
+        if (paintDepth > 0 || (scene != null && scene.isPainting())) {
             throw new IllegalStateException(
                     "a paint may not announce a change (" + aspect + "): move the mutation out of onPaint");
         }

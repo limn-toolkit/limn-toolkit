@@ -974,9 +974,9 @@ final class TransformGroup implements TransformAccess.Values {
         owner.notifyChange(Change.of(Change.Aspect.TRANSFORM, Change.Origin.CODE));
     }
 
-    private static void checkSettable() {
+    private void checkSettable() {
         Ui.checkUiThread();
-        Widget.checkNotPainting(Change.Aspect.TRANSFORM);
+        owner.checkNotPainting(Change.Aspect.TRANSFORM);
     }
 
     private static void finite(float value, String what) {

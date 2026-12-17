@@ -121,9 +121,14 @@ public interface CanvasSurface extends GpuSurface {
      * drawn on this canvas beside the scene, a translucent ring would lie over its own last copy.
      *
      * <p>The picture is the one {@link #paint} would draw, but for single levels of 255 in a channel
-     * at some antialiased edges that a changed rectangle cuts, and a few levels where the processor
-     * does the drawing. They do not add up over frames. Where the picture must be exact, every so
-     * often or before it is kept, {@link #paint} it.
+     * at some pixels of an antialiased edge or a wide gradient that a changed rectangle cuts, and a
+     * few levels where the processor does the drawing, where a lone pixel was once seen 13 away for
+     * one frame. They do not add up over frames. Where the picture must be exact, every so often or
+     * before it is kept, {@link #paint} it.
+     *
+     * <p>A larger difference, gone at the next {@link #paint}, is a widget that paints farther
+     * outside its box than its {@code paintOutset()} says: it was skipped where it thought it had
+     * nothing to draw.
      *
      * @param scale   pixels to a unit, as {@link #paint} takes it
      * @param painter draws what is to change

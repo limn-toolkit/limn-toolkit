@@ -63,6 +63,20 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- A widget may draw another `Scene` from its `onPaint`, into a `CanvasSurface` of its window's. The
+  inner frame was refused with "a paint may not announce a change (LAYOUT)" whenever it laid out. A
+  write from there to a widget of a scene being painted is still refused. The Javadoc of
+  `Scene.renderFrame` shows how to draw it once however many rectangles the window repaints.
+- With no font package for a script on the class path, the first picture or surface whose text needs
+  one is no longer drawn twice, and a scene in it answers `lastFrameDamage()` with what changed
+  instead of nothing.
+- Something repainting beside a layout no longer wipes the shadows its children cast past it. A row
+  of `Surface`s at `OVERLAY` or `MODAL` lost theirs wherever the repaint fell below the row, by up to
+  43 levels of 255; a row, a column or any widget that does not clip now counts by itself how far its
+  children's `paintOutset()` reaches past it, so a shadow or a glow is declared on the widget that
+  draws it and on nothing around it. A `paintOverflow` you added for that can go, and does no harm if
+  it stays. `paintOverflow(0)` no longer holds a layout's repaint to its box when a child declares
+  that it paints outside.
 - A `ToolBar` no longer gives room to an item the application hid with `setVisible(false)`.
 - A combo box or a menu opened inside a popover keeps the popover open while it has the keyboard:
   where a click gives the list's window the keyboard, as on macOS, the popover closed on losing it,

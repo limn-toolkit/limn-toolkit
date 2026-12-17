@@ -2,22 +2,32 @@ package limn.backend.lwjgl;
 
 import limn.backend.spi.OffscreenPainter;
 import limn.components.BackdropPanel;
+import limn.components.Elevation;
 import limn.components.Label;
 import limn.components.ProgressBar;
+import limn.components.ScrollView;
+import limn.components.Surface;
+import limn.concurrent.Ui;
 import limn.graphics.BlendMode;
 import limn.graphics.Canvas;
 import limn.graphics.CanvasSurface;
 import limn.graphics.Color;
+import limn.graphics.Fonts;
 import limn.graphics.Gradient;
 import limn.graphics.Image;
 import limn.graphics.Images;
 import limn.graphics.Rect;
+import limn.math.Vec2;
+import limn.scene.Constraints;
 import limn.scene.FrameDamage;
 import limn.scene.Insets;
 import limn.scene.Scene;
+import limn.scene.Size;
+import limn.scene.Widget;
 import limn.scene.layout.Column;
 import limn.scene.layout.Opacity;
 import limn.scene.layout.Padding;
+import limn.scene.layout.Row;
 import limn.scene.layout.SizedBox;
 import limn.scene.layout.Stack;
 import limn.testing.HeadlessUi;
@@ -545,6 +555,271 @@ class GlCanvasSurfaceTest {
         }
     }
 
+    /**
+     * Shows another scene: drawn into a surface from this widget's paint, when that scene asks for
+     * it. What it asks for is noted between frames: a paint runs once for each rectangle the frame
+     * repaints, and a scene where something moves has asked for its next frame by the second.
+     */
+    private static final class Showing extends Widget<Showing> {
+        private final Screen shown;
+        private final CanvasSurface surface;
+        private boolean wanted;
+        private int paints;
+        private int drawn;
+
+        Showing(Screen shown, CanvasSurface surface) {
+            this.shown = shown;
+            this.surface = surface;
+            shown.scene.onFrameRequested(() -> Ui.post(() -> {
+                wanted = true;
+                invalidate();
+            }));
+        }
+
+        @Override
+        protected Size onMeasure(Constraints constraints) {
+            return constraints.constrain(Screen.WIDTH, Screen.HEIGHT);
+        }
+
+        @Override
+        protected void onPaint(Canvas canvas) {
+            paints++;
+            if (wanted || !surface.hasPicture()) {
+                wanted = false;
+                shown.changed(surface, 1);
+                drawn++;
+            }
+            canvas.drawSurface(surface, 0, 0, width(), height());
+        }
+    }
+
+    /**
+     * A scene drawn from inside the paint of another, as a window that shows a screen without
+     * reading it back does, is the scene drawn by itself; and the one around it, painted in parts
+     * with surfaces drawn in the middle of them, is itself painted whole.
+     */
+    @Test
+    void aSceneDrawnFromAnothersPaintIsTheSceneDrawnByItself() {
+        int high = Screen.HEIGHT + 40;
+        frame(f -> {
+            CanvasSurface shownSurface = create(Screen.WIDTH, Screen.HEIGHT);
+            CanvasSurface aloneSurface = create(Screen.WIDTH, Screen.HEIGHT);
+            CanvasSurface surface = create(Screen.WIDTH, high);
+            CanvasSurface whole = create(Screen.WIDTH, high);
+            Screen shown = new Screen();
+            Screen alone = new Screen(); // the same changes, from the same seed
+            Showing showing = new Showing(shown, shownSurface);
+            Label clock = new Label("0");
+            Column column = new Column();
+            column.add(new SizedBox(60, 14, clock));
+            column.add(new SizedBox(Screen.WIDTH, Screen.HEIGHT, showing));
+            Scene outer = new Scene(column);
+            int narrow = 0;
+            for (int i = 0; i < 200; i++) {
+                shown.turn();
+                alone.turn();
+                clock.setText("" + i);
+                ui.runtime().drain();
+                surface.repaint(1, (c, age) -> outer.renderFrame(c, false, Float.NaN, age));
+                narrow += outer.lastFrameDamage().whole() ? 0 : 1;
+                if (alone.scene.isFrameRequested()) {
+                    alone.changed(aloneSurface, 1);
+                }
+                whole.paint(1, c -> outer.renderFrame(c, true, Float.NaN, 0));
+                assertArrayEquals(read(aloneSurface), read(shownSurface), "the scene shown, frame " + i);
+                assertEquals(alone.scene.lastFrameDamage(), shown.scene.lastFrameDamage(), "frame " + i);
+                assertEquals(null, compare(read(whole), read(surface), HeadlessGl.isSoftware() ? 8 : 1, false),
+                        "the one around it, frame " + i);
+            }
+            assertTrue(narrow > 180, "the outer scene was painted in parts: " + narrow);
+            assertTrue(showing.drawn > 100 && showing.drawn < showing.paints,
+                    showing.drawn + " drawn in " + showing.paints + " paints");
+            for (CanvasSurface each : List.of(shownSurface, aloneSurface, surface, whole)) {
+                each.dispose();
+            }
+        });
+    }
+
+    /** A tile that counts a ring in what it paints, and says where it is while it paints. */
+    private static final class Tile extends Widget<Tile> {
+        private final List<Rect> ringed;
+        private boolean chosen;
+
+        Tile(List<Rect> ringed) {
+            this.ringed = ringed;
+        }
+
+        @Override
+        protected Size onMeasure(Constraints constraints) {
+            return constraints.constrain(40, 30);
+        }
+
+        @Override
+        protected float paintOutset() {
+            return 12;
+        }
+
+        @Override
+        protected void onPaint(Canvas canvas) {
+            canvas.fillRoundRect(0, 0, width(), height(), 6, Color.rgba(0x3060A0, 0.7f));
+            if (chosen) {
+                Vec2 at = canvas.transform().transformPoint(new Vec2(0, 0));
+                ringed.add(new Rect(at.x(), at.y(), width(), height()));
+            }
+        }
+    }
+
+    /**
+     * A ring around the chosen tile, over its neighbours, known only once the tile paints: noted
+     * then and drawn by the front painter, it is in the frame's damage and in every part repainted
+     * with nothing declared but the tile's outset.
+     */
+    @Test
+    void aMarkNotedByItsWidgetAndDrawnInFrontNeedsNoDamageOfItsOwn() {
+        for (float scale : new float[] {1, 1.5f, 2}) {
+            frame(f -> {
+                int w = Screen.WIDTH;
+                int h = Screen.HEIGHT;
+                CanvasSurface surface = create(w, h);
+                CanvasSurface whole = create(w, h);
+                List<Rect> ringed = new ArrayList<>();
+                List<Tile> tiles = new ArrayList<>();
+                Column column = new Column();
+                column.gap(4);
+                for (int i = 0; i < 2; i++) {
+                    Row row = new Row();
+                    row.gap(4);
+                    for (int k = 0; k < 3; k++) {
+                        tiles.add(new Tile(ringed));
+                        row.add(tiles.get(tiles.size() - 1));
+                    }
+                    column.add(row);
+                }
+                float[] glow = {0.1f};
+                Scene scene = new Scene(new Padding(Insets.all(20 / scale), column));
+                scene.setFrontPainter(c -> {
+                    for (Rect r : ringed) {
+                        c.drawRoundRect(r.x() - 5, r.y() - 5, r.width() + 10, r.height() + 10, 10, 3, Color.WHITE);
+                        c.drawRoundRect(r.x() - 9, r.y() - 9, r.width() + 18, r.height() + 18, 14, 5,
+                                Color.rgba(0xFFFFFF, glow[0]));
+                    }
+                    ringed.clear();
+                });
+                Tile chosen = tiles.get(0);
+                chosen.chosen = true;
+                Random random = new Random(3);
+                byte[] before = null;
+                for (int i = 0; i < 150; i++) {
+                    switch (random.nextInt(3)) {
+                        case 0 -> {
+                            chosen.chosen = false;
+                            chosen.invalidate();
+                            chosen = tiles.get(random.nextInt(6));
+                            chosen.chosen = true;
+                            chosen.invalidate();
+                        }
+                        case 1 -> {
+                            glow[0] = random.nextFloat() / 2;
+                            chosen.invalidate();
+                        }
+                        default -> tiles.get(random.nextInt(6)).invalidate();
+                    }
+                    surface.repaint(scale, (c, age) -> scene.renderFrame(c, false, Float.NaN, age));
+                    FrameDamage damage = scene.lastFrameDamage();
+                    byte[] now = read(surface);
+                    whole.paint(scale, c -> scene.renderFrame(c, true, Float.NaN, 0));
+                    String frame = "frame " + i + " at scale " + scale + ", " + damage;
+                    assertEquals(null, compare(read(whole), now, HeadlessGl.isSoftware() ? 8 : 1, false), frame);
+                    assertEquals(i == 0, damage.whole(), frame);
+                    for (int at = 0; i > 0 && at < now.length; at++) {
+                        if (now[at] != before[at]) {
+                            float x = (at / 4 % w + 0.5f) / scale;
+                            float y = (h - 1 - at / 4 / w + 0.5f) / scale;
+                            assertTrue(damage.rects().stream().anyMatch(r -> x > r.x() && x < r.right()
+                                    && y > r.y() && y < r.bottom()), "changed at " + x + ", " + y + ", " + frame);
+                        }
+                    }
+                    before = now;
+                }
+                surface.dispose();
+                whole.dispose();
+            });
+        }
+    }
+
+    private static Row lifted(Elevation level) {
+        Row row = new Row();
+        row.gap(16);
+        for (int i = 0; i < 3; i++) {
+            row.add(new Surface(new SizedBox(34, 20)).setElevation(level));
+        }
+        return row;
+    }
+
+    /**
+     * Something repainting under a row of lifted surfaces, inside their shadows and past the row:
+     * the shadows are drawn there again, with nothing declared on the row.
+     */
+    @Test
+    void aRepaintInTheShadowsOfARowsSurfacesDrawsThemAgain() {
+        for (Elevation level : Elevation.values()) {
+            for (float scale : new float[] {1, 1.5f}) {
+                frame(f -> {
+                    int w = Screen.WIDTH;
+                    int h = Screen.HEIGHT;
+                    CanvasSurface surface = create(w, h);
+                    CanvasSurface whole = create(w, h);
+                    SizedBox under = new SizedBox(90, 12);
+                    Column column = new Column();
+                    column.gap(8);
+                    column.add(lifted(level));
+                    column.add(under);
+                    Scene scene = new Scene(new Padding(Insets.all(10), column));
+                    scene.setBackground(Color.WHITE);
+                    for (int i = 0; i < 2; i++) {
+                        under.invalidate();
+                        surface.repaint(scale, (c, age) -> scene.renderFrame(c, false, Float.NaN, age));
+                    }
+                    assertFalse(scene.lastFrameDamage().whole(), "only what is under the row was repainted");
+                    whole.paint(scale, c -> scene.renderFrame(c, true, Float.NaN, 0));
+                    assertEquals(null, compare(read(whole), read(surface), HeadlessGl.isSoftware() ? 8 : 1, false),
+                            level + " at scale " + scale);
+                    surface.dispose();
+                    whole.dispose();
+                });
+            }
+        }
+    }
+
+    /** A row scrolled just out of a view is drawn while its surfaces' shadows still show in it. */
+    @Test
+    void aRowScrolledOutOfAViewStillCastsItsSurfacesShadowsIntoIt() {
+        frame(f -> {
+            byte[][] pictures = new byte[2][];
+            for (int i = 0; i < 2; i++) {
+                Row row = lifted(Elevation.MODAL);
+                if (i == 1) {
+                    row.paintOverflow(60); // what had to be declared, past any reach of the level's
+                }
+                Column column = new Column();
+                column.add(row);
+                column.add(new SizedBox(100, 400));
+                ScrollView view = new ScrollView(column);
+                Scene scene = new Scene(view);
+                scene.setBackground(Color.WHITE);
+                CanvasSurface surface = create(Screen.WIDTH, Screen.HEIGHT);
+                surface.paint(1, c -> scene.renderFrame(c, false, Float.NaN, 0));
+                view.scrollTo(0, 20 + 5); // the row's height, and past the ring's reach
+                surface.paint(1, c -> scene.renderFrame(c, false, Float.NaN, 0));
+                pictures[i] = read(surface);
+                surface.dispose();
+            }
+            assertTrue(pictures[1][4 * (Screen.WIDTH * (Screen.HEIGHT - 1) + 20)] != (byte) 255,
+                    "the shadow shows at the top of the view, or the test proves nothing");
+            assertArrayEquals(pictures[1], pictures[0]);
+        });
+    }
+
     @Test
     void aRepaintKeepsWhatItDoesNotDrawOver() {
         frame(f -> {
@@ -647,6 +922,48 @@ class GlCanvasSurfaceTest {
             assertEquals(0, read(surface)[3], "the white of the picture before went with the boxes");
             surface.dispose();
         });
+    }
+
+    /**
+     * A text whose face is missing, with the packages that carry the faces on the class path and
+     * without: the frame says what changed both times. Drawn again for the faces that came, it is
+     * the whole scene, which they lay out again; with none to come it is not drawn again, since the
+     * second frame would find nothing left to tell.
+     */
+    @Test
+    void aFrameWhoseTextAskedForAFaceSaysWhatItChanged() {
+        for (boolean shipped : new boolean[] {true, false}) {
+            if (!shipped) {
+                fonts.close();
+                fonts = new FontStore();
+                fonts.heavyFallbacks = () -> new FontStore.HeavyFallbacks(null, List.of(), null);
+                window.dispose();
+                window = new GlCanvas(fonts);
+            }
+            fonts.setCatalogChangedNotifier(() -> Fonts.installCatalog(fonts::families)); // the backend's
+            frame(f -> {
+                CanvasSurface surface = create(Screen.WIDTH, Screen.HEIGHT);
+                Screen screen = new Screen();
+                screen.whole(surface, 1);
+                screen.changed(surface, 1);
+                assertTrue(screen.scene.lastFrameDamage().isEmpty(), "settled");
+                byte[] before = read(surface);
+
+                int[] frames = {0};
+                screen.note.setText("\u65E5");
+                surface.repaint(1, (c, age) -> {
+                    frames[0]++;
+                    screen.scene.renderFrame(c, false, Float.NaN, age);
+                });
+
+                FrameDamage damage = screen.scene.lastFrameDamage();
+                assertFalse(Arrays.equals(before, read(surface)), "the picture changed, shipped " + shipped);
+                assertFalse(damage.isEmpty(), "and the scene says so, shipped " + shipped);
+                assertEquals(shipped ? 2 : 1, frames[0], "drawings, shipped " + shipped);
+                assertEquals(shipped, damage.whole(), damage + ", shipped " + shipped);
+                surface.dispose();
+            });
+        }
     }
 
     @Test

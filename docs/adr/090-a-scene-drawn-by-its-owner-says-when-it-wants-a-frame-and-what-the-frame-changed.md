@@ -1,7 +1,8 @@
 # ADR 090: A scene drawn by its owner says when it wants a frame, and what the frame changed
 
 - **Status:** **Accepted and implemented**, 2026-12-15, at the owner's word, after a prototype of
-  it and of two more pieces (section 6), which are proposed and not built.
+  it and of two more pieces: one is section 6, the other, a hook before a window's frame, is not
+  built.
 - **Date:** 2026-12-15
 - **Scope:** a `Scene` bound to no window, drawn into a canvas surface or a picture by whoever
   holds it; and drawing and reading back only the part of a surface that changed.
@@ -9,7 +10,8 @@
   `Scene.lastFrameDamage()`; the record `limn.scene.FrameDamage`;
   `CanvasSurface.readPixels(ByteBuffer, int, int, int, int)`, `CanvasSurface.repaint(float,
   Repainter)` and the interface `CanvasSurface.Repainter`.
-- **Changed behaviour:** none. A scene in a window asks it for frames exactly as before.
+- **Changed behaviour:** a scene may be drawn, and laid out, from inside another's paint (section 6).
+  A scene in a window asks it for frames exactly as before.
 - **Relates to:** [ADR 043](043-a-frame-repaints-what-changed-and-every-exception-is-named.md)
   (the damage this reports); [ADR 089](089-a-picture-kept-on-the-device-is-a-canvas-surface.md)
   (the surface such a scene is drawn into); [ADR 040](040-a-handler-answers-the-user-and-a-watcher-hears-everything.md).
@@ -19,7 +21,7 @@
 ## 0. The question
 
 An application keeps each of its screens in a scene with no window, draws it into a
-`CanvasSurface`, and sends the picture to a television's stream. It had no way to know that a
+`CanvasSurface`, and sends the picture to a video stream. It had no way to know that a
 screen had moved, so every 33 ms it drew the scene, read 8 MB back and compared them with the
 picture before, for a screen that stands still most of the time.
 
@@ -61,8 +63,8 @@ goes through one line; with no window, that line did nothing and the damage neve
   `Scene.damage`, its old place and its new one, each a unit larger for the antialiased edge, which
   `Widget.invalidate()` adds by itself and `damage` does not.
 - **A picture painted over and over is not byte for byte the one painted whole.** A shape cut by a
-  changed rectangle is interpolated over other triangles, and an antialiased edge can land one level
-  of 255 away. Section 4 has the measurement.
+  changed rectangle is interpolated over other triangles, and an antialiased edge or a wide gradient
+  can land one level of 255 away. Section 4 has the measurement.
 - **A surface follows one scene, and the scene one surface.** A frame drawn elsewhere has spent the
   damage this picture needed. The surface cannot see that; its caller passes 0 for that frame.
 
@@ -92,6 +94,16 @@ apart. On Apple's software renderer: 5 levels at worst, in at most 57 channel re
 of 400 frames, with stretches of a single level before and after such ones. It does not grow with
 the number of changes.
 
+How many pixels, and where, was asked when an application's first screen came out with most of
+its frames a level away. Its tiles and their shadows over a flat colour were identical in 600 changes
+of 600. Over its wallpaper, three translucent radial gradients each wider than half the screen, 587
+were one level away on OpenGL and 590 on ANGLE, in 9 pixels of 2 073 600 at most and no more at the
+end than at the start. On Apple's software renderer nearly every frame was one level away, over the
+flat colour too, in up to 2 900 pixels; and over the wallpaper one frame of 300 had one pixel 13
+levels away, gone at the next frame, which two whole paints of that frame did not have. Why was not
+looked into. A count of frames that differ says little, and the largest level alone can be one
+pixel's; a comparison wants both the level and the pixels past it.
+
 ## 5. Tests
 
 `SceneWithoutAWindowTest`: an idle scene asks for nothing, fifty changes ask once, a label's new
@@ -103,10 +115,52 @@ painted whole and painted over (to one level on Apple's software renderer, where
 one unchanged scene already differ by that now and then); section 4's comparison, 300 changes at each scale; what a repaint
 leaves alone; and every case in which its painter is told to start from nothing.
 
-## 6. Proposed with it, and not built
+`SceneInsideAPaintTest` holds section 6, both what is allowed and what stays refused, and
+`GlCanvasSurfaceTest` its pixels: a scene shown from another's paint against the same scene drawn by
+itself, over 200 changes. The same class holds section 7's mark, its damage included, and its missing
+face.
 
-- **A hook before a window's frame**, outside every paint, where an application may draw into
-  surfaces of that window.
-- **A scene drawn inside another scene's `onPaint`** is refused when it lays out, because the rule
-  that a paint announces nothing counts the outer paint. The prototype set the outer count aside for
-  the inner frame and still refused a write to any widget of the scene being painted.
+## 6. A scene drawn from inside another's paint
+
+A window that shows such a scene without reading it back draws it into a surface of its own, which is
+the window's only when made and painted inside the window's frame. From a widget's `onPaint` that
+frame was refused the first time it laid out: a paint announces nothing (ADR 040), the rule counted
+paints on the thread, and the outer one was among them.
+
+- **A frame, and a layout its owner runs, set the outer count aside** and put it back. Ticks and
+  layout of the inner scene are not a paint; its own passes count again.
+- **The rule did not become one per scene.** A widget of no scene, or of a scene nobody is painting,
+  is still refused from inside an `onPaint`. Each scene also knows that it is being painted, and
+  every widget of one that is, however far out, is refused whatever the inner frame runs.
+- **The widget draws the inner scene when a note taken between frames says so.** A paint runs once
+  for each rectangle its frame repaints. By the second, a scene where something moves has asked for
+  its next frame, and a widget that asked `isFrameRequested()` drew it twice; the second drawing's
+  `lastFrameDamage()` replaced the first's. The test of it was written that way and caught it.
+
+A hook before a window's frame, outside every paint, was proposed with this and is not built: the note
+does what was wanted of it.
+
+## 7. What the first application to use it found
+
+An application held every picture of its screens against what the scene said had changed.
+
+- **A mark around a widget, drawn over its neighbours**, was painted after the frame and so outside
+  its damage, and where it is was known only once the widget had painted. Asked for were rectangles
+  added to a frame already drawn, and the region a frame repainted, to draw the mark clipped to it.
+  Neither is needed: the widget counts the mark in its `paintOutset()` and notes its place as it
+  paints, and the front painter draws what was noted. Any pass that touches the mark paints the widget.
+  Rectangles added after the frame would also have been wrong over the last picture, where the place
+  the mark left has to be repainted before it is drawn.
+- **A ticker that returns `true` to look for work** keeps a frame owed for ever. Said in the Javadoc.
+- **A frame whose text asked for a missing face**, with none of the packages that carry the faces on
+  the class path, was drawn a second time for nothing, and the second frame had no change left to
+  tell: the picture changed and the damage was empty. It is drawn again only when faces came, and
+  then their arrival lays every scene out and the damage is the whole scene.
+- **A picture painted over its last was up to 6 levels from the whole one**, in the gaps between
+  tiles under a bar of buttons, where section 4 says one. The buttons declared their shadows' reach
+  and the `Row` that held them did not: it declared the focus ring's, as every layout does unless told,
+  so a pass that began below it, inside the shadows, skipped it and them. Rebuilt with the toolkit
+  alone at the same places, the difference covered the same pixels, 5 levels at most. A layout now
+  counts what its children declare (ADR 043, section 4) and the difference is zero.
+- **A widget painting past its own `paintOutset()`** shows up only by comparing pixels, and then as
+  something else. A check for it is proposed and not built.

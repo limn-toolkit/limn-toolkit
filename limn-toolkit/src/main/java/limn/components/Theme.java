@@ -1021,8 +1021,9 @@ public final class Theme {
      * layout says so: a repaint pass skips a subtree whose box, grown by what its root declares it
      * paints outside itself, misses the pass. So each layout declares this reach, and a control
      * whose ring touches the layout's edge keeps the ring when only the band just outside the
-     * layout repaints, a neighbour's hover or a caret beside it. A layout whose children reach
-     * farther, or never reach past it, says so with its {@code paintOverflow}.
+     * layout repaints, a neighbour's hover or a caret beside it. A child that declares a farther
+     * reach of its own is counted without the layout saying anything; one that cannot is what the
+     * layout's {@code paintOverflow} is for.
      *
      * <p>The same number for every palette, because the ring's pen and gap are locked rather than
      * tabled and no palette chooses them, so neither the builder nor the saved format carries it.

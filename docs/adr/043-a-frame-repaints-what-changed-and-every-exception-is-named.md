@@ -209,6 +209,50 @@ vertically, had cut the ring of a focused checkbox and half the colour picker's 
 edge, and the checkbox's ring at its bottom although nothing in it overflowed, and now paints into
 the card's padding less the outline on every side while it fits (`ScrollAxisClipTest`).
 
+**Amended 2026-12-16 (the owner's choice of that day): a layout counts what its children declare.**
+The constant of 2026-09-27 covered a focus ring and nothing farther, and asked the application to
+repeat a shadow's reach on every layout between the shadow and the root. The first application that
+drew wide shadows declared them on its buttons and not on the row that held them, and a pass inside
+the shadows, past the row, wiped them (ADR 090, section 7). The toolkit had the same fault: a row of
+`Surface`s at `OVERLAY` or `MODAL` with something repainting 8 points under it was up to 43 levels
+from the whole frame in the light palette.
+
+- **Each widget holds how far its children, with everything under them, paint past its box**, worked
+  out as its `onLayout` ends from its direct children, whose own numbers are complete by then.
+  Nothing where it clips them; a hidden child counts for nothing. The culling, the damage of an
+  `invalidate()` and the damage of a layout moved or hidden in its place use the larger of that and
+  `paintOutset()`.
+- **Between layouts it only rises.** An `invalidate()`, a `moveChild` and a `layoutBox` outside the
+  parent's layout carry a larger reach up, stopping at the first ancestor that already reaches as
+  far, at one that clips, and at one in the middle of its own layout. A reach that shrank waits for
+  the next layout, or for the next `requestRender()`, which works the tree out again before it
+  paints: until then more is repainted than must be, and never less. That walk is also what finds a
+  reach no widget announced, a palette whose shadows are larger.
+- **One number for the four sides, as `paintOutset()` is.** A shadow at the top of a tall layout
+  counts at its bottom too. Four numbers would cull a little more and cost four times the memory and
+  the comparisons.
+- **The theme's constant stays, as a floor**, for a child that draws a focus ring and does not declare
+  it. `paintOverflow(0)` used to hold a layout's repaint to its box whatever the children drew; it
+  now leaves out only what they do not declare.
+
+Not chosen: asking the children when the pass asks (a walk of the subtree at every widget a pass
+considers), and a warning for a layout that declares less than its children (the layout has the
+numbers the warning would compare).
+
+Measured against the code before it, the same program on both, on an Apple M5 Max:
+
+| | before | after |
+|---|---|---|
+| frame with a layout, 21 845 widgets | 0.78 to 0.80 ms | 0.80 to 0.83 ms |
+| one leaf changing, nothing reaching past anything | 1.2 µs | 1.1 to 1.2 µs |
+| one leaf changing, every one of 16 384 leaves with a shadow of 84 points | 12 µs | 33 µs |
+| the same on the GPU at 1080p, 240 tiles | 0.17 ms | 0.18 ms (one run of four 0.32) |
+
+The third row is the shadows that were missing: 800 leaves painted instead of 305, each by the same
+test as before. Over 35 screens of the demo, 2 925 changes of one widget each, the drawing a frame
+does is the same 20.1 operations. No frame allocates for it. `PaintReachTest` holds the rule and
+`GlCanvasSurfaceTest` its pixels, at every elevation and inside a scroll view.
+
 The second half is where the interesting failures are, and this work produced two, both in code
 written this month by somebody who had read the contract.
 

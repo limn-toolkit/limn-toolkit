@@ -464,12 +464,14 @@ class ContainerOverflowTest extends ComponentTestBase {
 
     /**
      * What the declaration costs: a container's own repaint covers its box and the band it
-     * declares, with the pixel of antialiasing every box carries, and not a point more.
+     * declares, with the pixel of antialiasing every box carries, and not a point more. The child
+     * paints nothing outside its box: one that does counts whatever the row declares
+     * ({@link PaintReachTest}).
      */
     @Test
     void aContainersRepaintCoversItsBoxAndTheBandItDeclares() {
         Row row = new Row();
-        row.add(new Button("Save"));
+        row.add(new SizedBox(80, 32));
         Stack centre = new Stack().alignment(Stack.Alignment.CENTER);
         centre.add(row);
         mount(new Padding(Insets.all(INSET), centre));
