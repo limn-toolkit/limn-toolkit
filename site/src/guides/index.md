@@ -34,7 +34,8 @@ is what a screen reader says about your window and the one call that makes it sa
 thing. [Images and media](/docs/images-and-media/)
 covers pictures, video and the 3D viewport, [Animations](/docs/animations/) covers making
 something move, [Drawing](/docs/drawing/) covers the canvas a widget paints with, its shapes,
-paths, lines, gradients, clips and layers, and [Your own widgets](/docs/custom-widgets/) covers a
+paths, lines, gradients, clips and layers, [Canvas surfaces](/docs/canvas-surfaces/) covers a
+drawing kept on the GPU and a screen drawn in no window, and [Your own widgets](/docs/custom-widgets/) covers a
 control the toolkit does not have.
 
 ## Coming from another toolkit

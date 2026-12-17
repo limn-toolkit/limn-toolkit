@@ -1,14 +1,19 @@
 package limn.demo.site;
 
 import limn.components.Badge;
+import limn.components.Breadcrumbs;
 import limn.components.Button;
 import limn.components.Checkbox;
 import limn.components.Dialog;
+import limn.components.SelectionBar;
 import limn.components.TextField;
+import limn.components.ToolBar;
 import limn.components.table.Table;
 import limn.input.Keys;
 import limn.scene.Scene;
 import limn.scene.Widget;
+import limn.scene.layout.Column;
+import limn.scene.layout.SizedBox;
 import limn.testing.HeadlessUi;
 import limn.testing.NoopCanvas;
 import limn.testing.TestRulers;
@@ -58,6 +63,87 @@ class StatusExampleTest {
             limn.components.AvatarGroup group = (limn.components.AvatarGroup) row.children().get(1);
             assertEquals(4, group.children().size(), "three faces and the count");
             assertEquals(3, group.hiddenCount());
+        }
+    }
+
+    @Test
+    void theToolBarKeepsSaveAndLetsTheSearchFieldGoLast() {
+        try (HeadlessUi ui = new HeadlessUi()) {
+            List<String> names = List.of("save", "share", "wrap", "find");
+            List<String> left = new ArrayList<>();
+            for (float width = 600; width >= 60; width -= 10) {
+                Button save = new Button("Save");
+                Button share = new Button("Share");
+                Checkbox wrap = new Checkbox("Word wrap");
+                TextField find = new TextField();
+                ToolBar bar = StatusExample.documentBar(save, share, wrap, find);
+                // In a box, because a scene's root is given the whole window.
+                Column root = new Column();
+                root.add(new SizedBox(width, SizedBox.UNSET, bar));
+                scene(root);
+                if (width == 600) {
+                    assertFalse(bar.isOverflowing(), "600 units hold them all");
+                }
+                List<Widget<?>> items = List.of(save, share, wrap, find);
+                for (int i = 0; i < items.size(); i++) {
+                    if (!items.get(i).isShowing() && !left.contains(names.get(i))) {
+                        left.add(names.get(i));
+                    }
+                }
+            }
+            assertEquals(List.of("wrap", "share", "find"), left, "the trailing one first, the field last, Save never");
+        }
+    }
+
+    @Test
+    void theBarOverTheOrdersSwapsWithTheFiltersAndRunsItsActions() {
+        try (HeadlessUi ui = new HeadlessUi()) {
+            Table<String> orders = StatusExample.orders(List.of("ACME", "Globex"), () -> { });
+            ToolBar filters = new ToolBar().addItem(new Button("Filter"));
+            List<String> ran = new ArrayList<>();
+            Column page = StatusExample.ordersWithActions(orders, filters, () -> ran.add("export"),
+                    () -> ran.add("delete"));
+            Scene scene = scene(page);
+            SelectionBar chosen = (SelectionBar) page.children().get(0);
+            float top = orders.localToScene(0, 0).y();
+            assertTrue(filters.isShowing());
+            orders.setSelectedRow(0);
+            scene.renderFrame(new NoopCanvas(600, 400));
+            assertEquals(1, chosen.count());
+            assertFalse(filters.isShowing());
+            assertEquals(top, orders.localToScene(0, 0).y(), "the rows do not move");
+            for (String name : List.of("Export", "Delete")) {
+                drive(scene).click(button(chosen, name));
+            }
+            assertEquals(List.of("export", "delete"), ran);
+        }
+    }
+
+    private static Button button(Widget<?> under, String text) {
+        for (Widget<?> child : under.children()) {
+            if (child instanceof Button button && text.equals(button.text())) {
+                return button;
+            }
+            Button found = button(child, text);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void aLevelOfThePathGoesBackToIt() {
+        try (HeadlessUi ui = new HeadlessUi()) {
+            StatusExample.Place clients = new StatusExample.Place("Clients", null);
+            StatusExample.Place acme = new StatusExample.Place("ACME", clients);
+            List<String> shown = new ArrayList<>();
+            Breadcrumbs<StatusExample.Place> crumbs = StatusExample.whereAmI(place -> shown.add(place.title()));
+            crumbs.setPath(acme.path());
+            Scene scene = scene(crumbs);
+            drive(scene).click(button(crumbs, "Clients"));
+            assertEquals(List.of("Clients"), shown);
+            assertEquals(1, crumbs.path().size(), "the path ends where the user went");
         }
     }
 

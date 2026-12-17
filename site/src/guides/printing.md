@@ -31,6 +31,10 @@ The header and the footer are functions of the page. Each page gets its own, mad
 is drawn, because a page's number is only known once the document is cut, and the count only
 once it is cut to the end. The tallest one sets the room every page keeps for it.
 
+What the margins, the header and the footer leave has to be at least a quarter inch each way, room for
+a line of text. On a small label the default margins of three quarters of an inch can be all there is:
+`writePdf` then throws an `IllegalStateException` with the sizes in it, and `print` answers `FAILED`.
+
 ### The widgets are the document's
 
 A widget is in one place at a time, and a document draws each block in a scene of its own that
