@@ -3158,6 +3158,13 @@ final class GlCanvas implements Canvas, limn.scene.internal.VeilCanvas {
             float dy0 = Math.round(t.y(x, y));
             float dx1 = Math.round(t.x(x + w, y + h));
             float dy1 = Math.round(t.y(x + w, y + h));
+            if (dx1 > dx0 && dy1 > dy0) {
+                // The same map as the corners' coordinates give, for the shader to take from the
+                // pixel: the coordinate at device (0, 0) and its step per pixel.
+                float du = (u1 - u0) / (dx1 - dx0);
+                float dv = (v1 - v0) / (dy1 - dy0);
+                batch.setGradient(u0 - dx0 * du, v0 - dy0 * dv, du, dv);
+            }
             batch.vertex(dx0, dy0, 0, 0, u0, v0);
             batch.vertex(dx1, dy0, 0, 0, u1, v0);
             batch.vertex(dx1, dy1, 0, 0, u1, v1);

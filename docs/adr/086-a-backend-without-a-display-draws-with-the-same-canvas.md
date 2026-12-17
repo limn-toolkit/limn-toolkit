@@ -56,7 +56,8 @@ OSMesa is installed on none of them. Not measured: macOS with no user session at
   context the backend owns, on the same profile as the windows.
 - **The backend's own context** (`OffscreenContext`), made on the first picture no window can draw
   and kept until the backend stops, with a canvas of its own:
-  - macOS: CGL, accelerated, else Apple's software renderer by its id;
+  - macOS: CGL, accelerated, else Apple's software renderer by its id, and that one alone under
+    `limn.backend.macSoftwareGl` (from 2026-12-16), which until then only the windows followed;
   - Linux: a hidden window of the windowing library, which with no display runs on its null platform
     and asks EGL for an OpenGL 3.3 core context;
   - Windows: a hidden window's OpenGL context where the process draws with the system's OpenGL;
@@ -137,3 +138,35 @@ two processors, every answer was a PNG, about 80 a second, the slowest in 0.3 s;
   thread's EGL state first did not help; keeping the library loaded did, each time, so the backend
   keeps it (`RTLD_NODELETE`) to the process's end. `System.exit`, which the test's own child used,
   ends the process before that thread and hid it; the child now returns from `main`.
+
+## Amendment (2026-12-16): a picture at its own size, and where a processor's time goes
+
+**A picture drawn one texel to a pixel was not exact on Apple's software renderer.** It interpolates
+the texture coordinate across a triangle with an error that grows with the quad, and linear sampling
+blends that much of the neighbour in. Noise of 0 and 255 drawn 1:1 was up to 1 level off at
+1280 x 720, 16 at 1920 x 1080 and 52 at 3840 x 2160, and exact on OpenGL over Metal and on ANGLE. The
+canvas shader now works the coordinate out from the fragment's own pixel for a quad on the pixel grid,
+and the three are exact at every size tried. A quad off the grid keeps the interpolated coordinate. A
+layer's picture is sampled by the nearest texel and never had the fault.
+
+**The first drawing with a program may round differently there.** A screen of text drawn nine times
+was the same every time but the first, where 3 bytes of 8 294 400 were one level away, whether
+it went into a picture or a surface. With the program let go after a second idle and compiled again,
+the same 3 bytes came back for one drawing. Nothing is done about it: a comparison on that renderer
+allows a level, or draws once before it compares.
+
+**Shadows are most of what a screen of glass costs a processor.** 24 translucent tiles with shadows
+(blur 44, 60 for the one chosen) over three wide radial gradients, 1920 x 1080 at scale 1.5, the
+choice moving to the next tile; medians of 11 on an M5 Max, in milliseconds, read back included:
+
+| Apple's software renderer | Whole | Repainted |
+| --- | --- | --- |
+| As it is | 719 | 214 |
+| Background kept in a `CanvasSurface` | 638 | 183 |
+| Shadows kept in two `CanvasSurface`s | 464 | 143 |
+| Both kept | 383 | 117 |
+| No shadows | 230 | 70 |
+
+The shader evaluates an error function at every pixel of the shadow's quad, the ones inside the shape
+included. Kept as pictures the shadows were 3 levels from the drawn ones at most. On the GPU every row
+is 1 to 3 ms. The toolkit keeping shadows by itself where a processor draws is not built.

@@ -77,6 +77,12 @@ Maven Central say which number that was.
   draws it and on nothing around it. A `paintOverflow` you added for that can go, and does no harm if
   it stays. `paintOverflow(0)` no longer holds a layout's repaint to its box when a child declares
   that it paints outside.
+- `-Dlimn.backend.macSoftwareGl=true`, which draws a Mac's windows with Apple's software renderer,
+  does the same for what is drawn off screen outside a window's frame (`Images.render`, a
+  `CanvasSurface`): that stayed on the GPU, so a process with no window had no way to be tried there.
+- A picture or a surface drawn at its own size comes out exactly as it is on Apple's software renderer
+  too. It took in some of the neighbouring pixel there, more the larger it was: up to 16 levels of 255
+  in a 1920 x 1080 one and 52 in a 3840 x 2160 one, where the pixels side by side differ by all 255.
 - A `ToolBar` no longer gives room to an item the application hid with `setVisible(false)`.
 - A combo box or a menu opened inside a popover keeps the popover open while it has the keyboard:
   where a click gives the list's window the keyboard, as on macOS, the popover closed on losing it,

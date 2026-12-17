@@ -8,6 +8,9 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -62,7 +65,58 @@ class OffscreenContextTest {
         for (int i = 0; i < 3; i++) {
             context.forgetLost(windowOpen);
             Image after = picture();
-            assertTrue(java.util.Arrays.equals(before.pixels(), after.pixels()), "the same picture, round " + i);
+            assertTrue(Arrays.equals(before.pixels(), after.pixels()), "the same picture, round " + i);
+        }
+    }
+
+    /** What a window draws on when the property forces it, a process that opens none draws on too. */
+    @Test
+    void forcedOntoAppleSoftwareRendererItDrawsOnThat() {
+        onAppleSoftwareRenderer(() -> {
+            Image image = picture();
+            assertTrue(context.describe().contains("Apple Software Renderer"), context.describe());
+            int middle = 4 * (32 * 64 + 32);
+            assertArrayEquals(new byte[] {0x20, 0x60, (byte) 0xE0, (byte) 0xFF},
+                    Arrays.copyOfRange(image.pixels(), middle, middle + 4), "and what it draws is the picture");
+        });
+    }
+
+    /**
+     * A picture drawn at its own size comes out as it was, where the renderer interpolates a texture
+     * coordinate far off the texel's centre: 16 levels of 255 at this size, 52 at twice it, over a
+     * picture whose neighbouring pixels differ by all 255.
+     */
+    @Test
+    void aPictureDrawnAtItsOwnSizeIsExactOnAppleSoftwareRenderer() {
+        onAppleSoftwareRenderer(() -> {
+            int width = 1920;
+            int height = 1080;
+            byte[] noise = new byte[width * height * 4];
+            java.util.Random random = new java.util.Random(3);
+            for (int i = 0; i < noise.length; i++) {
+                noise[i] = (byte) (i % 4 == 3 || random.nextBoolean() ? 255 : 0);
+            }
+            Image source = new Image(width, height, noise);
+            Image drawn = context.paint(width, height, 1, c -> c.drawImage(source, 0, 0, width, height));
+            assertNotNull(drawn, () -> "no picture: " + context.failure());
+            assertEquals(-1, Arrays.mismatch(noise, drawn.pixels()), "the first byte that is not the picture's");
+        });
+    }
+
+    private static void onAppleSoftwareRenderer(Runnable test) {
+        Assumptions.assumeTrue(System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac"),
+                "the property is macOS's");
+        Assumptions.assumeFalse(HeadlessGl.isEs(), "a process on ANGLE has no way back to the system's OpenGL");
+        String was = System.getProperty(MacSoftwareGl.PROPERTY);
+        System.setProperty(MacSoftwareGl.PROPERTY, "true");
+        try {
+            test.run();
+        } finally {
+            if (was == null) {
+                System.clearProperty(MacSoftwareGl.PROPERTY);
+            } else {
+                System.setProperty(MacSoftwareGl.PROPERTY, was);
+            }
         }
     }
 

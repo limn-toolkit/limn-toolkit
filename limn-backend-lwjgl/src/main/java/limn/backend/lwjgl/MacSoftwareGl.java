@@ -43,7 +43,9 @@ final class MacSoftwareGl {
      * Set {@code -Dlimn.backend.macSoftwareGl=true} to take this path on any Mac, whether or not
      * GLFW could have built a context. The path is otherwise unreachable on hardware that works,
      * which would make it code nobody can look at until it is the only thing standing between a
-     * user and a window.
+     * user and a window. The context pictures are drawn with off screen ({@link OffscreenContext})
+     * follows it too, so that a process with no window draws on that renderer as one with a window
+     * does. ANGLE, when it is forced as well, is taken instead by both.
      *
      * <p>Forced, the context also names {@code Apple Software Renderer} by its renderer ID. Leaving
      * out {@code NSOpenGLPFAAccelerated} alone only stops <em>demanding</em> acceleration, and a Mac

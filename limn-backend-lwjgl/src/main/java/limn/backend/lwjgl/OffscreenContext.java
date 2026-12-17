@@ -23,7 +23,8 @@ import java.util.function.Consumer;
  *
  * <ul>
  *   <li><b>macOS</b>: a CGL context, which needs no window and no window server, on the GPU and
- *       otherwise on Apple's software renderer.</li>
+ *       otherwise on Apple's software renderer, or on that one alone where
+ *       {@link MacSoftwareGl#PROPERTY} forces it.</li>
  *   <li><b>Linux</b>: a hidden window of the windowing library, which with no display at all runs on
  *       its null platform and asks EGL for the context: Mesa's driver of the GPU through its render
  *       node, or llvmpipe on the processor.</li>
@@ -138,7 +139,10 @@ final class OffscreenContext {
             // window's order: an accelerated renderer, then ANGLE on Metal, then Apple's software
             // one. A virtual machine has no accelerated OpenGL while its Metal runs on the host's
             // GPU, and the software renderer drew a 512-pixel picture there in 22.7 ms, ANGLE in 1.6.
+            // Forced onto the software one, as a window is by the same property, it takes that or
+            // nothing: a picture from another renderer is not what was asked for.
             case MACOSX -> Gl.api() == GlesGl.INSTANCE || AngleFallback.forced() ? angle()
+                    : MacSoftwareGl.forced() ? cgl(true)
                     : cgl(false) || (AngleFallback.answersWithoutWindows() && angle())
                     // ANGLE refused after the process moved onto it: no desktop binding is left.
                     || (!AngleFallback.taken() && cgl(true));
