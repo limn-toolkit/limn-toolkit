@@ -222,12 +222,23 @@ from the whole frame in the light palette.
   Nothing where it clips them; a hidden child counts for nothing. The culling, the damage of an
   `invalidate()` and the damage of a layout moved or hidden in its place use the larger of that and
   `paintOutset()`.
-- **Between layouts it only rises.** An `invalidate()`, a `moveChild` and a `layoutBox` outside the
-  parent's layout carry a larger reach up, stopping at the first ancestor that already reaches as
-  far, at one that clips, and at one in the middle of its own layout. A reach that shrank waits for
-  the next layout, or for the next `requestRender()`, which works the tree out again before it
-  paints: until then more is repainted than must be, and never less. That walk is also what finds a
-  reach no widget announced, a palette whose shadows are larger.
+- **Between layouts it rises at once and falls after the next frame.** An `invalidate()`, a
+  `moveChild`, a `layoutBox` outside the parent's layout and a transform's motion carry a larger
+  reach up, stopping at the first ancestor that already reaches as far, at one that clips, and at
+  one in the middle of its own layout. Where the child that moved had been the farthest, its
+  ancestors work theirs out again once a frame has repainted the place it left: at once, a repaint
+  asked of the parent after the move would have missed that place. An outset that shrank by itself
+  waits for the next layout, or for the next `requestRender()`, which works out again what is
+  visible before it paints. That walk is also what finds a reach no widget announced, a palette whose
+  shadows are larger. `setEnabled` does the same for its subtree, since an outset may follow
+  `isEnabled()`.
+- **What a widget's matrix does to its children is in the number too**, so `Transform` and `Opacity`
+  declare nothing of their own. They answered from their child at every question, which made a layout
+  of containers inside containers take time with the square of the depth: 800 deep took 2.5 ms, and
+  takes 0.02.
+- **An outset without end counts as a million points, and one that is no number as none.** Added to a
+  box as it was, an infinite one made a rectangle that met no other, and the row around the widget
+  stopped being repainted.
 - **One number for the four sides, as `paintOutset()` is.** A shadow at the top of a tall layout
   counts at its bottom too. Four numbers would cull a little more and cost four times the memory and
   the comparisons.
@@ -721,8 +732,8 @@ per pass — against, in a form, ninety-eight per cent of the pixels not drawn. 
    Three details are where a narrower answer would leave a stale pixel, and each has a test that
    fails without it:
 
-   - **A hidden widget's old box is damaged through its parent**, because a hidden branch damages
-     nothing through itself. In the middle of a column the next sibling slides into the space and
+   - **A hidden widget's old box is damaged as it is hidden**, while it still can be, because a
+     hidden branch damages nothing through itself. In the middle of a column the next sibling slides into the space and
      its damage covers the old box by accident — a test written only there *passed* with the erasure
      removed. The last button of a form, with nothing to slide into its place, is the case that
      keeps it honest.
@@ -731,7 +742,25 @@ per pass — against, in a form, ninety-eight per cent of the pixels not drawn. 
    - **Anything the comparison cannot vouch for falls back rather than guesses**: a child list that
      changed during the pass, or a layout request absorbed from deeper than the children compared,
      damages the whole ancestor if it clips its children and escalates to a full frame if it does
-     not; a widget with no parent, an ancestor never measured, a climb past the root, all escalate.
+     not; a widget with no parent, an ancestor never measured, a climb past the root, a pass that
+     throws, all escalate.
+
+   **Amended 2026-12-17: four cases it left stale**, found by comparing the pixels of partial frames
+   with whole ones over random trees and changes (`PartialFramePixelsTest`, where 300 such stories and
+   each case stay):
+
+   - **A row hidden in a scroll view whose content is shorter than the view.** The column is laid out
+     as tall as the view and keeps its box, so what absorbed the change was the scroll view, whose
+     only child had not moved, and the rows the column had moved were not asked about. The children
+     of every widget on the way up are compared now.
+   - **Two changes in one frame**, two labels with shorter text. Each had its own pass, and the second
+     compared against boxes the first had already moved. All the old boxes of a frame are read before
+     anything is laid out, and an ancestor inside another is laid out once, with it.
+   - **The direct child of a `Transform` away from rest, hidden.** Its box was damaged where layout
+     had put it and not where it was drawn.
+   - **A widget and then the box around it hidden in one frame.** By the pass, nothing visible could
+     say where the first had been. This and the one before are why a widget's place is now damaged as
+     the flag is set, while it is still drawn.
 
    **And a change must be laid out once.** The first version ran the tab pane's `onLayout` twice in
    one frame — once for the pane's own contained request, once for the content it had just shown —

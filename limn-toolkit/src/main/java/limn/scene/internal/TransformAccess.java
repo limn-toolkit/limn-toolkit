@@ -58,13 +58,6 @@ public final class TransformAccess {
          * @return its values, to keep
          */
         Values makeContainer(Widget<?> widget);
-
-        /**
-         * @param widget a widget
-         * @return how far it, or what it draws its children through, paints past its box: its
-         *         children's own reach, carried through its matrix
-         */
-        float paintOutsetOf(Widget<?> widget);
     }
 
     /**
@@ -239,13 +232,5 @@ public final class TransformAccess {
      */
     public static Values makeContainer(Widget<?> widget) {
         return hook.makeContainer(widget);
-    }
-
-    /**
-     * @param widget a widget
-     * @return how far it paints past its box, its children carried through its matrix
-     */
-    public static float paintOutsetOf(Widget<?> widget) {
-        return hook.paintOutsetOf(widget);
     }
 }

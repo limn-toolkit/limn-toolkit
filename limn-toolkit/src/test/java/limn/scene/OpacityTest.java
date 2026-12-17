@@ -285,7 +285,7 @@ class OpacityTest extends SceneTestBase {
         assertEquals(1, canvas.layers.size(), "into one layer");
         float[] layer = canvas.layers.get(0);
         float outset = 1 + ((Widget<?>) held).paintOutset(); // the hook is package-visible on Widget
-        assertEquals(outset, 1 + ((Widget<?>) group).paintOutset(), "the container declares its child's reach");
+        assertEquals(outset, 1 + ((Widget<?>) group).paintReach(), "the container reaches as far as its child");
         assertEquals(-outset, layer[0], 1e-4f, "the box grown by a pixel and the outset");
         assertEquals(group.width() + 2 * outset, layer[2], 1e-4f);
         assertEquals(0.5f, layer[4]);
@@ -384,7 +384,7 @@ class OpacityTest extends SceneTestBase {
     }
 
     /**
-     * The container declares its child's reach and not a number of its own: a repaint that lands
+     * The container reaches as far as its child and declares no number of its own: a repaint that lands
      * only in a card's shadow, past the container's box, reaches the card, where a container that
      * declared less was culled from that pass and left the shadow's band cleared.
      */

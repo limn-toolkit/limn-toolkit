@@ -177,19 +177,6 @@ public final class Opacity extends Widget<Opacity> {
         return this;
     }
 
-    /**
-     * The child's own reach past its box, which is this box: the container paints nothing of its
-     * own, so how far its subtree may paint past it is exactly how far the child declares, a card's
-     * shadow or a focus ring at its edge. A number of the theme's here, as other wrappers declare,
-     * would be wrong both ways: short of a shadow, a repaint of the shadow's band alone skipped the
-     * child, and past a plain child, every repaint of the container grew for nothing. O(1), as the
-     * child's own answer is.
-     */
-    @Override
-    protected float paintOutset() {
-        return OpacityAccess.paintOutsetOf(child);
-    }
-
     @Override
     protected Size onMeasure(Constraints constraints) {
         Size size = child.measure(constraints);

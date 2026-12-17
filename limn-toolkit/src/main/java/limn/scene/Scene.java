@@ -28,8 +28,11 @@ import org.jspecify.annotations.Nullable;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import limn.backend.spi.WindowPeer;
@@ -1674,6 +1677,11 @@ public final class Scene {
      * ({@link Widget#paintReach()}) is worked out again before the next frame paints.
      */
     private boolean reachesUnsettled;
+    /**
+     * The widgets whose farthest child came closer since the last frame, whose reach is worked out
+     * again once the next has repainted where that child was; see {@link Widget#settleReachUpwards}.
+     */
+    private final List<Widget<?>> reachesToLower = new ArrayList<>();
     // Damage is a SMALL LIST of rects, not one bounding box: a progress bar
     // animating at the top and a status footer at the bottom must not conspire
     // to repaint everything between them. Rects whose union wastes little area
@@ -1887,6 +1895,13 @@ public final class Scene {
             return FrameDamage.WHOLE;
         }
         return lastDamage.isEmpty() ? FrameDamage.NOTHING : new FrameDamage(false, lastDamage.toList());
+    }
+
+    /** See {@link #reachesToLower}. */
+    void settleReachAfterTheFrame(Widget<?> widget) {
+        if (!reachesToLower.contains(widget)) {
+            reachesToLower.add(widget);
+        }
     }
 
     private void tellFrameRequested() {
@@ -3477,10 +3492,22 @@ public final class Scene {
      * where it is now, and damages the ones that moved -- where they were and where they went --
      * plus the widget itself.
      *
-     * <p><b>The widget's own old box is damaged through its parent</b>, because a hidden branch
-     * damages nothing through itself ({@link #clippedSceneRect}) and a box never erased is a widget
-     * still on screen. A child whose visibility changed during the pass counts as moved, since a
-     * container may show or hide its own parts as it lays out (a scroll view's bars).
+     * <p><b>The children of every widget on the way up are compared</b>, and not those of the
+     * ancestor alone: one on the way may come out with the box it had and other places for its
+     * children, as the content of a scroll view does that is shorter than its view and laid out as
+     * tall. One that moved itself is not asked, since where it was and where it is cover its
+     * children.
+     *
+     * <p><b>All the changes of a frame are placed before any is laid out</b>: every ancestor is
+     * found, and the boxes under them read, and then each is laid out once, the outermost where one
+     * holds another. One after the other, the first pass moved what the second then found already
+     * moved, and the place it had left stayed on screen.
+     *
+     * <p><b>A widget being hidden was damaged where it stood as the flag was set</b>
+     * ({@link #damageLeaving}), because a hidden branch damages nothing through itself
+     * ({@link #clippedSceneRect}) and a box never erased is a widget still on screen. A child whose
+     * visibility changed during the pass counts as moved, since a container may show or hide its
+     * own parts as it lays out (a scroll view's bars).
      *
      * <p><b>An old box is grown by the {@code paintOutset()} its widget declared before the pass,
      * and a new one by what it declares after</b>, because a layout can change how far a widget
@@ -3495,21 +3522,57 @@ public final class Scene {
      * the container (whose origin is a fraction of its box) moves that whole picture: the
      * children's boxes and outsets compared below would leave the old picture on screen and not
      * draw the new one. One drawn where it was is left alone, unless it holds the widget, whose
-     * change moved its inside. One inside a branch being hidden was damaged as the flag was set
-     * ({@link #damagePicturesLeaving}), since by now the branch draws nothing to record.
+     * change moved its inside. One inside a branch being hidden was damaged with it, since by now
+     * the branch draws nothing to record.
      *
      * <p>Every case the comparison cannot vouch for falls back rather than guesses: a widget no
      * longer in this scene or with no parent, an ancestor never measured, a climb past the root,
      * all escalate to a full pass; a child list that changed during the pass, or a request
      * absorbed from deeper than the children compared, damages the whole ancestor if it clips its
-     * children and escalates if it does not. Wrong costs a frame, never a stale pixel.
+     * children and escalates if it does not; and so does a pass that throws. Wrong costs a frame,
+     * never a stale pixel.
      */
     private void runVisibilityLayouts() {
         layoutDepth++;
+        boolean ended = false;
         try {
             runVisibilityLayoutsNow();
+            ended = true;
         } finally {
+            if (!ended) {
+                layoutDirty = true;
+            }
             layoutDepth--;
+        }
+    }
+
+    /** The children of {@code node} as they stood before a frame's in-place layouts. */
+    private record Placed(Widget<?> node, float[] nodeBox, List<Widget<?>> children, float[] boxes,
+                          float[] reaches, boolean[] visible) {
+
+        static Placed of(Widget<?> node) {
+            List<Widget<?>> children = List.copyOf(node.children());
+            int n = children.size();
+            float[] boxes = new float[n * 4];
+            float[] reaches = new float[n];
+            boolean[] visible = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                Widget<?> child = children.get(i);
+                boxes[i * 4] = child.x();
+                boxes[i * 4 + 1] = child.y();
+                boxes[i * 4 + 2] = child.width();
+                boxes[i * 4 + 3] = child.height();
+                reaches[i] = 1 + child.paintReach();
+                visible[i] = child.isVisible();
+            }
+            return new Placed(node, new float[] {node.x(), node.y(), node.width(), node.height()},
+                    children, boxes, reaches, visible);
+        }
+
+        /** Whether {@code widget} no longer has the box that starts at {@code at} of {@code boxes}. */
+        static boolean moved(Widget<?> widget, float[] boxes, int at) {
+            return boxes[at] != widget.x() || boxes[at + 1] != widget.y()
+                    || boxes[at + 2] != widget.width() || boxes[at + 3] != widget.height();
         }
     }
 
@@ -3522,6 +3585,10 @@ public final class Scene {
         if (layoutDirty) {
             return; // a full pass is already scheduled and covers all of them
         }
+        // First where each change stops: the nearest ancestor that keeps its size.
+        List<Widget<?>> changed = new ArrayList<>(pending.size());
+        List<Widget<?>> anchors = new ArrayList<>(pending.size());
+        Set<Widget<?>> isAnchor = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Widget<?> widget : pending) {
             if (insideContainedThisFrame(widget)) {
                 // Laid out and damaged already, by a pass over a box that clips its children and
@@ -3529,50 +3596,39 @@ public final class Scene {
                 // measures stale on the way up. So nothing it moved can be outside that box.
                 continue;
             }
-            Widget<?> parent = widget.parent();
-            if (widget.scene() != this || parent == null) {
+            Widget<?> anchor = widget.scene() == this ? anchorOf(widget) : null;
+            if (anchor == null) {
                 layoutDirty = true;
-                continue;
+                return; // the whole pass covers the others too
             }
-            Widget<?> anchor = parent;
-            boolean absorbed = false;
-            while (anchor != null) {
-                Constraints constraints = anchor.lastConstraints();
-                Size before = anchor.lastSize();
-                if (constraints == null || before == null) {
-                    break; // never measured: nothing to compare against
+            changed.add(widget);
+            anchors.add(anchor);
+            isAnchor.add(anchor);
+        }
+        // Then, with nothing moved yet, where the children of every widget on those ways stand,
+        // and how far each changed one paints: the reach belongs to the box it was drawn around.
+        float[] reaches = new float[changed.size()];
+        List<Widget<?>> outermost = new ArrayList<>();
+        List<Placed> before = new ArrayList<>();
+        Set<Widget<?>> placed = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int i = 0; i < changed.size(); i++) {
+            Widget<?> widget = changed.get(i);
+            reaches[i] = 1 + widget.paintReach();
+            Widget<?> anchor = anchors.get(i);
+            for (Widget<?> up = anchor.parent(); up != null; up = up.parent()) {
+                if (isAnchor.contains(up)) {
+                    anchor = up; // a size that settled below it settled in a pass this one repeats
                 }
-                Size after = anchor.measure(constraints);
-                if (after.equals(before)) {
-                    absorbed = true;
+            }
+            for (Widget<?> node = widget.parent(); placed.add(node); node = node.parent()) {
+                before.add(Placed.of(node));
+                if (node == anchor) {
+                    outermost.add(anchor);
                     break;
                 }
-                anchor = anchor.parent(); // this one moved size, so its parent must place it
             }
-            if (!absorbed) {
-                layoutDirty = true;
-                continue;
-            }
-            // Where the widget is drawn now, in its parent's space, and how far past that box it
-            // paints, read before anything moves: the reach belongs to the box it was drawn around.
-            float wx = widget.x();
-            float wy = widget.y();
-            float ww = widget.width();
-            float wh = widget.height();
-            float wo = 1 + widget.paintReach();
-            List<Widget<?>> children = List.copyOf(anchor.children());
-            float[] was = new float[children.size() * 4];
-            float[] wasReach = new float[children.size()];
-            boolean[] wasVisible = new boolean[children.size()];
-            for (int i = 0; i < children.size(); i++) {
-                Widget<?> child = children.get(i);
-                was[i * 4] = child.x();
-                was[i * 4 + 1] = child.y();
-                was[i * 4 + 2] = child.width();
-                was[i * 4 + 3] = child.height();
-                wasReach[i] = 1 + child.paintReach();
-                wasVisible[i] = child.isVisible();
-            }
+        }
+        for (Widget<?> anchor : outermost) {
             absorbedInsidePass = false;
             recordMovedPictures(anchor);
             containedTarget = anchor;
@@ -3581,42 +3637,90 @@ public final class Scene {
             } finally {
                 containedTarget = null;
             }
-            damageMovedPictures(anchor, widget);
-            if (absorbedInsidePass || !children.equals(anchor.children())) {
-                // Something moved that the comparison below would not see.
-                absorbedInsidePass = false;
-                if (anchor.clipsChildren()) {
-                    damageWidget(anchor);
-                } else {
+            damageMovedPictures(anchor, changed);
+            boolean unseen = absorbedInsidePass; // something moved that no comparison below sees
+            absorbedInsidePass = false;
+            for (int i = 0; i < before.size() && !unseen; i++) {
+                Placed was = before.get(i);
+                unseen = isInSubtree(was.node(), anchor) && !was.children().equals(was.node().children());
+            }
+            if (unseen) {
+                if (!anchor.clipsChildren()) {
                     layoutDirty = true;
+                    return;
                 }
+                damageWidget(anchor);
+            }
+        }
+        for (Placed was : before) {
+            damageMovedChildren(was);
+        }
+        for (int i = 0; i < changed.size() && (partialRendering || damageDebug); i++) {
+            Widget<?> widget = changed.get(i);
+            float o = Math.max(reaches[i], 1 + widget.paintReach());
+            addClippedDamage(widget, -o, -o, widget.width() + 2 * o, widget.height() + 2 * o);
+        }
+        if (!changed.isEmpty()) {
+            markAccessibleNodesDirty();
+            scheduleFrame();
+        }
+    }
+
+    /**
+     * The nearest ancestor of {@code widget} that measures as it did, each one on the way measured
+     * again against the constraints it was last given; null when there is none, or one was never
+     * measured and has nothing to compare against.
+     */
+    private static @Nullable Widget<?> anchorOf(Widget<?> widget) {
+        for (Widget<?> up = widget.parent(); up != null; up = up.parent()) {
+            Constraints constraints = up.lastConstraints();
+            Size before = up.lastSize();
+            if (constraints == null || before == null) {
+                return null;
+            }
+            if (up.measure(constraints).equals(before)) {
+                return up;
+            }
+        }
+        return null;
+    }
+
+    /** Damages where each child of {@code was} stood and where it stands, of those that moved. */
+    private void damageMovedChildren(Placed was) {
+        Widget<?> node = was.node();
+        if (Placed.moved(node, was.nodeBox(), 0)) {
+            return; // and so it is itself one of these, and its two places cover its children's
+        }
+        if (node.childTransform != null) {
+            return; // its picture, where it was and where it is, was damaged whole (damageMovedPictures)
+        }
+        float[] boxes = was.boxes();
+        for (int i = 0; i < was.children().size(); i++) {
+            Widget<?> child = was.children().get(i);
+            boolean wasVisible = was.visible()[i];
+            if (!Placed.moved(child, boxes, i * 4) && wasVisible == child.isVisible()) {
                 continue;
             }
-            for (int i = 0; i < children.size(); i++) {
-                Widget<?> child = children.get(i);
-                boolean moved = was[i * 4] != child.x() || was[i * 4 + 1] != child.y()
-                        || was[i * 4 + 2] != child.width() || was[i * 4 + 3] != child.height();
-                if (!moved && wasVisible[i] == child.isVisible()) {
-                    continue;
-                }
-                if (wasVisible[i]) {
-                    float o = wasReach[i];
-                    damageInParent(anchor, child, was[i * 4] - o, was[i * 4 + 1] - o,
-                            was[i * 4 + 2] + 2 * o, was[i * 4 + 3] + 2 * o);
-                }
-                if (child.isVisible()) {
-                    float o = 1 + child.paintReach();
-                    damageInParent(anchor, child, child.x() - o, child.y() - o,
-                            child.width() + 2 * o, child.height() + 2 * o);
-                }
+            if (wasVisible) {
+                float o = was.reaches()[i];
+                damageInParent(node, child, boxes[i * 4] - o, boxes[i * 4 + 1] - o,
+                        boxes[i * 4 + 2] + 2 * o, boxes[i * 4 + 3] + 2 * o);
             }
-            if (widget.isVisible()) {
-                damageWidget(widget);
-            } else {
-                damageInParent(parent, widget, wx - wo, wy - wo, ww + 2 * wo, wh + 2 * wo);
+            if (child.isVisible()) {
+                float o = 1 + child.paintReach();
+                damageInParent(node, child, child.x() - o, child.y() - o,
+                        child.width() + 2 * o, child.height() + 2 * o);
             }
-            markAccessibleNodesDirty();
         }
+    }
+
+    private static boolean holdsAnyOf(Widget<?> container, List<Widget<?>> widgets) {
+        for (int i = 0; i < widgets.size(); i++) {
+            if (isInSubtree(widgets.get(i), container)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean insideContainedThisFrame(Widget<?> widget) {
@@ -3671,15 +3775,15 @@ public final class Scene {
     }
 
     /**
-     * After the in-place pass {@link #recordMovedPictures} came before, for a change of
+     * After the in-place pass {@link #recordMovedPictures} came before, for the changes of
      * {@code changed}: damages the old and the new place of each transform container in
      * {@code subtree} whose picture the pass moved, resized or showed or hid, and the whole picture
-     * of one that holds {@code changed}, whose inside the pass moved wherever the picture lies. Its
+     * of one that holds a changed one, whose inside the pass moved wherever the picture lies. Its
      * matrix was set by the layout with no damage of its own, since only here are both places
      * known. A container the pass did not move, beside the change and not around it, keeps its
      * pixels: the comparison of the children's boxes already repaints all the pass moved.
      */
-    private void damageMovedPictures(Widget<?> subtree, Widget<?> changed) {
+    private void damageMovedPictures(Widget<?> subtree, List<Widget<?>> changed) {
         int recorded = movedPicturesWho.size();
         if (recorded == 0 && (transformed.isEmpty() || (!partialRendering && !damageDebug))) {
             return;
@@ -3693,7 +3797,7 @@ public final class Scene {
             }
             int was = movedPicturesWho.indexOf(container);
             boolean drawn = pictureInScene(container, now);
-            boolean around = isInSubtree(changed, container);
+            boolean around = holdsAnyOf(container, changed);
             if (was >= 0) {
                 movedPicturesWho.set(was, null); // matched: not damaged again below
                 int at = was * 8;
@@ -3750,16 +3854,19 @@ public final class Scene {
     private final float[] wholePictureScratch = new float[4];
 
     /**
-     * A widget is about to be hidden, by its own flag or by being presented elsewhere: every
-     * transform container inside it, itself included, has its picture damaged where it is drawn
-     * now, while the branch is still visible. The in-place pass that follows finds the branch
-     * hidden and records nothing of it, and the hidden widget's box and outset, which that pass
-     * damages, are not where a container inside draws past them.
+     * A widget is about to be hidden, by its own flag or by being presented elsewhere: where it is
+     * drawn now is damaged while the branch is still visible, which is the last moment anything
+     * answers for it. A parent hidden after it in the same frame, or one that moves what it draws
+     * its children through, leaves the in-place pass that follows no way to say where it was. Every
+     * transform container inside, itself included, has its picture damaged as well, which may lie
+     * past the widget's box and reach.
      */
-    void damagePicturesLeaving(Widget<?> branch) {
-        if (transformed.isEmpty() || (!partialRendering && !damageDebug)) {
+    void damageLeaving(Widget<?> branch) {
+        if (!partialRendering && !damageDebug) {
             return;
         }
+        float o = 1 + branch.paintReach();
+        addClippedDamage(branch, -o, -o, branch.width() + 2 * o, branch.height() + 2 * o);
         for (int i = 0; i < transformed.size(); i++) {
             Widget<?> container = transformed.get(i);
             if (isInSubtree(container, branch) && pictureInScene(container, clipScratch)) {
@@ -3771,8 +3878,9 @@ public final class Scene {
     /**
      * Damages a rectangle given in {@code parent}'s coordinates, on behalf of {@code child}: clamped
      * to the parent's own clip for that child when it clips, and then through every ancestor as
-     * any damage is. For a region that belongs to a child which may no longer be drawn -- a hidden
-     * widget's old box -- and so cannot be damaged through the child itself.
+     * any damage is. For a region that belongs to a child which may no longer be there, its old box,
+     * and so cannot be damaged through the child itself. Not for a parent that draws its children
+     * through a matrix, whose own coordinates are not where they are drawn.
      */
     private void damageInParent(Widget<?> parent, Widget<?> child, float x, float y, float w, float h) {
         if (!partialRendering && !damageDebug) {
@@ -7896,6 +8004,7 @@ public final class Scene {
         }
         if (reachesUnsettled) { // and no layout pass ran since, which settles them itself
             reachesUnsettled = false;
+            reachesToLower.clear();
             root.settlePaintReach();
             for (int i = 0; i < overlays.size(); i++) {
                 overlays.get(i).settlePaintReach();
@@ -7912,6 +8021,15 @@ public final class Scene {
         } else {
             DamageRects fresh = freshDamage;
             consumeFreshDamage(canvas, fresh);
+            // What was asked to be repainted is settled: a widget whose child came closer needs
+            // cover the place that child left no more.
+            for (int i = 0; i < reachesToLower.size(); i++) {
+                Widget<?> lower = reachesToLower.get(i);
+                if (lower.scene() == this) {
+                    lower.settleReachUpwards();
+                }
+            }
+            reachesToLower.clear();
             // Widened BEFORE it is recorded as this present's change, so the older buffers repaint
             // the backdrop rects too, for the same reason this one does.
             withBackdropDependants(canvas, fresh);
@@ -8893,6 +9011,7 @@ public final class Scene {
         }
         layoutDirty = false;
         reachesUnsettled = false; // every box laid out has just worked its own out
+        reachesToLower.clear();
         // A pass has run, so the boxes are real. Until it has, there is nothing truthful to say
         // about this window's geometry and the accessible tree says nothing rather than zeros.
         hasLaidOut = true;

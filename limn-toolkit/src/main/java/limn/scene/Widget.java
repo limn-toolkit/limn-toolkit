@@ -90,11 +90,6 @@ public abstract class Widget<W extends Widget<W>> {
                 group(widget).fadeTo(target, seconds, onArrive);
             }
 
-            @Override
-            public float paintOutsetOf(Widget<?> child) {
-                return child.paintOutset();
-            }
-
             private OpacityGroup group(Widget<?> widget) {
                 OpacityGroup group = widget.opacityGroup;
                 if (group == null) {
@@ -130,11 +125,6 @@ public abstract class Widget<W extends Widget<W>> {
                     widget.transformGroup = new TransformGroup(widget);
                 }
                 return widget.transformGroup;
-            }
-
-            @Override
-            public float paintOutsetOf(Widget<?> widget) {
-                return widget.drawnChildrenOverhang();
             }
         });
     }
@@ -232,6 +222,7 @@ public abstract class Widget<W extends Widget<W>> {
             childTransform.setBackfaceVisible(visible);
         }
         noteChildrenDrawn();
+        childrenDrawnElsewhere();
     }
 
     /** Makes {@code next} the matrix the children are drawn through, keeping the scene's list. */
@@ -249,6 +240,7 @@ public abstract class Widget<W extends Widget<W>> {
             }
         }
         noteChildrenDrawn();
+        childrenDrawnElsewhere();
     }
 
     /**
@@ -1165,7 +1157,8 @@ public abstract class Widget<W extends Widget<W>> {
      * {@link Scrollable#revealRect} already applies to any oversize rectangle.
      */
     public final void revealInView() {
-        float outset = paintOutset();
+        // A container that only draws its child, faded or moved, is revealed as the child would be.
+        float outset = opacityGroup != null || transformGroup != null ? paintReach() : declaredOutset();
         revealInView(-outset, -outset, width + 2 * outset, height + 2 * outset);
     }
 
@@ -1400,7 +1393,7 @@ public abstract class Widget<W extends Widget<W>> {
         if (this.visible != visible) {
             boolean shown = isVisible();
             if (shown && !visible && scene != null) {
-                scene.damagePicturesLeaving(this); // while the branch still draws them
+                scene.damageLeaving(this); // while the branch is still drawn
             }
             this.visible = visible;
             Throwable failed = null;
@@ -1435,7 +1428,7 @@ public abstract class Widget<W extends Widget<W>> {
         if (elsewhere != value) {
             boolean shown = isVisible();
             if (shown && value && scene != null) {
-                scene.damagePicturesLeaving(this);
+                scene.damageLeaving(this);
             }
             elsewhere = value;
             if (shown != isVisible()) {
@@ -1566,7 +1559,13 @@ public abstract class Widget<W extends Widget<W>> {
             // The subtree's effective state moves with this flag only where every ancestor is
             // enabled; it is taken before the flag changes, since a watcher may change the tree.
             List<Widget<?>> moved = parent == null || parent.isEnabled() ? statesMovedBelow() : List.of();
+            if (scene != null) {
+                invalidate(); // as far as it and all under it painted with the state they had
+            }
             this.enabled = enabled;
+            if (scene != null) {
+                settlePaintReach(); // and an outset that follows isEnabled() is another from here
+            }
             if (!enabled && scene != null) {
                 scene.onWidgetDetached(this); // revoke focus/hover/press in this subtree
             }
@@ -2446,6 +2445,7 @@ public abstract class Widget<W extends Widget<W>> {
 
     /** Parent assigns final bounds (parent coords); then {@link #onLayout()} places children. */
     public final void layoutBox(float x, float y, float width, float height) {
+        float reached = pastParent();
         this.x = x;
         this.y = y;
         this.width = width;
@@ -2460,18 +2460,22 @@ public abstract class Widget<W extends Widget<W>> {
             I18n.popScope(enclosing);
         }
         childReach = reachOfChildren();
-        carryReachUp();
+        carryReachUp(reached);
     }
 
     // ---------------------------------------------------------- paint reach
 
+    /** The farthest an outset counts for: past any window, and small enough to add boxes to. */
+    private static final float FARTHEST_REACH = 1e6f;
+
     /**
      * How far the children, with everything under them, may paint past this widget's box: worked
      * out as each layout ends, from the direct children alone, whose own answers are already
-     * complete, and raised between layouts by {@link #carryReachUp()}. It only falls at a layout or
-     * at a whole repaint ({@link #settlePaintReach()}), so between two of them it may be more than
-     * is painted, which repaints more than it must, and never less. Held rather than worked out when asked, because a repaint pass asks it of every
-     * widget it considers.
+     * complete, and through the matrix this widget draws them with. Between layouts
+     * {@link #carryReachUp()} raises it at once and lowers it once the frame is drawn
+     * ({@link #settleReachUpwards()}), so what a frame repaints still covers where a child was.
+     * Held rather than worked out when asked, because a repaint pass asks it of every widget it
+     * considers.
      */
     private float childReach;
 
@@ -2484,8 +2488,21 @@ public abstract class Widget<W extends Widget<W>> {
      * rendering skips a subtree by and grows its damage by. O(1) and allocation-free.
      */
     final float paintReach() {
-        float declared = paintOutset();
+        float declared = declaredOutset();
         return childReach > declared ? childReach : declared;
+    }
+
+    /**
+     * {@link #paintOutset()} as a number a rectangle can be grown by: an infinite one reaches past
+     * any window and one that is no number counts for nothing. Added to a box as they are, either
+     * makes a rectangle that meets no other, and neither the widget nor its ancestors repainted.
+     */
+    final float declaredOutset() {
+        float declared = paintOutset();
+        if (declared > FARTHEST_REACH) {
+            return FARTHEST_REACH;
+        }
+        return declared >= -FARTHEST_REACH ? declared : 0;
     }
 
     /** {@link #childReach} from the children as they stand; nothing where this widget clips them. */
@@ -2496,31 +2513,62 @@ public abstract class Widget<W extends Widget<W>> {
         }
         float farthest = 0;
         for (int i = 0; i < n; i++) {
-            Widget<?> child = children.get(i);
-            if (child.isVisible()) {
-                float past = reachPastThis(child);
-                if (past > farthest) { // and not Math.max: an outset that is no number counts for nothing
-                    farthest = past;
-                }
-            }
+            farthest = Math.max(farthest, reachPastThis(children.get(i)));
         }
         return farthest;
     }
 
-    /** How far past this box {@code child}, where layout put it, paints on the side it reaches farthest. */
+    /**
+     * How far past this box {@code child} paints on the side it reaches farthest, where layout put
+     * it and through the matrix this widget draws its children with: 0 when it paints nothing.
+     */
     private float reachPastThis(Widget<?> child) {
+        ChildTransform through = childTransform;
+        if (!child.isVisible() || (through != null && through.drawsNothing)) {
+            return 0;
+        }
         float reach = child.paintReach();
-        return Math.max(Math.max(reach - child.x, reach - child.y),
-                Math.max(child.x + child.width + reach - width, child.y + child.height + reach - height));
+        float x0 = child.x - reach;
+        float y0 = child.y - reach;
+        float x1 = child.x + child.width + reach;
+        float y1 = child.y + child.height + reach;
+        if (through != null) {
+            float[] b = MOVED_BOUNDS;
+            through.bounds(x0, y0, x1, y1, b);
+            if (Float.isNaN(b[0])) {
+                return 0; // behind the eye
+            }
+            x0 = b[0];
+            y0 = b[1];
+            x1 = b[2];
+            y1 = b[3];
+        }
+        return Math.max(Math.max(-x0, -y0), Math.max(x1 - width, y1 - height));
     }
 
-    /** Works {@link #childReach} out again for this whole subtree, from the leaves up. */
+    /**
+     * Works {@link #childReach} out again for this whole subtree, from the leaves up. Not for a
+     * branch that is hidden, which paints nothing and is laid out as it is shown.
+     */
     final void settlePaintReach() {
+        if (!isVisible()) {
+            return;
+        }
         int n = children.size();
         for (int i = 0; i < n; i++) {
             children.get(i).settlePaintReach();
         }
         childReach = reachOfChildren();
+    }
+
+    /**
+     * How far this widget reaches past its parent now, to hand to {@link #carryReachUp(float)} once
+     * it has moved; no number where the parent holds nothing of it, because it clips its children,
+     * or is laying them out and works its own out as it ends.
+     */
+    private float pastParent() {
+        Widget<?> up = parent;
+        return up == null || up.placingChildren || up.clipsChildren() ? Float.NaN : up.reachPastThis(this);
     }
 
     /**
@@ -2531,14 +2579,56 @@ public abstract class Widget<W extends Widget<W>> {
      * its own out as it ends.
      */
     final void carryReachUp() {
+        carryReachUp(Float.NaN);
+    }
+
+    /**
+     * {@link #carryReachUp()} for a widget that moved, which may reach less far than it did.
+     *
+     * @param before what {@link #pastParent()} answered before it moved. Where that was the
+     *               farthest its parent held, the parent works its own out again after the next
+     *               frame: until then a repaint of the parent must still cover where the child was
+     */
+    private void carryReachUp(float before) {
         Widget<?> child = this;
         for (Widget<?> up = parent; up != null && !up.placingChildren && !up.clipsChildren(); up = up.parent) {
             float past = up.reachPastThis(child);
             if (!(past > up.childReach)) {
+                if (scene != null && before > 0 && before >= up.childReach && past < before) {
+                    scene.settleReachAfterTheFrame(up);
+                }
                 return;
             }
             up.childReach = past;
+            before = Float.NaN; // one that reaches farther makes nothing above it reach less
             child = up;
+        }
+    }
+
+    /**
+     * Works {@link #childReach} out again, and that of each ancestor it was the farthest in: what a
+     * frame does once it is drawn, for a widget one of whose children came closer.
+     */
+    final void settleReachUpwards() {
+        for (Widget<?> w = this; w != null; w = w.parent) {
+            float reached = w.pastParent();
+            float held = w.childReach;
+            w.childReach = w.reachOfChildren();
+            if (w.childReach == held || w.parent == null || !(reached >= w.parent.childReach)) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * This widget draws its children through another matrix: how far they reach past it is worked
+     * out again and carried up. Nothing while it is being laid out, which does so as it ends.
+     */
+    private void childrenDrawnElsewhere() {
+        if (!placingChildren) {
+            float reached = pastParent();
+            childReach = reachOfChildren(); // at once: the caller damages both places itself
+            carryReachUp(reached);
         }
     }
 
@@ -2551,9 +2641,10 @@ public abstract class Widget<W extends Widget<W>> {
      * unchanged; only the offset moves). For container authors.
      */
     protected static void moveChild(Widget<?> child, float x, float y) {
+        float reached = child.pastParent();
         child.x = x;
         child.y = y;
-        child.carryReachUp();
+        child.carryReachUp(reached);
     }
 
     /** Marks this widget's measure dirty and schedules a scene layout pass. */
@@ -2946,7 +3037,7 @@ public abstract class Widget<W extends Widget<W>> {
                 return;
             }
         }
-        float outset = 1 + paintOutset();
+        float outset = 1 + declaredOutset();
         paintedRect(-outset, -outset, width + outset, height + outset, true, out);
     }
 
@@ -2968,43 +3059,6 @@ public abstract class Widget<W extends Widget<W>> {
             b[3] = Float.NaN;
         }
         return b;
-    }
-
-    /**
-     * How far a transform container's children, each grown by its own outset, are drawn past its
-     * box through its matrix, on the side they reach
-     * farthest: its outset, which partial rendering grows its damage and its culling by. The
-     * child's own outset at rest, as an {@code Opacity} container declares; four corners through
-     * the matrix otherwise, which keeps the hook constant-time. A descendant moved past its own
-     * parent by another transform deeper down is not counted here: the scene's set of moved widgets
-     * carries a pass to it.
-     */
-    final float drawnChildrenOverhang() {
-        ChildTransform through = childTransform;
-        float reach = 0;
-        float[] b = MOVED_BOUNDS;
-        for (int i = 0; i < children.size(); i++) {
-            Widget<?> child = children.get(i);
-            if (!child.isVisible()) {
-                continue;
-            }
-            float o = child.paintReach();
-            b[0] = child.x - o;
-            b[1] = child.y - o;
-            b[2] = child.x + child.width + o;
-            b[3] = child.y + child.height + o;
-            if (through != null) {
-                if (through.drawsNothing) {
-                    continue;
-                }
-                through.bounds(b[0], b[1], b[2], b[3], b);
-                if (Float.isNaN(b[0])) {
-                    continue;
-                }
-            }
-            reach = Math.max(reach, Math.max(Math.max(-b[0], -b[1]), Math.max(b[2] - width, b[3] - height)));
-        }
-        return reach;
     }
 
     /**
@@ -3170,7 +3224,9 @@ public abstract class Widget<W extends Widget<W>> {
      * above take that when it is the larger. So a shadow is repainted through any number of rows
      * and columns, none of which declares it. A widget whose answer grows between layouts says so
      * with the {@link #invalidate()} it owes anyway; a change nobody announces, a palette with
-     * larger shadows, is found at the whole repaint it brings.
+     * larger shadows, is found at the whole repaint it brings, and one that follows
+     * {@link #isEnabled()} as the flag changes. One that follows something else of an ancestor's
+     * is that ancestor's to announce, with a {@link #markNeedsLayout()}.
      *
      * <p>The layouts the toolkit ships answer something here all the same, for a child that draws
      * a focus ring and does not declare it: the reach the theme gives a ring, or the number given
@@ -3179,8 +3235,8 @@ public abstract class Widget<W extends Widget<W>> {
      *
      * <p>Asked of every widget a repaint pass considers, and on every {@code invalidate()},
      * so an override answers in constant time without allocating: a number held or looked
-     * up, never a walk over the children. Default {@code 0}: everything stays inside the
-     * bounds, which is true for most leaves.
+     * up, never a walk over the children. An infinite one repaints the window each time. Default
+     * {@code 0}: everything stays inside the bounds, which is true for most leaves.
      */
     protected float paintOutset() {
         return 0;
@@ -3197,6 +3253,8 @@ public abstract class Widget<W extends Widget<W>> {
      * visible region; a widget scrolled out of view damages nothing. Any
      * override that clips in {@code paintChildren} should also override this, and one whose clip
      * is smaller than its box for some child should override the four clip accessors below too.
+     * One whose answer changes asks for a {@link #markNeedsLayout()} as it does: what its children
+     * paint past it is worked out as it is laid out, and counts for nothing while it clips them.
      */
     protected boolean clipsChildren() {
         return false;

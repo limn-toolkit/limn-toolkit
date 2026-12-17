@@ -655,17 +655,6 @@ public final class Transform extends Widget<Transform> {
 
     // ------------------------------------------------------------------ layout
 
-    /**
-     * How far the child, with its own reach, is drawn past this box: its own declared reach at rest,
-     * as an {@link Opacity} container declares, and where the transform puts it otherwise, a drawer
-     * slid past the box or a card scaled up, so that a repaint of that band reaches it. Computed from
-     * the child's corners on asking, which is constant-time.
-     */
-    @Override
-    protected float paintOutset() {
-        return TransformAccess.paintOutsetOf(this);
-    }
-
     @Override
     protected Size onMeasure(Constraints constraints) {
         Size size = child.measure(constraints);

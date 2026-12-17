@@ -10,6 +10,7 @@ import limn.scene.Size;
 import limn.scene.Widget;
 import limn.scene.layout.Column;
 import limn.scene.layout.Container;
+import limn.scene.layout.Opacity;
 import limn.scene.layout.Padding;
 import limn.scene.layout.Row;
 import limn.scene.layout.SizedBox;
@@ -276,7 +277,37 @@ class PaintReachTest extends ComponentTestBase {
         }
     }
 
-    /** It only rises between layouts; a layout, or a whole repaint, brings it back down. */
+    /**
+     * A child that went far and came back: the frame that brings it back still covers where it was,
+     * and the ones after no longer do.
+     */
+    @Test
+    void theReachFallsAgainOnceTheChildIsBack() {
+        Lamp lamp = new Lamp(0);
+        Place place = new Place(lamp, 200, 30);
+        Row row = new Row();
+        row.add(place);
+        mount(row);
+        row.invalidate();
+        Rect atRest = onlyRect(frame());
+        place.slide(0, 200);
+        row.invalidate();
+        assertCovers(frame(), grown(lamp, 0));
+        Rect far = grown(lamp, 0);
+        place.slide(0, 0);
+        row.invalidate(); // asked of the row alone, after its child left
+        assertCovers(frame(), far);
+        row.invalidate();
+        assertEquals(atRest, onlyRect(frame()));
+    }
+
+    private static Rect onlyRect(FrameDamage damage) {
+        assertFalse(damage.whole());
+        assertEquals(1, damage.rects().size());
+        return damage.rects().get(0);
+    }
+
+    /** Nothing announces a reach that fell by itself; a layout, or a whole repaint, finds it. */
     @Test
     void theReachFallsAgainAtTheNextLayoutOrWholeRepaint() {
         for (boolean layout : new boolean[] {true, false}) {
@@ -363,6 +394,27 @@ class PaintReachTest extends ComponentTestBase {
         assertEquals(1, lamp.paints);
         drawer.invalidate();
         assertCovers(frame(), grown(lamp, GLOW));
+    }
+
+    /** Scrolled to, a container that only draws its child shows as much of it as the child would. */
+    @Test
+    void aWrapperIsRevealedWithWhatItsChildPaints() {
+        for (int wrapper = 0; wrapper < 3; wrapper++) {
+            Lamp lamp = new Lamp(GLOW);
+            Widget<?> held = switch (wrapper) {
+                case 0 -> lamp;
+                case 1 -> new Opacity(lamp);
+                default -> new Transform(lamp);
+            };
+            Column column = new Column();
+            column.add(new SizedBox(50, 500));
+            column.add(held);
+            column.add(new SizedBox(50, 500));
+            ScrollView view = new ScrollView(column);
+            mount(new SizedBox(200, 200, view));
+            held.revealInView();
+            assertEquals(500 + 30 + GLOW - 200, view.offsetY(), 0.01f, "wrapper " + wrapper);
+        }
     }
 
     /** An outset that is no number is the widget's own trouble, and not its ancestors'. */

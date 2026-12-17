@@ -97,6 +97,14 @@ Maven Central say which number that was.
 - A picture or a surface drawn at its own size comes out exactly as it is on Apple's software renderer
   too. It took in some of the neighbouring pixel there, more the larger it was: up to 16 levels of 255
   in a 1920 x 1080 one and 52 in a 3840 x 2160 one, where the pixels side by side differ by all 255.
+- Something hidden, shown or resized leaves nothing of itself behind in four cases where it did: a row
+  in a `ScrollView` whose content is shorter than the view, the child of a `Transform` that is moved or
+  scaled, two labels whose text gets shorter in the same frame, and a widget hidden just before the
+  box around it.
+- An infinite `paintOutset()` repaints the window instead of stopping the repaint of the widgets
+  around it, and one that follows `isEnabled()` is followed when a container is disabled.
+- `Opacity` and `Transform` containers inside one another no longer take longer to lay out with the
+  square of their number: 800 of them took 2.5 ms and take 0.02.
 - A `ToolBar` no longer gives room to an item the application hid with `setVisible(false)`.
 - A combo box or a menu opened inside a popover keeps the popover open while it has the keyboard:
   where a click gives the list's window the keyboard, as on macOS, the popover closed on losing it,
