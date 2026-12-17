@@ -1,7 +1,14 @@
 package limn.io.internal;
 
+import limn.backend.Platform;
+import org.jspecify.annotations.Nullable;
+
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryNotEmptyException;
@@ -10,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
@@ -17,6 +25,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,16 +44,23 @@ import java.util.Set;
  * digest is taken over bytes another account can read. Files are staged in a temporary directory
  * and renamed into place, so two applications extracting at once is ordinary and the loser uses
  * the winner's copy.
+ *
+ * <p>The cache root is the temporary directory. Where nothing can be written there, or nothing run
+ * from there (a {@code /tmp} mounted {@code noexec}), it is the user's own cache directory instead;
+ * a root the application named is the only one tried.
  */
 public final class NativeExtraction {
 
     private final String prefix;
     private final String cacheProperty;
 
+    /** Past what extracting the largest payload takes; a process stopped meanwhile is not waited out. */
+    private static final long EXTRACTING_NANOS = 10_000_000_000L;
+
     /**
      * @param prefix        the start of this user's directory's name, such as {@code "limn-ffmpeg"}
-     * @param cacheProperty the system property that names another cache root than the temporary
-     *                      directory
+     * @param cacheProperty the system property that names the cache root, instead of the temporary
+     *                      directory and the user's cache directory after it
      */
     public NativeExtraction(String prefix, String cacheProperty) {
         this.prefix = prefix;
@@ -90,16 +106,87 @@ public final class NativeExtraction {
     }
 
     private Path extractTo(String digest, ClassLoader loader, Map<String, String> resources) throws IOException {
-        List<String> names = List.copyOf(resources.keySet());
-        Path base = privateBase();
+        Path barred = null;
+        IOException refused = null;
+        for (Path root : cacheRoots()) {
+            try {
+                Path directory = extractUnder(privateBase(root), digest, loader, resources);
+                // Linux answers no for every file of a file system mounted noexec, out of which no
+                // library loads.
+                if (Files.isExecutable(directory.resolve(resources.keySet().iterator().next()))) {
+                    return directory;
+                }
+                barred = barred == null ? directory : barred;
+            } catch (IOException unusable) {
+                if (refused == null) {
+                    refused = unusable;
+                } else {
+                    refused.addSuppressed(unusable);
+                }
+            }
+        }
+        if (barred != null) {
+            return barred; // no better place: the loader says what is wrong with it, if anything is
+        }
+        throw refused != null ? refused : new IOException("nowhere to extract to");
+    }
+
+    private static Path extractUnder(Path base, String digest, ClassLoader loader, Map<String, String> resources)
+            throws IOException {
         Path target = base.resolve(digest);
-        if (complete(target, names)) {
+        if (complete(target, loader, resources)) {
             return target;
         }
+        // One process at a time from here: two that found the same incomplete directory would each set
+        // it aside, and the second would take away the good one the first had put there and was loading
+        // from. A process that cannot lock goes on as it is; the rename still keeps a new one whole.
+        try (FileChannel channel = FileChannel.open(base.resolve("extracting.lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                FileLock held = lock(channel, EXTRACTING_NANOS)) {
+            return complete(target, loader, resources) ? target : stage(base, target, loader, resources);
+        }
+    }
+
+    /**
+     * Locks {@code channel}'s file against other processes, waiting for one that holds it, and against
+     * another class loader's copy of this class in this process.
+     *
+     * @param channel   the file, open for writing
+     * @param waitNanos how long to wait
+     * @return the lock, or null when it was not had: held for longer than that, the thread
+     *         interrupted, or a file system that locks nothing
+     */
+    public static @Nullable FileLock lock(FileChannel channel, long waitNanos) {
+        long deadline = System.nanoTime() + waitNanos;
+        while (true) {
+            try {
+                FileLock held = channel.tryLock();
+                if (held != null) {
+                    return held;
+                }
+            } catch (OverlappingFileLockException sameProcess) {
+                // Waited for as another process is.
+            } catch (IOException unlockable) {
+                return null;
+            }
+            if (System.nanoTime() - deadline >= 0) {
+                return null;
+            }
+            try {
+                Thread.sleep(2);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+    }
+
+    private static Path stage(Path base, Path target, ClassLoader loader, Map<String, String> resources)
+            throws IOException {
+        List<String> names = List.copyOf(resources.keySet());
         if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
             setAside(base, target);
         }
-
         Path staging = Files.createTempDirectory(base, "staging-");
         try {
             for (String name : names) {
@@ -115,23 +202,43 @@ public final class NativeExtraction {
                 staging.resolve(name).toFile().setExecutable(true, true);
             }
             moveIntoPlace(staging, target, names.get(0));
+            if (!complete(target, loader, resources)) {
+                throw new IOException(target + " is damaged, and a process that uses it keeps it from being replaced");
+            }
             return target;
         } finally {
             deleteQuietly(staging);
         }
     }
 
-    /** Whether {@code target} is a directory holding every one of {@code names}. */
-    private static boolean complete(Path target, List<String> names) {
+    /**
+     * Whether {@code target} is a directory holding every one of {@code resources}, each as long as it
+     * is in the build: a machine that loses its power soon after an extraction can keep the files'
+     * names and lose their contents.
+     */
+    private static boolean complete(Path target, ClassLoader loader, Map<String, String> resources) {
         if (!Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
             return false;
         }
-        for (String name : names) {
-            if (!Files.isRegularFile(target.resolve(name), LinkOption.NOFOLLOW_LINKS)) {
+        for (Map.Entry<String, String> entry : resources.entrySet()) {
+            try {
+                BasicFileAttributes file = Files.readAttributes(target.resolve(entry.getKey()),
+                        BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                long length = lengthOf(loader, entry.getValue());
+                if (!file.isRegularFile() || length >= 0 && file.size() != length) {
+                    return false;
+                }
+            } catch (IOException missing) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** The resource's length as its jar's index or its file has it, without reading it; -1 where not known. */
+    private static long lengthOf(ClassLoader loader, String resource) throws IOException {
+        URL url = loader.getResource(resource);
+        return url == null ? -1 : url.openConnection().getContentLengthLong();
     }
 
     /**
@@ -197,12 +304,35 @@ public final class NativeExtraction {
         }
     }
 
-    private Path cacheRoot() {
+    /** Where to extract to, the first that can be used: the property's alone, when the application set it. */
+    private List<Path> cacheRoots() {
         String configured = System.getProperty(cacheProperty);
         if (configured != null && !configured.isBlank()) {
-            return Path.of(configured);
+            return List.of(Path.of(configured));
         }
-        return Path.of(System.getProperty("java.io.tmpdir", "."));
+        List<Path> roots = new ArrayList<>(2);
+        roots.add(Path.of(System.getProperty("java.io.tmpdir", ".")));
+        String home = System.getProperty("user.home", "");
+        if (!home.isBlank() && !home.equals("?")) { // what the JVM says for an account that has none
+            roots.add(userCache(Platform.current().os(), Path.of(home), System.getenv()).resolve("limn"));
+        }
+        return roots;
+    }
+
+    /** The directory the system keeps for what this user's applications can make again. */
+    static Path userCache(Platform.Os os, Path home, Map<String, String> environment) {
+        return switch (os) {
+            case MACOS -> home.resolve("Library/Caches");
+            case WINDOWS -> {
+                String local = environment.get("LOCALAPPDATA");
+                yield local != null && !local.isBlank() ? Path.of(local) : home.resolve("AppData/Local");
+            }
+            default -> {
+                // The desktop's rule for this variable: a path that is not absolute is ignored.
+                String cache = environment.get("XDG_CACHE_HOME");
+                yield cache != null && cache.startsWith("/") ? Path.of(cache) : home.resolve(".cache");
+            }
+        };
     }
 
     /**
@@ -215,11 +345,14 @@ public final class NativeExtraction {
      * loaded into this process. The private directory is what makes the rest of extraction, and
      * the race between two extractions, a question about this user's own processes only.
      *
-     * @return this user's own directory under the cache root
+     * @return this user's own directory under the first cache root
      * @throws IOException when it cannot be made, or is not this user's alone
      */
     public Path privateBase() throws IOException {
-        Path root = cacheRoot();
+        return privateBase(cacheRoots().get(0));
+    }
+
+    private Path privateBase(Path root) throws IOException {
         Files.createDirectories(root);
         UserPrincipal user = self(root);
         Path base = root.resolve(prefix + "-" + ownerTag(user));

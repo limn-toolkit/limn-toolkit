@@ -2,10 +2,10 @@ package limn.backend.lwjgl;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.JarURLConnection;
 import java.net.URL;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
-import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import limn.backend.Platform;
 import limn.io.internal.NativeExtraction;
-import org.jspecify.annotations.Nullable;
 import org.lwjgl.Version;
 import org.lwjgl.system.Configuration;
 import org.lwjgl.system.Library;
@@ -40,13 +39,17 @@ import org.lwjgl.system.Library;
  */
 final class LwjglNatives {
 
-    /** Where to extract to, when the default temporary directory cannot be written to. */
+    /** Where to extract to, and nowhere else: {@link NativeExtraction} picks a place otherwise. */
     static final String CACHE_PROPERTY = "limn.lwjgl.cache";
 
     private static final System.Logger LOG = System.getLogger(LwjglNatives.class.getName());
     private static final NativeExtraction EXTRACTION = new NativeExtraction("limn-lwjgl", CACHE_PROPERTY);
-    /** Long past what loading one library takes; a process stopped while it holds the lock is not waited out. */
-    private static final long LOCK_WAIT_NANOS = 10_000_000_000L;
+    /**
+     * Past what loading one library takes, several times over. A process stopped while it holds the
+     * lock is not waited out: this is the start of an application, on its first thread, and going
+     * ahead risks at worst LWJGL's own extraction.
+     */
+    private static final long LOCK_WAIT_NANOS = 1_000_000_000L;
 
     private static boolean prepared;
 
@@ -70,12 +73,13 @@ final class LwjglNatives {
             Map<String, String> libraries = libraries(Platform.current(), loader);
             if (!libraries.isEmpty()) {
                 try {
-                    Path directory = EXTRACTION.extract(loader, libraries, checksums(loader, libraries));
+                    Path directory = EXTRACTION.extract(loader, libraries, identity(loader, libraries));
                     Configuration.SHARED_LIBRARY_EXTRACT_PATH.set(directory.toString());
                     loadAlone(directory.resolveSibling("loading.lock"));
                 } catch (IOException unavailable) {
-                    LOG.log(System.Logger.Level.DEBUG, "LWJGL extracts its native libraries itself (set "
-                            + CACHE_PROPERTY + " to a writable directory)", unavailable);
+                    LOG.log(System.Logger.Level.WARNING, "LWJGL extracts its native libraries itself, and processes"
+                            + " that start together may fail to load them: set " + CACHE_PROPERTY
+                            + " to a directory that can be written to", unavailable);
                 }
             }
         }
@@ -83,15 +87,21 @@ final class LwjglNatives {
     }
 
     /**
-     * The checksum LWJGL ships beside each library, which names the set without the four megabytes of
-     * it being read at every start. LWJGL still compares each file with its own before loading it.
+     * What names the set without the four megabytes of it being read at every start: the checksum each
+     * library has in its jar's index, since an application may sign the libraries again where they lie
+     * and leave the checksum LWJGL ships beside each as it was; and that one, for a build whose
+     * libraries lie in no jar. LWJGL still compares each file with its own before loading it.
      */
-    private static String checksums(ClassLoader loader, Map<String, String> libraries) throws IOException {
+    static String identity(ClassLoader loader, Map<String, String> libraries) throws IOException {
         StringBuilder all = new StringBuilder(Version.getVersion());
         for (Map.Entry<String, String> library : libraries.entrySet()) {
             all.append('\n').append(library.getKey()).append(' ');
             try (InputStream in = loader.getResourceAsStream("META-INF/" + library.getValue() + ".sha1")) {
                 all.append(in == null ? "unnamed" : new String(in.readAllBytes(), StandardCharsets.US_ASCII).trim());
+            }
+            URL url = loader.getResource(library.getValue());
+            if (url != null && url.openConnection() instanceof JarURLConnection jar) {
+                all.append(' ').append(jar.getJarEntry().getCrc());
             }
         }
         return all.toString();
@@ -100,37 +110,14 @@ final class LwjglNatives {
     /** Loads LWJGL's own library while no other process does, or beside it where {@code file} cannot be locked. */
     private static void loadAlone(Path file) {
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                FileLock held = lock(channel)) {
+                FileLock held = NativeExtraction.lock(channel, LOCK_WAIT_NANOS)) {
             if (held == null) {
-                LOG.log(System.Logger.Level.DEBUG, "another process holds {0}; loading beside it", file);
+                LOG.log(System.Logger.Level.INFO, "{0} is held by another process, or cannot be locked; loading beside"
+                        + " any other", file);
             }
             Library.initialize();
         } catch (IOException unlockable) {
             LOG.log(System.Logger.Level.DEBUG, "cannot lock " + file + "; loading beside any other process", unlockable);
-        }
-    }
-
-    /** The lock, or null when another process kept it past {@link #LOCK_WAIT_NANOS}. */
-    private static @Nullable FileLock lock(FileChannel channel) throws IOException {
-        long deadline = System.nanoTime() + LOCK_WAIT_NANOS;
-        while (true) {
-            try {
-                FileLock held = channel.tryLock();
-                if (held != null) {
-                    return held;
-                }
-            } catch (OverlappingFileLockException sameProcess) {
-                // Another class loader's copy of this class, in this process: waited for the same.
-            }
-            if (System.nanoTime() - deadline >= 0) {
-                return null;
-            }
-            try {
-                Thread.sleep(2);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return null;
-            }
         }
     }
 

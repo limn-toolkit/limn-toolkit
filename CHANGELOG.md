@@ -74,6 +74,9 @@ Maven Central say which number that was.
   ("Failed to locate library", "Platform/architecture mismatch"). The backend now extracts them
   whole before LWJGL looks. An application that sets `org.lwjgl.system.SharedLibraryExtractPath`
   keeps its own place, and one can lay them out itself and extract nothing (packaging guide).
+- Every native library the toolkit unpacks (LWJGL's, the SVG renderer's, ANGLE's, FFmpeg's) goes to
+  the user's cache directory where the temporary one cannot be written to, and a copy damaged on
+  the disk is replaced instead of loaded.
 - A widget may draw another `Scene` from its `onPaint`, into a `CanvasSurface` of its window's. The
   inner frame was refused with "a paint may not announce a change (LAYOUT)" whenever it laid out. A
   write from there to a widget of a scene being painted is still refused. The Javadoc of
