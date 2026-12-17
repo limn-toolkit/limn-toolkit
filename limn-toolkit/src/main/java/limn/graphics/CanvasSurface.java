@@ -16,9 +16,10 @@ import java.util.function.Consumer;
  *       many thousands of points, a large SVG, a panel of shadows) is drawn with {@link #paint}
  *       and composited every frame with {@code drawSurface} at the cost of one rectangle, under
  *       whatever transform, opacity, clip and blend mode the canvas has then.</li>
- *   <li><b>Pixels from elsewhere.</b> {@link #writePixels} replaces the picture with frames from
- *       any source that produces RGBA (another process, a camera, a software renderer) without an
- *       {@link Image} and a texture made for each.</li>
+ *   <li><b>Pixels from elsewhere.</b> {@link #writePixels(ByteBuffer)} replaces the picture with
+ *       frames from any source that produces RGBA (another process, a camera, a software renderer)
+ *       without an {@link Image} and a texture made for each, and
+ *       {@link #writePixels(ByteBuffer, int, int, int, int)} only the part of it that changed.</li>
  *   <li><b>Pixels to elsewhere.</b> {@link #readPixels} hands the picture to a buffer of the
  *       caller's, a file mapped into memory included, with no array allocated and nothing
  *       converted on the processor.</li>
@@ -53,7 +54,7 @@ import java.util.function.Consumer;
  *
  * <p>A lost graphics context takes the picture with it: {@link #hasPicture()} answers
  * false and drawing the surface draws nothing until the next {@link #paint} or
- * {@link #writePixels}, which make the device memory again at the same size.
+ * {@link #writePixels(ByteBuffer)}, which make the device memory again at the same size.
  */
 public interface CanvasSurface extends GpuSurface {
 
@@ -109,8 +110,8 @@ public interface CanvasSurface extends GpuSurface {
      *
      * <p>{@code painter} is told whether there is a picture to draw over, and has to heed it: there
      * is none the first time, at another scale than the last, after {@link #resize}, a lost context
-     * or {@link #writePixels}, and after a painter that threw, whose picture is half of one. It may
-     * be called a second time, as {@link #paint}'s may, and then starts from nothing.
+     * or either {@code writePixels}, and after a painter that threw, whose picture is half of one.
+     * It may be called a second time, as {@link #paint}'s may, and then starts from nothing.
      *
      * <p><b>The picture must be the scene's last frame.</b> A scene also drawn elsewhere since, into
      * another surface or a picture, has spent there what it knew to have changed: give it 0 for
@@ -190,20 +191,49 @@ public interface CanvasSurface extends GpuSurface {
      */
     void writePixels(ByteBuffer source);
 
+    /**
+     * Replaces one rectangle of the picture and keeps the rest as it is, for a picture made
+     * elsewhere that says where it changed: what another process's
+     * {@link limn.scene.Scene#lastFrameDamage()} told, say.
+     *
+     * <p>{@code source} is <b>the whole picture</b>, in the layout {@link #writePixels(ByteBuffer)}
+     * takes, and only the rectangle's bytes are read from it, from where they lie when it is
+     * direct. That is not what {@link #readPixels(ByteBuffer, int, int, int, int)} gives, whose rows
+     * are packed one after another: those go into their place in a whole picture first. The bytes
+     * outside the rectangle are not looked at, so whether they are the surface's own is the
+     * caller's to know; where a picture in between was never written, write the whole one.
+     *
+     * <p>The rectangle is in device pixels, counted from the picture's <b>top</b> left corner, as
+     * {@code readPixels} counts it.
+     *
+     * @param source at least {@link #byteSize()} bytes remaining; the picture starts at its
+     *               position, which does not move
+     * @param x      the rectangle's left edge
+     * @param y      its top edge
+     * @param width  its width, above 0
+     * @param height its height, above 0
+     * @throws IllegalArgumentException if {@code source} is too small, or the rectangle is empty or
+     *                                  reaches outside the picture
+     * @throws IllegalStateException    if there is no picture to keep the rest of
+     *                                  ({@link #hasPicture()} answers false), and as {@link #paint}
+     *                                  throws it
+     */
+    void writePixels(ByteBuffer source, int x, int y, int width, int height);
+
     /** @return {@code widthPx() * heightPx() * 4}: the bytes one picture takes, either way */
     int byteSize();
 
     /**
      * @return whether the surface holds a picture: false on a new surface, after
      *         {@link #dispose()}, and after a lost context, until the next {@link #paint} or
-     *         {@link #writePixels}. Drawing a surface without one draws nothing.
+     *         {@link #writePixels(ByteBuffer)}. Drawing a surface without one draws nothing.
      */
     boolean hasPicture();
 
     /**
      * Changes the size, which takes the picture with it ({@link #hasPicture()} answers false
-     * until the next {@link #paint} or {@link #writePixels}); a call with the size it has does
-     * nothing. Runs where the other methods run.
+     * until the next {@link #paint} or {@link #writePixels(ByteBuffer)}); a call with the size it
+     * has does nothing. Runs where the other methods run.
      *
      * @throws IllegalArgumentException if either size is not above 0, or the device refuses it
      */

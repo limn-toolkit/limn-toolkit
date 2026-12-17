@@ -397,6 +397,114 @@ class GlCanvasSurfaceTest {
         });
     }
 
+    /**
+     * A rectangle written out of a whole picture: the surface holds that picture's bytes inside it
+     * and its own outside, at every edge and down to one pixel, from a direct buffer and a heap one.
+     */
+    @Test
+    void aRectangleWrittenLeavesTheRestOfThePicture() {
+        byte[] noise = new byte[W * H * 4];
+        new Random(5).nextBytes(noise);
+        int[][] rects = {{5, 3, 17, 11}, {0, 0, 1, 1}, {W - 1, 0, 1, 1}, {0, H - 1, 1, 1}, {W - 1, H - 1, 1, 1},
+            {31, 20, 1, 1}, {0, 7, W, 5}, {9, 0, 4, H}, {0, 4, 3, 9}, {W - 3, 4, 3, 9}, {4, 0, 9, 3},
+            {4, H - 3, 9, 3}, {0, 0, W, H}};
+        frame(f -> {
+            CanvasSurface surface = create(W, H);
+            // Exactly to the picture's end: the last rectangles would read past a buffer misaddressed.
+            ByteBuffer direct = MemoryUtil.memAlloc(W * H * 4 + 12);
+            ByteBuffer heap = ByteBuffer.allocate(W * H * 4 + 12);
+            try {
+                for (ByteBuffer source : List.of(direct, heap)) {
+                    source.put(12, noise).position(12);
+                    for (int[] r : rects) {
+                        surface.paint(1, SCENE);
+                        byte[] expected = read(surface);
+                        for (int row = H - r[1] - r[3]; row < H - r[1]; row++) {
+                            int from = (row * W + r[0]) * 4;
+                            System.arraycopy(noise, from, expected, from, r[2] * 4);
+                        }
+                        surface.writePixels(source, r[0], r[1], r[2], r[3]);
+                        String what = Arrays.toString(r) + ", direct " + source.isDirect();
+                        assertEquals(null, compare(expected, read(surface), 0, true), what);
+                        assertEquals(12, source.position(), "the position stays, " + what);
+                        assertEquals(0, Gl.glGetInteger(GL33C.GL_UNPACK_ROW_LENGTH), "for the next upload, " + what);
+                    }
+                }
+            } finally {
+                MemoryUtil.memFree(direct.clear());
+                surface.dispose();
+            }
+        });
+    }
+
+    @Test
+    void aRectangleIsWrittenOnlyIntoAPictureThatHoldsIt() {
+        frame(f -> {
+            CanvasSurface surface = create(W, H);
+            ByteBuffer source = MemoryUtil.memCalloc(W * H * 4);
+            try {
+                assertThrows(IllegalStateException.class, () -> surface.writePixels(source, 0, 0, 2, 2), "new");
+                assertFalse(surface.hasPicture(), "and it made none");
+                surface.paint(1, SCENE);
+                byte[] before = read(surface);
+                int[][] refused = {{-1, 0, 2, 2}, {0, -1, 2, 2}, {0, 0, 0, 2}, {0, 0, 2, 0}, {W - 1, 0, 2, 1},
+                    {0, H - 1, 1, 2}, {1, 0, Integer.MAX_VALUE, 1}};
+                for (int[] r : refused) {
+                    assertThrows(IllegalArgumentException.class,
+                            () -> surface.writePixels(source, r[0], r[1], r[2], r[3]), Arrays.toString(r));
+                }
+                source.limit(W * H * 4 - 1);
+                assertThrows(IllegalArgumentException.class, () -> surface.writePixels(source, 0, 0, 2, 2),
+                        "less than the whole picture, whatever the rectangle takes");
+                source.clear();
+                assertArrayEquals(before, read(surface), "a write refused changes nothing");
+
+                int texture = ((GlCanvasSurface) surface).texture();
+                window.surfaceHome().contextLost();
+                Gl.glDeleteTextures(texture); // the test's context is not lost: let the old one go here
+                assertThrows(IllegalStateException.class, () -> surface.writePixels(source, 0, 0, 2, 2), "lost");
+                surface.writePixels(source);
+                surface.writePixels(source, 0, 0, 2, 2);
+                surface.resize(W, H - 1);
+                assertThrows(IllegalStateException.class, () -> surface.writePixels(source, 0, 0, 2, 2), "resized");
+                surface.dispose();
+                assertThrows(IllegalStateException.class, () -> surface.writePixels(source, 0, 0, 2, 2), "disposed");
+            } finally {
+                MemoryUtil.memFree(source.clear());
+                surface.dispose();
+            }
+        });
+    }
+
+    /** Drawn, written and drawn again in one frame, the first draw shows the picture it was asked with. */
+    @Test
+    void aRectangleWrittenInAFrameDoesNotReachTheDrawsBeforeIt() {
+        CanvasSurface[] made = new CanvasSurface[1];
+        ByteBuffer white = MemoryUtil.memAlloc(8 * 8 * 4);
+        MemoryUtil.memSet(white, 0xFF);
+        try {
+            frame(f -> {
+                CanvasSurface surface = made[0] = create(8, 8);
+                surface.paint(1, c -> c.fillRect(0, 0, 8, 8, Color.BLACK));
+                f.drawSurface(surface, 0, 0, 8, 8);
+                surface.writePixels(white, 2, 1, 3, 4);
+                f.drawSurface(surface, 16, 0, 8, 8);
+            });
+            byte[] drawn = framePixels();
+            for (int y = 0; y < 8; y++) {
+                for (int x = 0; x < 8; x++) {
+                    int at = ((H - 1 - y) * W + x) * 4;
+                    boolean written = x >= 2 && x < 5 && y >= 1 && y < 5;
+                    assertEquals(0, drawn[at] & 0xff, "before the write, " + x + "," + y);
+                    assertEquals(written ? 255 : 0, drawn[at + 16 * 4] & 0xff, "after it, " + x + "," + y);
+                }
+            }
+        } finally {
+            MemoryUtil.memFree(white);
+            frame(f -> made[0].dispose());
+        }
+    }
+
     /** A small screen that moves: text, two bars, one of them behind glass, and a ring over it all. */
     private static final class Screen {
         static final int WIDTH = 240;
@@ -866,8 +974,10 @@ class GlCanvasSurfaceTest {
             repaints(surface, 2, painter, ages, 1, "the same one again");
             ByteBuffer pixels = MemoryUtil.memCalloc(W * H * 4);
             surface.writePixels(pixels);
-            MemoryUtil.memFree(pixels);
             repaints(surface, 2, painter, ages, 0, "pixels from elsewhere");
+            surface.writePixels(pixels, 3, 3, 1, 1);
+            MemoryUtil.memFree(pixels);
+            repaints(surface, 2, painter, ages, 0, "one pixel from elsewhere");
 
             assertThrows(IllegalArgumentException.class, () -> surface.repaint(0, painter), "no scale");
             repaints(surface, 2, painter, ages, 1, "a call refused drew nothing");

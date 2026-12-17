@@ -1,5 +1,6 @@
 package limn.backend.lwjgl;
 
+import limn.graphics.CanvasSurface;
 import limn.graphics.Color;
 import limn.graphics.Image;
 import limn.testing.HeadlessUi;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -100,6 +102,38 @@ class OffscreenContextTest {
             Image drawn = context.paint(width, height, 1, c -> c.drawImage(source, 0, 0, width, height));
             assertNotNull(drawn, () -> "no picture: " + context.failure());
             assertEquals(-1, Arrays.mismatch(noise, drawn.pixels()), "the first byte that is not the picture's");
+        });
+    }
+
+    /** A rectangle written into a surface, byte for byte, where the processor does the drawing too. */
+    @Test
+    void aRectangleWrittenIsExactOnAppleSoftwareRenderer() {
+        onAppleSoftwareRenderer(() -> {
+            int width = 321;
+            int height = 123;
+            java.util.Random random = new java.util.Random(7);
+            byte[] expected = new byte[width * height * 4];
+            byte[] next = new byte[expected.length];
+            random.nextBytes(expected);
+            random.nextBytes(next);
+            CanvasSurface surface = context.surfaces().create(width, height);
+            assertTrue(context.describe().contains("Apple Software Renderer"), context.describe());
+            ByteBuffer pixels = ByteBuffer.allocateDirect(expected.length);
+            surface.writePixels(pixels.put(0, expected));
+            pixels.put(0, next);
+            int[][] rects = {{40, 30, 101, 37}, {0, 0, 1, 1}, {width - 1, height - 1, 1, 1}, {0, 50, width, 3},
+                {width - 7, 0, 7, height}};
+            for (int[] r : rects) {
+                surface.writePixels(pixels, r[0], r[1], r[2], r[3]);
+                for (int row = height - r[1] - r[3]; row < height - r[1]; row++) {
+                    int from = (row * width + r[0]) * 4;
+                    System.arraycopy(next, from, expected, from, r[2] * 4);
+                }
+            }
+            ByteBuffer read = ByteBuffer.allocateDirect(expected.length);
+            surface.readPixels(read);
+            assertEquals(-1, read.mismatch(ByteBuffer.wrap(expected)), "the first byte that is neither's");
+            surface.dispose();
         });
     }
 

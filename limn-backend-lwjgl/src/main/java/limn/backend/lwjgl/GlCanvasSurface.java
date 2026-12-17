@@ -34,6 +34,7 @@ import static org.lwjgl.opengl.GL33C.GL_SCISSOR_TEST;
 import static org.lwjgl.opengl.GL33C.GL_TEXTURE0;
 import static org.lwjgl.opengl.GL33C.GL_TEXTURE_2D;
 import static org.lwjgl.opengl.GL33C.GL_UNPACK_ALIGNMENT;
+import static org.lwjgl.opengl.GL33C.GL_UNPACK_ROW_LENGTH;
 import static org.lwjgl.opengl.GL33C.GL_UNSIGNED_BYTE;
 import static org.lwjgl.opengl.GL33C.GL_VIEWPORT;
 
@@ -143,10 +144,7 @@ final class GlCanvasSurface implements CanvasSurface {
     public void readPixels(ByteBuffer target, int x, int y, int w, int h) {
         checkTarget(target);
         enter(); // before the rectangle: a disposed surface has no size to hold it against
-        if (x < 0 || y < 0 || w <= 0 || h <= 0 || w > width - x || h > height - y) {
-            throw new IllegalArgumentException("a rectangle of " + w + " x " + h + " pixels at " + x + ", " + y
-                    + " does not lie in a canvas surface of " + width + " x " + height);
-        }
+        checkRectangle(x, y, w, h);
         int bytes = w * h * 4; // no more than the whole picture's, which fits
         if (target.remaining() < bytes) {
             throw new IllegalArgumentException("a rectangle of " + w + " x " + h + " pixels takes " + bytes
@@ -220,6 +218,28 @@ final class GlCanvasSurface implements CanvasSurface {
         checkRemaining(source);
         enter();
         allocate(false);
+        write(source, 0, 0, width, height);
+        picture = true;
+    }
+
+    @Override
+    public void writePixels(ByteBuffer source, int x, int y, int w, int h) {
+        Objects.requireNonNull(source, "source");
+        enter(); // before the checks: a disposed surface has no size to hold them against
+        checkRectangle(x, y, w, h);
+        checkRemaining(source);
+        if (!picture) {
+            throw new IllegalStateException("a canvas surface with no picture has nothing to keep around a rectangle"
+                    + " of pixels: write the whole picture first");
+        }
+        write(source, x, height - y - h, w, h);
+    }
+
+    /**
+     * Sends a rectangle, counted from the bottom left corner, of the whole picture that starts at
+     * {@code source}'s position; this context is current and the texture is there.
+     */
+    private void write(ByteBuffer source, int x, int y, int w, int h) {
         GlCanvas frame = GlCanvas.current();
         if (frame != null) {
             // A draw of this surface may still be queued from earlier in the frame: it is drawn
@@ -229,21 +249,33 @@ final class GlCanvasSurface implements CanvasSurface {
         Gl.glActiveTexture(GL_TEXTURE0);
         Gl.glBindTexture(GL_TEXTURE_2D, texture);
         Gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        if (source.isDirect()) {
-            Gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, source);
-        } else {
-            // A heap buffer has no address the driver can read: it is staged once, here, and the
-            // caller who cares about the copy hands over a direct one.
-            ByteBuffer staged = MemoryUtil.memAlloc(byteSize());
+        int first = source.position() + (y * width + x) * 4; // within the picture, which fits
+        if (!source.isDirect()) {
+            // A heap buffer has no address the driver can read: the rectangle is staged once, here,
+            // and the caller who cares about the copy hands over a direct one.
+            ByteBuffer staged = MemoryUtil.memAlloc(w * h * 4);
             try {
-                staged.put(0, source, source.position(), byteSize());
-                Gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, staged);
+                for (int row = 0; row < h; row++) {
+                    staged.put(row * w * 4, source, first + row * width * 4, w * 4);
+                }
+                Gl.glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, staged);
             } finally {
                 MemoryUtil.memFree(staged);
             }
+        } else if (w == width) {
+            Gl.nglTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE,
+                    MemoryUtil.memAddress(source, first));
+        } else {
+            Gl.glPixelStorei(GL_UNPACK_ROW_LENGTH, width);
+            try {
+                Gl.nglTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE,
+                        MemoryUtil.memAddress(source, first));
+            } finally {
+                // Every other uploader in this backend assumes the row length is 0.
+                Gl.glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+            }
         }
-        picture = true;
-        paintedScale = 0; // somebody else's picture: no scene's last frame
+        paintedScale = 0; // somebody else's pixels: no scene's last frame
     }
 
     @Override
@@ -434,6 +466,13 @@ final class GlCanvasSurface implements CanvasSurface {
         framebuffer = 0;
         depthStencil = 0;
         packBuffer = 0;
+    }
+
+    private void checkRectangle(int x, int y, int w, int h) {
+        if (x < 0 || y < 0 || w <= 0 || h <= 0 || w > width - x || h > height - y) {
+            throw new IllegalArgumentException("a rectangle of " + w + " x " + h + " pixels at " + x + ", " + y
+                    + " does not lie in a canvas surface of " + width + " x " + height);
+        }
     }
 
     private void checkRemaining(ByteBuffer buffer) {

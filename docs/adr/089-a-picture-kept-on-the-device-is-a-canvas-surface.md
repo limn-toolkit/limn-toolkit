@@ -5,12 +5,13 @@
   set aside as too large for what it bought; built the same day. Revised 2026-12-12 (section 7):
   on ANGLE over Metal `readPixels` and `Images.render` read through a pack buffer. Extended
   2026-12-15 by [ADR 090](090-a-scene-drawn-by-its-owner-says-when-it-wants-a-frame-and-what-the-frame-changed.md):
-  `readPixels` of one rectangle, and `repaint`, which draws over the last picture.
+  `readPixels` of one rectangle, and `repaint`, which draws over the last picture; and 2026-12-16
+  (section 8) by `writePixels` of one rectangle.
 - **Date:** 2026-12-11
 - **Scope:** a picture the canvas draws into and composites without a round trip through an
   `Image`, its bytes in and out without a conversion, and the two conversions an `Image` still pays.
 - **New public API:** `limn.graphics.CanvasSurface` (a `GpuSurface`: `paint`, `readPixels`,
-  `writePixels`, `byteSize`, `hasPicture`, `resize`, `dispose`); `limn.graphics.CanvasSurfaces`
+  `writePixels`, whole or one rectangle, `byteSize`, `hasPicture`, `resize`, `dispose`); `limn.graphics.CanvasSurfaces`
   (`create`, `isAvailable`, and the backend's `Provider`); `BackendServices` gains the optional
   `canvasSurfaces`, its old constructor kept.
 - **Changed behaviour:** none visible. `Images.render` keeps the framebuffer of a picture over
@@ -171,3 +172,49 @@ scene is that cheap on this machine.
 processor alone copies a 4K frame into the mapped file in 0.56 ms and a 1080p one in 0.13 ms, and
 a sentinel written first is gone from the first, middle and last pixel after the read: the bytes
 arrive, a 4K read costs about one copy, and the 1080p figure is mostly a fixed cost.
+
+## 8. Writing one rectangle (2026-12-16)
+
+A compositor is told where each frame of another process changed, repaints and reads back only
+there, and still sent the device the whole picture: 8 MB at 1080p and 33 MB at 4K for the hand of a
+clock. `writePixels(source, x, y, width, height)` sends the rectangle alone.
+
+- **`source` is the whole picture, not the rectangle's rows packed.** The frame already lies whole in
+  shared memory, and the device takes a rectangle out of it by a row length (`GL_UNPACK_ROW_LENGTH`)
+  and an address, with no copy. It is not the mirror of `readPixels` of a rectangle, whose rows are
+  packed, and the Javadoc says so; packed rows handed over by mistake are refused as too small,
+  unless the buffer they lie in is as large as a picture.
+- **The rectangle counts from the top left**, as `readPixels` counts it; the rows stay bottom-up.
+- **With no picture it throws** (`IllegalStateException`): a new surface, a new size or a lost
+  context has nothing to keep around the rectangle, and a picture transparent but for a rectangle
+  would pass for a good one. What else the surface should hold is the caller's to know.
+- **It is somebody else's pixels**, as a whole write is: the next `repaint` starts from nothing.
+
+The same Mac, from a mapped file, median of 60 after 20, milliseconds of the call, which returns when
+the bytes have been taken:
+
+| | OpenGL 1080p | OpenGL 4K | ANGLE 1080p | ANGLE 4K | software 1080p | software 4K |
+| --- | --- | --- | --- | --- | --- | --- |
+| whole | 0.8 to 0.9 | 0.5 | 0.5 | 2.0 | 0.11 | 0.46 |
+| half by half | 0.25 | 1.0 | 0.14 | 0.5 | 0.08 | 0.27 |
+| a square an eighth of the width | 0.04 | 0.12 | 0.03 | 0.07 | 0.01 | 0.04 |
+| 64 x 64 | 0.005 | 0.005 | 0.016 | 0.017 | 0.001 | 0.001 |
+
+Those are writes one after another. At an application's pace, one every 33 ms, the same calls on the
+system's OpenGL take about three times as long: 2.1 to 3.3 ms for the whole at 1080p and 1.3 to 1.6
+at 4K, and 0.05 to 0.14 for a rectangle of 200 x 64. Whether the file was rewritten in between, by
+this process or by another, makes no difference; a processor that slows down between frames would
+explain it, and was not looked into.
+
+Two things it does not give. On the system's OpenGL a rectangle is not always the cheaper: at 4K the
+driver has a faster way for a whole picture, so one from about a seventh of the picture up to half
+costs as much as the whole or more (2.2 ms at worst, drawn and finished, against 0.6), and so does
+one a few pixels short of it (1.2 ms); at 1080p only that last one does, by 0.15 ms. On ANGLE
+the smaller costs less, and one nearly whole the same. And on Apple's software renderer the first draw after any write costs 0.4 ms at 1080p and 1.7 ms at
+4K whatever was written, so the call is what gets cheaper there, not that draw. Linux and Windows
+are unmeasured.
+
+Tests: `GlCanvasSurfaceTest` (a rectangle at every edge and corner, of one pixel and of the whole,
+from a direct buffer and a heap one, byte for byte inside and outside it; what is refused; a draw
+queued before the write), on OpenGL, ANGLE and Apple's software renderer; `OffscreenContextTest`
+(the same on Apple's software renderer, in the backend's own context).

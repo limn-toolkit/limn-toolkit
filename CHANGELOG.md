@@ -29,6 +29,10 @@ Maven Central say which number that was.
   draws over the last picture instead of from nothing and tells its painter whether there is one, so
   a scene draws only what changed: with no GPU, a label changing on a full 1080p screen takes 0.4 ms
   where the whole scene took 46.
+- `CanvasSurface.writePixels(source, x, y, width, height)` sends the device one rectangle of a whole
+  picture and keeps the rest of the surface as it is, so frames made in another process cost what
+  changed in them: a 64 by 64 change takes under 0.02 ms on a Mac where the whole picture took 0.5
+  to 2 ms.
 - A `ToolBar` narrower than its items moves them into a "More" menu instead of drawing them past
   its edge (ADR 088). Items leave lowest priority first (`setOverflowPriority`), and the trailing
   one first among equals; `setPinned` keeps one in the bar. A `Button` becomes a menu row that
