@@ -3,7 +3,9 @@ package limn.components;
 import limn.backend.CrashHandler;
 import limn.backend.Crashes;
 import limn.graphics.Canvas;
+import limn.graphics.Color;
 import limn.graphics.Rect;
+import limn.i18n.I18n;
 import limn.scene.Constraints;
 import limn.scene.FrameDamage;
 import limn.scene.Insets;
@@ -11,11 +13,15 @@ import limn.scene.Scene;
 import limn.scene.Size;
 import limn.scene.Widget;
 import limn.scene.layout.Column;
+import limn.scene.layout.Opacity;
 import limn.scene.layout.Padding;
 import limn.scene.layout.SizedBox;
+import limn.scene.layout.Transform;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -289,6 +295,250 @@ class SceneWithoutAWindowTest extends ComponentTestBase {
             assertTrue(frame(scene, 0).whole(), "the one that heals it repaints everything");
         } finally {
             Crashes.uninstall(keepGoing);
+        }
+    }
+
+    /**
+     * Past the number of frames in a row that may throw nothing more is asked for, and the next
+     * frame may repaint one small rectangle of a picture half drawn: a whole one follows it.
+     */
+    @Test
+    void aPictureLeftHalfDrawnByFramesThatThrewIsRepaintedWhole() {
+        Fragile fragile = new Fragile();
+        Label label = new Label("a");
+        Column column = new Column();
+        column.add(fragile);
+        column.add(new SizedBox(200, 20)); // or the label's frame would touch what throws
+        column.add(new SizedBox(200, 20, label));
+        Scene scene = settledAndHeard(column);
+        CrashHandler keepGoing = (phase, error) -> true;
+        Crashes.install(keepGoing);
+        try {
+            fragile.broken = true;
+            fragile.invalidate();
+            drawWhileAsked(scene);
+            fragile.broken = false;
+            label.setText("b");
+            assertFalse(frame(scene, 1).whole(), "what it was asked for");
+            assertTrue(scene.isFrameRequested());
+            assertTrue(frame(scene, 1).whole(), "and then everything");
+            assertFalse(scene.isFrameRequested());
+
+            // One that never heals leaves the rest of the window usable, and asks once.
+            fragile.broken = true;
+            fragile.invalidate();
+            drawWhileAsked(scene);
+            for (String text : List.of("c", "d", "e")) {
+                label.setText(text);
+                assertFalse(frame(scene, 1).whole(), text + " is drawn: the frame misses what throws");
+                drawWhileAsked(scene);
+            }
+        } finally {
+            Crashes.uninstall(keepGoing);
+        }
+    }
+
+    private void drawWhileAsked(Scene scene) {
+        for (int frames = 0; scene.isFrameRequested(); frames++) {
+            assertTrue(frames < 30, "the frames never end");
+            frame(scene, 1);
+        }
+    }
+
+    /** Throws while it is told to, as it is laid out; lays itself out alone when asked. */
+    private static final class Laid extends Widget<Laid> {
+        private boolean broken;
+        private int layouts;
+
+        void layOutAlone() {
+            markNeedsContainedLayout();
+        }
+
+        void layOutInPlace() {
+            markNeedsLayoutInPlace();
+        }
+
+        @Override
+        protected boolean clipsChildren() {
+            return true;
+        }
+
+        @Override
+        protected Size onMeasure(Constraints constraints) {
+            return constraints.constrain(50, 50);
+        }
+
+        @Override
+        protected void onLayout() {
+            if (broken) {
+                throw new IllegalStateException("broken");
+            }
+            layouts++;
+        }
+    }
+
+    @Test
+    void aLayoutThatThrewIsStillOwed() {
+        Laid laid = new Laid();
+        Scene scene = settledAndHeard(laid);
+        laid.broken = true;
+        assertThrows(IllegalStateException.class, () -> scene.layoutPass(W - 100, H));
+        laid.broken = false;
+        laid.layouts = 0;
+        scene.layoutPass(W - 100, H);
+        assertEquals(1, laid.layouts, "the size is the same, and the boxes were not for it");
+    }
+
+    @Test
+    void aLayoutInPlaceThatThrewIsStillOwed() {
+        Laid laid = new Laid();
+        Column column = new Column();
+        column.add(laid);
+        Scene scene = settledAndHeard(column);
+        laid.broken = true;
+        laid.layOutInPlace();
+        assertThrows(IllegalStateException.class, () -> scene.layoutPass(W, H));
+        laid.broken = false;
+        laid.layouts = 0;
+        scene.layoutPass(W, H);
+        assertEquals(1, laid.layouts);
+    }
+
+    /** One that throws again is let go, so a row that cannot be made does not stop the others. */
+    @Test
+    void contentsOwedALayoutOfTheirOwnGetItThoughAnotherThrows() {
+        Laid first = new Laid();
+        Laid second = new Laid();
+        Column column = new Column();
+        column.add(first);
+        column.add(second);
+        Scene scene = settledAndHeard(column);
+        first.broken = true;
+        first.layouts = 0;
+        second.layouts = 0;
+        first.layOutAlone();
+        second.layOutAlone();
+        assertThrows(IllegalStateException.class, () -> scene.layoutPass(W, H));
+        assertEquals(0, second.layouts);
+        assertThrows(IllegalStateException.class, () -> scene.layoutPass(W, H), "tried once more");
+        scene.layoutPass(W, H);
+        assertEquals(1, second.layouts);
+        assertEquals(0, first.layouts);
+
+        first.broken = false;
+        first.layOutAlone();
+        scene.layoutPass(W, H);
+        assertEquals(1, first.layouts);
+    }
+
+    @Test
+    void aLayoutAtAnotherSizeAsksForAFrame() {
+        Scene scene = settledAndHeard(new Label("a"));
+        scene.layoutPass(W, H);
+        assertEquals(0, told, "the size it has");
+        scene.layoutPass(W - 100, H);
+        assertEquals(1, told);
+        assertTrue(scene.isFrameRequested());
+    }
+
+    @Test
+    void anotherBackgroundRepaintsEverything() {
+        Scene scene = settledAndHeard(new Label("a"));
+        scene.setBackground(scene.background());
+        assertEquals(0, told, "the colour it has");
+        scene.setBackground(Color.rgba(0xFF0000, 1f));
+        assertEquals(1, told);
+        assertTrue(frame(scene, 1).whole());
+    }
+
+    /** The system's setting for the letters Alt reaches, which a button draws. */
+    @Test
+    void theSystemsUnderlinesRepaintTheLetters() {
+        Scene scene = settledAndHeard(new Button("&Save"));
+        try (limn.testing.TestPreferences preferences = new limn.testing.TestPreferences()) {
+            preferences.underlineAccessKeys(true);
+            assertEquals(1, told);
+        }
+    }
+
+    /** Runs what it is told to, in its paint. */
+    private static final class Painter extends Widget<Painter> {
+        private Runnable paint = () -> {
+        };
+
+        @Override
+        protected Size onMeasure(Constraints constraints) {
+            return constraints.constrain(50, 50);
+        }
+
+        @Override
+        protected void onPaint(Canvas canvas) {
+            paint.run();
+        }
+    }
+
+    /** What a widget's paint draws of another scene speaks that scene's language. */
+    @Test
+    void aFrameDrawnFromAnothersPaintKeepsItsOwnLanguage() {
+        List<Locale> seen = new ArrayList<>();
+        Scene inner = scene(new Label("a"));
+        inner.addTicker(dt -> seen.add(I18n.locale()));
+        frame(inner, 0);
+        Painter painter = new Painter();
+        painter.setLocale(Locale.JAPANESE);
+        RecordingTestCanvas surface = new RecordingTestCanvas(W, H);
+        List<Locale> after = new ArrayList<>();
+        painter.paint = () -> {
+            inner.renderFrame(surface, false, Float.NaN, 0);
+            inner.layoutPass(W, H);
+            after.add(I18n.locale());
+        };
+        frame(scene(painter), 0);
+        painter.setLocale(null);
+        assertEquals(List.of(I18n.locale(), I18n.locale()), seen);
+        assertEquals(List.of(Locale.JAPANESE), after, "and the paint goes on in its own");
+    }
+
+    /** It would take the damage, and move the widgets, of the frame being drawn. */
+    @Test
+    void aSceneIsNotDrawnFromItsOwnPaint() {
+        Painter painter = new Painter();
+        Scene scene = settledAndHeard(painter);
+        RecordingTestCanvas surface = new RecordingTestCanvas(W, H);
+        List<Class<?>> refused = new ArrayList<>();
+        painter.paint = () -> {
+            refused.add(assertThrows(IllegalStateException.class,
+                    () -> scene.renderFrame(surface, false, Float.NaN, 0)).getClass());
+            refused.add(assertThrows(IllegalStateException.class, () -> scene.layoutPass(W, H)).getClass());
+        };
+        painter.invalidate();
+        assertFalse(frame(scene, 1).whole(), "the frame being drawn is untouched");
+        assertEquals(2, refused.size());
+        assertFalse(scene.isFrameRequested());
+    }
+
+    /** A fade, or a slide, has frames to be stepped on where the owner asked to hear of them. */
+    @Test
+    void aMotionIsSteppedWhereTheOwnerHearsOfFrames() {
+        for (boolean heard : new boolean[] {true, false}) {
+            Opacity fading = new Opacity(new Label("a"));
+            Transform sliding = new Transform(new Label("b"));
+            Column column = new Column();
+            column.add(fading);
+            column.add(sliding);
+            Scene scene = scene(column);
+            settle(scene);
+            scene.onFrameRequested(heard ? () -> told++ : null);
+            fading.fadeTo(0, 0.2, null);
+            sliding.slideTo(100, 0, 0.2, null);
+            assertEquals(heard ? 1 : 0, fading.opacity());
+            for (int i = 0; i < 6; i++) {
+                frame(scene, 1);
+            }
+            assertEquals(heard, fading.opacity() > 0, "halfway: " + fading.opacity());
+            assertEquals(heard, scene.isFrameRequested());
+            settle(scene);
+            assertEquals(0, fading.opacity());
         }
     }
 

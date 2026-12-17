@@ -1,6 +1,7 @@
 package limn.scene;
 
 import limn.i18n.I18n;
+import limn.testing.NoopCanvas;
 import org.junit.jupiter.api.Test;
 
 import java.util.Locale;
@@ -41,6 +42,31 @@ class SceneTeardownTest extends SceneTestBase {
             I18n.setLocale(second);
             assertEquals(atClose, window.frameRequests,
                     "a closed scene must not wake for a language it will never draw");
+        } finally {
+            I18n.setLocale(before);
+        }
+    }
+
+    /** The close lets go of the process's axes; what is shown again answers them again. */
+    @Test
+    void aSceneBoundAgainHearsThemAgain() {
+        Scene scene = new Scene(new FixedBox(10, 10));
+        scene.bind(new RecordingWindow());
+        drive(scene).windowClosed();
+        RecordingWindow window = new RecordingWindow();
+        scene.bind(window);
+        scene.renderFrame(new NoopCanvas(200, 200));
+        Locale before = I18n.locale();
+        Locale other = Locale.forLanguageTag(before.getLanguage().equals("ar") ? "he-IL" : "ar-EG");
+        try {
+            int atRest = window.frameRequests;
+            I18n.setLocale(other);
+            assertTrue(window.frameRequests > atRest, "another language");
+
+            drive(scene).windowClosed();
+            int atClose = window.frameRequests;
+            I18n.setLocale(before);
+            assertEquals(atClose, window.frameRequests, "and not once it has closed again");
         } finally {
             I18n.setLocale(before);
         }

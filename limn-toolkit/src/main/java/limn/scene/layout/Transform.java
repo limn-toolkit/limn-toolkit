@@ -461,8 +461,9 @@ public final class Transform extends Widget<Transform> {
      *
      * <p><b>Straight to the target</b>, as one {@link #setTranslation}, while the system asks for
      * less motion, for no time, for the translation the container already has, or with no frames
-     * to step it: a container in no scene, or in a scene with no window. Its {@code onArrive} runs
-     * then after the {@code seconds} asked for, as a task {@link Ui#postDelayed} runs, so that what
+     * to step it: a container in no scene, or in one with no window whose owner does not ask to
+     * hear of its frames ({@link limn.scene.Scene#onFrameRequested}). Its {@code onArrive} runs then
+     * after the {@code seconds} asked for, as a task {@link Ui#postDelayed} runs, so that what
      * follows it keeps the pace the call asked for; for no time, on the next turn of the UI thread's
      * queue.
      *

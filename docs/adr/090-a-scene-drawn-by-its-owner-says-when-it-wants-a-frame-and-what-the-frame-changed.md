@@ -164,3 +164,25 @@ An application held every picture of its screens against what the scene said had
   counts what its children declare (ADR 043, section 4) and the difference is zero.
 - **A widget painting past its own `paintOutset()`** shows up only by comparing pixels, and then as
   something else. A check for it is proposed and not built.
+
+## 8. What a review of it corrected (2026-12-17)
+
+- **A layout the owner runs at a new size asks for a frame.** It repainted the next one whole and told
+  nobody there was one to draw.
+- **The inner frame speaks its own language.** The widget whose paint draws it has a locale in scope,
+  and the inner scene's tickers read it.
+- **A scene is not drawn, nor laid out, from its own paint**: it throws. The inner frame spent the
+  damage of the outer one and stopped it halfway.
+- **A fade or a slide is stepped where the owner set a handler.** In a scene in no window they go
+  straight to their end, because nobody is known to draw it (ADR 071, ADR 072); the handler is who
+  says somebody does.
+- **The system's "underline access keys" repaints such a scene too**, from its first frame on.
+- **A picture left half drawn by frames that threw is repainted whole**, once, after the next frame
+  that paints. After eight in a row nothing more is asked for, and the next frame repainted only what
+  had changed since. Not every frame until one succeeds: a widget that throws at every paint would
+  then keep its whole window from being drawn, where today it spoils only the frames that touch it.
+
+The same review found faults older than this work, in every scene: `setBackground` repainted nothing,
+a layout that threw at a new size was never run again, and a scene bound to a second window after its
+first closed no longer heard the palette or the language. ADR 043, section 9.4.4, has those about what
+a hidden widget leaves behind.

@@ -104,7 +104,7 @@ final class OpacityGroup {
         supersede();
         Scene ticking = owner.scene();
         double length = SystemPreferences.current().reduceMotion() ? 0 : seconds;
-        if (length <= 0 || ticking == null || ticking.window() == null || clamped == value) {
+        if (length <= 0 || ticking == null || !ticking.hasFrames() || clamped == value) {
             if (clamped != value) {
                 move(clamped);
                 owner.notifyChange(Change.of(Change.Aspect.OPACITY, Change.Origin.CODE));

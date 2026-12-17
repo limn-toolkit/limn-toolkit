@@ -146,8 +146,9 @@ the texture coordinate across a triangle with an error that grows with the quad,
 blends that much of the neighbour in. Noise of 0 and 255 drawn 1:1 was up to 1 level off at
 1280 x 720, 16 at 1920 x 1080 and 52 at 3840 x 2160, and exact on OpenGL over Metal and on ANGLE. The
 canvas shader now works the coordinate out from the fragment's own pixel for a quad on the pixel grid,
-and the three are exact at every size tried. A quad off the grid keeps the interpolated coordinate. A
-layer's picture is sampled by the nearest texel and never had the fault.
+and the three are exact at every size tried. A quad off the grid keeps the interpolated coordinate, and so do a mirrored
+one and a shape filled with an `ImagePaint`. A layer's picture is sampled by the nearest texel and had
+the fault only far past any screen: one of 7380 x 4120 takes some texels from the one beside.
 
 **The first drawing with a program may round differently there.** A screen of text drawn nine times
 was the same every time but the first, where 3 bytes of 8 294 400 were one level away, whether

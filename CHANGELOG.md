@@ -23,7 +23,8 @@ Maven Central say which number that was.
   application that draws it into a `CanvasSurface` or a picture: `Scene.onFrameRequested(handler)`
   is told once when anything asks for a frame and never while the scene stands still,
   `isFrameRequested()` answers the same when asked, and `lastFrameDamage()` says what the last frame
-  changed: nothing, everything, or a few rectangles (`FrameDamage`).
+  changed: nothing, everything, or a few rectangles (`FrameDamage`). With a handler set, fades and
+  slides in it are animated; without one they go straight to their end, as before.
 - `CanvasSurface.readPixels(target, x, y, width, height)` reads one rectangle of the picture, in the
   layout of the whole read, so a stream reads only what a frame changed. `repaint(scale, painter)`
   draws over the last picture instead of from nothing and tells its painter whether there is one, so
@@ -94,17 +95,26 @@ Maven Central say which number that was.
 - `-Dlimn.backend.macSoftwareGl=true`, which draws a Mac's windows with Apple's software renderer,
   does the same for what is drawn off screen outside a window's frame (`Images.render`, a
   `CanvasSurface`): that stayed on the GPU, so a process with no window had no way to be tried there.
-- A picture or a surface drawn at its own size comes out exactly as it is on Apple's software renderer
-  too. It took in some of the neighbouring pixel there, more the larger it was: up to 16 levels of 255
+- A picture or a surface drawn at its own size, upright and on the pixel grid, comes out exactly as it
+  is on Apple's software renderer too. It took in some of the neighbouring pixel there, more the larger it was: up to 16 levels of 255
   in a 1920 x 1080 one and 52 in a 3840 x 2160 one, where the pixels side by side differ by all 255.
 - Something hidden, shown or resized leaves nothing of itself behind in four cases where it did: a row
   in a `ScrollView` whose content is shorter than the view, the child of a `Transform` that is moved or
   scaled, two labels whose text gets shorter in the same frame, and a widget hidden just before the
   box around it.
+- `Scene.setBackground` repaints the scene; the new colour showed only where something else repainted.
+- A scene bound to another window after its first one closed follows the palette, the language, the
+  font and the control size again.
+- A layout that throws is run again at the next frame. At a new size it was not, and the widgets kept
+  the boxes of the old one; a list's own layout was forgotten, with those of the lists after it.
+- After a widget threw in more than eight frames in a row and then recovered, the window is repainted whole.
+  Only what changed next was, over a picture that could be half drawn.
 - An infinite `paintOutset()` repaints the window instead of stopping the repaint of the widgets
   around it, and one that follows `isEnabled()` is followed when a container is disabled.
 - `Opacity` and `Transform` containers inside one another no longer take longer to lay out with the
   square of their number: 800 of them took 2.5 ms and take 0.02.
+- `Scene.renderFrame` and `Scene.layoutPass` throw `IllegalStateException` when called from that same
+  scene's paint, where they broke the frame being drawn.
 - A `ToolBar` no longer gives room to an item the application hid with `setVisible(false)`.
 - A combo box or a menu opened inside a popover keeps the popover open while it has the keyboard:
   where a click gives the list's window the keyboard, as on macOS, the popover closed on losing it,

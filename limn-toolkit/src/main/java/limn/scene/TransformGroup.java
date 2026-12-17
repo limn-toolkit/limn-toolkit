@@ -998,11 +998,11 @@ final class TransformGroup implements TransformAccess.Values {
 
     /**
      * The scene whose frames will step a motion of {@code seconds}, or null when it goes straight
-     * to its target: less motion asked for, no time, no scene, or a scene with no window.
+     * to its target: less motion asked for, no time, no scene, or one nobody draws.
      */
     private @Nullable Scene tickingScene(double seconds) {
         Scene scene = owner.scene();
-        if (motionSeconds(seconds) <= 0 || scene == null || scene.window() == null) {
+        if (motionSeconds(seconds) <= 0 || scene == null || !scene.hasFrames()) {
             return null;
         }
         return scene;
