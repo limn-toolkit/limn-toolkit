@@ -3,27 +3,35 @@ package limn.demo.site;
 import limn.components.Avatar;
 import limn.components.AvatarGroup;
 import limn.components.Badge;
+import limn.components.Breadcrumbs;
 import limn.components.Button;
 import limn.components.Checkbox;
 import limn.components.Dialog;
 import limn.components.Field;
 import limn.components.Label;
+import limn.components.MenuItem;
 import limn.components.Popover;
+import limn.components.SelectionBar;
 import limn.components.TextField;
 import limn.components.Tone;
+import limn.components.ToolBar;
 import limn.components.table.Column;
 import limn.components.table.Table;
 import limn.concurrent.Ui;
+import limn.scene.layout.Expanded;
 import limn.scene.layout.Flex;
 import limn.scene.layout.Row;
+import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
  * The guides' examples for the button styles, a status badge, people as
- * avatars, a table that says it has nothing to show or is loading, a filter popover, and a dialog
+ * avatars, a tool bar, the actions over selected rows, a path, a table that says it has nothing to show or is loading, a filter popover, and a dialog
  * whose destructive answer is not the default. Each region is pasted into a guide as it stands,
  * and {@code StatusExampleTest} runs it.
  */
@@ -78,6 +86,62 @@ final class StatusExample {
         row.add(new Label("Approvers"));
         row.add(group);
         return row;
+    }
+    // #endregion
+
+    // #region guide:tool-bar
+    static ToolBar documentBar(Button save, Button share, Checkbox wrap, TextField find) {
+        ToolBar bar = new ToolBar();
+        bar.addItem(save);
+        bar.addItem(share.setStyle(Button.Style.SECONDARY));
+        bar.addSeparator();
+        bar.addItem(wrap);                  // a check row in the menu
+        // Any other widget stays unless it says what it is in a menu.
+        bar.addItem(find, MenuItem.of("Find…", find::requestFocus));
+        bar.setPinned(save, true);          // never in the menu
+        bar.setOverflowPriority(find, 1);   // the last of the others to go
+        return bar;
+    }
+    // #endregion
+
+    // #region guide:selection-bar
+    static limn.scene.layout.Column ordersWithActions(Table<String> orders, ToolBar filters,
+                                                      Runnable export, Runnable delete) {
+        SelectionBar chosen = new SelectionBar(orders);
+        chosen.addAction(new Button("Export").setStyle(Button.Style.TERTIARY).onAction(export));
+        chosen.addAction(new Button("Delete").setStyle(Button.Style.TERTIARY).setDestructive(true)
+                .onAction(delete));
+        chosen.setIdleContent(filters);     // in its place while nothing is selected
+
+        limn.scene.layout.Column page = new limn.scene.layout.Column();
+        page.gap(8).crossAlignment(Flex.CrossAlignment.STRETCH);
+        page.add(chosen);
+        page.add(Expanded.of(orders));
+        return page;
+    }
+    // #endregion
+
+    // #region guide:breadcrumbs
+    /** A place in the application, and the one it is in. */
+    record Place(String title, @Nullable Place parent) {
+
+        List<Place> path() {
+            List<Place> path = new ArrayList<>();
+            for (Place at = this; at != null; at = at.parent()) {
+                path.add(0, at);
+            }
+            return path;
+        }
+    }
+
+    static Breadcrumbs<Place> whereAmI(Consumer<Place> show) {
+        Breadcrumbs<Place> crumbs = new Breadcrumbs<>();
+        crumbs.setTextFunction(Place::title);
+        crumbs.onNavigate(place -> {
+            crumbs.setPath(place.path());   // the path is the application's to change
+            show.accept(place);
+        });
+        return crumbs;
     }
     // #endregion
 

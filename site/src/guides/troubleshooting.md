@@ -167,6 +167,9 @@ host's GPU. Windows and pictures there are drawn through ANGLE on Metal by thems
 says `ANGLE on Metal (fallback)`: a 512-pixel picture took 23.5 ms on the software renderer and takes
 1.3. `-Dlimn.backend.angle=off` keeps the software renderer.
 
+To see on your own Mac what a user with no GPU sees, start with `-Dlimn.backend.macSoftwareGl=true`:
+the windows, and what is drawn with none open, are then drawn by `Apple Software Renderer`.
+
 ## A popup opens inside the window on Linux
 
 Under Wayland, an application cannot place a window of its own at a screen position, so combo box

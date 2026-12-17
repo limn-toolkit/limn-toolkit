@@ -49,6 +49,7 @@ page of this guide that says the rest.
 | `bind`, `bindBidirectional` | no counterpart: set the value, and handle or watch the change |
 | `ObservableList` | a plain `List`, given again with `setItems`/`setRows`, or `refresh()` |
 | `Canvas` and `GraphicsContext` | a widget of your own with `onPaint(Canvas)` |
+| `snapshot`, `setCache(true)`, `PixelBuffer` | `Images.render`, or a [canvas surface](/docs/canvas-surfaces/) for a picture kept on the GPU |
 | CSS, `setStyle`, `-fx-*` | `Theme`, and a few styles per widget (`Button.Style`) |
 | FXML | no counterpart: a screen is a method that returns a widget |
 | `DropShadow` | `Elevation` |

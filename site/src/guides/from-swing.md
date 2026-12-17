@@ -44,6 +44,7 @@ page of this guide that says the rest.
 | `DocumentListener`, `ItemListener` | `onChange`, which runs for the user's changes |
 | `PropertyChangeListener` | `observeChanges`, which hears every change |
 | `paintComponent(Graphics)` | a widget of your own with `onPaint(Canvas)` |
+| `BufferedImage.createGraphics()`, `VolatileImage` | `Images.render`, or a [canvas surface](/docs/canvas-surfaces/) for a picture kept on the GPU |
 | `repaint()`, `revalidate()` | `invalidate()`, `markNeedsLayout()`; a built-in widget does both for itself |
 | look and feel, `UIManager` | `Theme` |
 | `TransferHandler` | drag and drop and the clipboard ([Drag and drop](/docs/drag-and-drop/)) |

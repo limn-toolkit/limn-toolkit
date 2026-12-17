@@ -103,4 +103,6 @@ allocate: keep the paths, the strings and the shaped text you draw in fields, an
 only when what they depend on changes. The toolkit holds its own components to that: a test
 fails if a full frame of a form at rest allocates a kilobyte. [Your own
 widgets](/docs/custom-widgets/) says which of `invalidate`, `markNeedsLayout` and
-`markNeedsLayoutInPlace` a change calls for.
+`markNeedsLayoutInPlace` a change calls for. A drawing too costly to make again whenever its widget is
+repainted, a chart of many thousands of points say, is drawn once into a
+[canvas surface](/docs/canvas-surfaces/) and shown as one rectangle.

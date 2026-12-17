@@ -9,6 +9,6 @@
     "`pnpm since:review` prints that set, and `pnpm generate` runs it. Read them, update",
     "the pages that need it, then move `contentReviewedAt` to the commit you read up to."
   ],
-  "contentReviewedAt": "460a4b848b74d62648b5ee9667cb8853bd364388",
-  "contentReviewedOn": "2026-10-25"
+  "contentReviewedAt": "c305fb9a8e39793a8fedff0ac6391e23bca81ebe",
+  "contentReviewedOn": "2026-12-17"
 }

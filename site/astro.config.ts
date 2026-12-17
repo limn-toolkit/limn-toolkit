@@ -114,6 +114,7 @@ export default defineConfig({
             { slug: "docs/images-and-media" },
             { slug: "docs/animations" },
             { slug: "docs/drawing" },
+            { slug: "docs/canvas-surfaces" },
             { slug: "docs/custom-widgets" },
           ],
         },

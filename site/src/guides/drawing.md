@@ -149,6 +149,7 @@ chart exported as a picture, or a drawing kept to show again:
 
 Each call waits for the picture to be finished and read back, a cost of its own besides the
 drawing; [On a server](/docs/printing/#on-a-server) has the numbers, and how pictures are drawn
-where there is no window at all.
+where there is no window at all. A costly drawing shown at every frame, or pictures made many times a
+second, stay on the GPU in a [canvas surface](/docs/canvas-surfaces/).
 
 {% shot drawing-text "A word stroked with a dashed line and filled through its letters, a picture of a pin stamped round a ring, and an image of twelve pixels drawn off screen and shown enlarged." %}

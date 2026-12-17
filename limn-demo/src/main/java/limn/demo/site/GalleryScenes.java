@@ -1,6 +1,7 @@
 package limn.demo.site;
 
 import limn.components.Accelerator;
+import limn.components.Breadcrumbs;
 import limn.components.Button;
 import limn.components.Tone;
 import limn.components.Checkbox;
@@ -38,6 +39,7 @@ import limn.components.MenuItem;
 import limn.components.ScrollBar;
 import limn.components.ScrollView;
 import limn.components.Separator;
+import limn.components.SelectionBar;
 import limn.components.SplitPane;
 import limn.components.ToolBar;
 import limn.components.Validation;
@@ -191,6 +193,10 @@ final class GalleryScenes {
                         GalleryScenes::popupMenu),
                 new GalleryEntry("tool-bar", "ToolBar", "gallery:tool-bar",
                         GalleryScenes::toolBar),
+                new GalleryEntry("selection-bar", "SelectionBar", "gallery:selection-bar",
+                        GalleryScenes::selectionBar),
+                new GalleryEntry("breadcrumbs", "Breadcrumbs", "gallery:breadcrumbs",
+                        GalleryScenes::breadcrumbs),
 
                 // Reached for on most screens, but not on every one.
                 new GalleryEntry("tabbed-pane", "TabbedPane", "gallery:tabbed-pane",
@@ -745,7 +751,49 @@ final class GalleryScenes {
         bar.addItem(new Button("Open").setStyle(Button.Style.SECONDARY));
         bar.addSeparator();
         bar.addItem(new Button("Save").setStyle(Button.Style.SECONDARY));
-        return scene(bar);
+        // With less room than its items need, the ones that do not fit go into a menu.
+        ToolBar narrow = new ToolBar();
+        for (String name : List.of("New", "Open", "Save", "Print")) {
+            narrow.addItem(new Button(name).setStyle(Button.Style.SECONDARY));
+        }
+        Column column = new Column();
+        column.gap(16);
+        column.add(bar);
+        column.add(new SizedBox(210, SizedBox.UNSET, narrow));
+        return scene(column);
+    }
+    // #endregion
+
+    // #region gallery:selection-bar
+    static Built selectionBar() {
+        ListView<String> files = new ListView<>(
+                name -> new Padding(limn.scene.Insets.symmetric(8, 12), new Label(name)));
+        files.setItems(List.of("Contract.pdf", "Invoice 1042.pdf", "Logo.svg", "Notes.txt"));
+        files.setSelectionMode(SelectionMode.MULTI);
+        files.setSelectedIndex(1);
+        // Shown while rows are selected, above them; what does not fit goes into its "More" menu.
+        SelectionBar bar = new SelectionBar(files);
+        bar.addAction(new Button("Share").setStyle(Button.Style.TERTIARY));
+        bar.addAction(new Button("Delete").setStyle(Button.Style.TERTIARY).setDestructive(true));
+        Column column = new Column();
+        column.gap(8).crossAlignment(Flex.CrossAlignment.STRETCH);
+        column.add(bar);
+        column.add(new SizedBox(SizedBox.UNSET, 150, files));
+        return scene(new SizedBox(420, SizedBox.UNSET, column));
+    }
+    // #endregion
+
+    // #region gallery:breadcrumbs
+    static Built breadcrumbs() {
+        List<String> path = List.of("Clients", "ACME", "Orders", "Order 1042");
+        Breadcrumbs<String> whole = new Breadcrumbs<String>().setPath(path);
+        // The same path with less room: its middle levels are in the "…" menu.
+        Breadcrumbs<String> narrow = new Breadcrumbs<String>().setPath(path);
+        Column column = new Column();
+        column.gap(16);
+        column.add(whole);
+        column.add(new SizedBox(250, SizedBox.UNSET, narrow));
+        return scene(column);
     }
     // #endregion
 
