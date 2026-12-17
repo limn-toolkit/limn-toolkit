@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -109,6 +110,43 @@ class NativeExtractionTest {
 
             System.setProperty(CACHE, cache.resolve("tmp").toString());
             assertThrows(java.io.IOException.class, this::extract, "a place the application named is the only one");
+        } finally {
+            System.setProperty("java.io.tmpdir", temporary);
+            System.setProperty("user.home", home);
+        }
+    }
+
+    /**
+     * A sandbox that lets a process map libraries and start no program answers that a library cannot be
+     * run, as a file without the permission is answered here. Only on Linux does that mean it will not
+     * load; on a Mac every library was written twice, and the first copy then loaded.
+     */
+    @Test
+    void aLibraryThatCannotBeRunIsExtractedOnceWhereItStillLoads() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                cache.getFileSystem().supportedFileAttributeViews().contains("posix"), "no such permission here");
+        String temporary = System.getProperty("java.io.tmpdir");
+        String home = System.getProperty("user.home");
+        Path own = Files.createDirectory(cache.resolve("home"));
+        System.clearProperty(CACHE);
+        System.setProperty("java.io.tmpdir", Files.createDirectory(cache.resolve("tmp")).toString());
+        System.setProperty("user.home", own.toString());
+        try {
+            org.junit.jupiter.api.Assumptions.assumeTrue(System.getenv("XDG_CACHE_HOME") == null,
+                    "the cache is not under the home here");
+            Path library = extract().resolve(NAMES.get(0));
+            assertTrue(library.startsWith(cache.resolve("tmp")), library.toString());
+            assertTrue(library.toFile().setExecutable(false, false));
+            assertTrue(NativeExtraction.loadsFrom(Platform.Os.MACOS, library));
+            assertFalse(NativeExtraction.loadsFrom(Platform.Os.LINUX, library), "as under a noexec mount");
+
+            Path again = extract();
+
+            boolean linux = Platform.current().os() == Platform.Os.LINUX;
+            assertEquals(linux, again.startsWith(own), again.toString());
+            try (var left = Files.list(own)) {
+                assertEquals(linux, left.findAny().isPresent(), "a second copy under the user's cache");
+            }
         } finally {
             System.setProperty("java.io.tmpdir", temporary);
             System.setProperty("user.home", home);

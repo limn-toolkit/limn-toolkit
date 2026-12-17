@@ -205,12 +205,17 @@ expects and writes none. Afterwards 180 of 180 started, six at once.
   again in place, and 17 of 40 starts failed, two at once, against 6 of 40 with LWJGL on its own. A
   damaged copy is replaced by one process at a time, so that a second does not take away what the
   first has just put there.
-- **Where the temporary directory cannot be written to, or is mounted `noexec`, the user's cache
-  directory is used** (`~/Library/Caches/limn`, `%LOCALAPPDATA%\limn`, `$XDG_CACHE_HOME/limn` or
+- **Where the temporary directory cannot be written to, or on Linux is mounted `noexec`, the user's
+  cache directory is used** (`~/Library/Caches/limn`, `%LOCALAPPDATA%\limn`, `$XDG_CACHE_HOME/limn` or
   `~/.cache/limn`). LWJGL falls back too, to `.lwjgl` in the working directory or the home, with the
   same race: 59 of 90 starts failed there. This holds for every payload of section 8, whose only
   answer had been to fail. 540 of 540 started, six at once, over directories damaged, read-only,
   emptied and partly emptied.
+- **Whether a file can be run is asked on Linux only.** There it says what a `noexec` mount does to
+  a library: `access` answers no, and the loader fails to map it. On a Mac it says nothing about one.
+  Measured: a library loads from an HFS+ volume mounted `noexec`, and inside a sandbox whose profile
+  grants `file-map-executable` and not `process-exec`, both of which answer no. Asked there at first,
+  it made an application in such a sandbox write every library twice and load the first copy.
 - **Not a directory to a process**, which would end the race too: each start would extract
   everything again (about 300 ms against 75) and leave four megabytes behind, which on Windows a
   process cannot delete while it has them loaded.
@@ -220,7 +225,8 @@ expects and writes none. Afterwards 180 of 180 started, six at once.
 
 `LwjglNativesTest` starts six processes at once on an empty directory, on a damaged copy and with no
 temporary directory, and one through the backend itself. Measured on a Mac; on Linux and Windows the
-code is the same and has not been run, and no `noexec` mount has been tried anywhere.
+code is the same and has not been run. On Linux a `noexec` mount was tried with `access` and the
+system's loader alone, in a container.
 
 ## 9. What this deliberately is not
 

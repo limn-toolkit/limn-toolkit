@@ -45,9 +45,9 @@ import java.util.Set;
  * and renamed into place, so two applications extracting at once is ordinary and the loser uses
  * the winner's copy.
  *
- * <p>The cache root is the temporary directory. Where nothing can be written there, or nothing run
- * from there (a {@code /tmp} mounted {@code noexec}), it is the user's own cache directory instead;
- * a root the application named is the only one tried.
+ * <p>The cache root is the temporary directory. Where nothing can be written there, or on Linux no
+ * library loaded from there (a {@code /tmp} mounted {@code noexec}), it is the user's own cache
+ * directory instead; a root the application named is the only one tried.
  */
 public final class NativeExtraction {
 
@@ -111,9 +111,7 @@ public final class NativeExtraction {
         for (Path root : cacheRoots()) {
             try {
                 Path directory = extractUnder(privateBase(root), digest, loader, resources);
-                // Linux answers no for every file of a file system mounted noexec, out of which no
-                // library loads.
-                if (Files.isExecutable(directory.resolve(resources.keySet().iterator().next()))) {
+                if (loadsFrom(Platform.current().os(), directory.resolve(resources.keySet().iterator().next()))) {
                     return directory;
                 }
                 barred = barred == null ? directory : barred;
@@ -129,6 +127,17 @@ public final class NativeExtraction {
             return barred; // no better place: the loader says what is wrong with it, if anything is
         }
         throw refused != null ? refused : new IOException("nowhere to extract to");
+    }
+
+    /**
+     * Whether a library lying at {@code file} can be loaded, as far as the system says without loading
+     * it. Linux refuses to map code out of a file system mounted {@code noexec}, and answers no there
+     * to whether any file can be run. Elsewhere that answer is about starting a program and not about
+     * loading a library: a Mac loads one from such a file system, and inside a sandbox that lets a
+     * process map libraries but start nothing, where the answer is no as well.
+     */
+    static boolean loadsFrom(Platform.Os os, Path file) {
+        return os != Platform.Os.LINUX || Files.isExecutable(file);
     }
 
     private static Path extractUnder(Path base, String digest, ClassLoader loader, Map<String, String> resources)
