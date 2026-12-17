@@ -319,7 +319,35 @@ final class GlBatch implements AutoCloseable {
     private float clip0, clip1, clip2, clip3;
     private float round0, round1, round2, round3;
 
+    /**
+     * Whether triangles are cut to what is drawn of them, the scissor or the target, before they are
+     * sent. Apple's software renderer needs it: where a triangle reaches past either, it loses, for
+     * some rectangles and always the same ones, a part of it or the whole, so that one half of a
+     * picture, or all of it, is not drawn. Of 20 000 triangles under random scissors 638 lost a part,
+     * of 4 001 in a target the size of the rectangle 236, and none of either once cut here. OpenGL's
+     * own clip planes lose none either, but open gaps a pixel wide between triangles that share an
+     * edge. No other renderer is known to need it, and none is sent anything different.
+     */
+    final boolean cutsTriangles;
+    private TriangleCut mainCut;
+    private TriangleCut flatCut;
+    private TriangleCut compositeCut;
+    /** What the queued geometry becomes once cut, each taking the other's place at a flush. */
+    private IntBuffer cutIndices;
+    private FloatBuffer cutFlatVertices;
+    private FloatBuffer cutCompositeVertices;
+
     GlBatch() {
+        cutsTriangles = GraphicsProbe.isAppleSoftwareRenderer(Gl.glGetString(org.lwjgl.opengl.GL33C.GL_RENDERER));
+        if (cutsTriangles) {
+            mainCut = new TriangleCut(VERTEX_FLOATS, -1);
+            flatCut = new TriangleCut(FLAT_VERTEX_FLOATS, -1);
+            compositeCut = new TriangleCut(COMPOSITE_VERTEX_FLOATS, 3);
+            cutIndices = MemoryUtil.memAllocInt(INITIAL_INDICES);
+            cutFlatVertices = MemoryUtil.memAllocFloat(flatVertices.capacity());
+            cutCompositeVertices = MemoryUtil.memAllocFloat((MAX_COMPOSITE_CORNERS - 2)
+                    * 3 * (TriangleCut.MAX_CORNERS - 2) * COMPOSITE_VERTEX_FLOATS);
+        }
         program = new MainProgram(ALL_PARTS);
         vao = glGenVertexArrays();
         vbo = glGenBuffers();
@@ -423,7 +451,7 @@ final class GlBatch implements AutoCloseable {
         drawCalls = 0;
         targetCopies = 0;
         maskTexture = 0;
-        paintTexture = 0;
+        resetTexture(); // what the last frame drew with may have been deleted since, or be this one's target
         rule = GlBlend.RULE_NONE;
         scissorEnabled = false; // per-frame: partial rendering re-hints each frame
     }
@@ -780,6 +808,9 @@ final class GlBatch implements AutoCloseable {
     }
 
     private void drawRange(boolean indexed, int first, int count) {
+        if (count == 0) {
+            return; // all of it cut away
+        }
         if (indexed) {
             glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, (long) first * Integer.BYTES);
         } else {
@@ -1320,8 +1351,8 @@ final class GlBatch implements AutoCloseable {
         }
         if (clip == null) {
             usePlainComposite(alpha);
-            glDrawArrays(GL_TRIANGLES, 0, compositeCount);
-            drawCalls++;
+            drawRange(false, 0, cutsTriangles ? cutComposite(cutLeft(), cutBottom(), cutRight(), cutTop())
+                    : compositeCount);
         } else if (!(clip.radius > 0) && !offTheGrid(clip)) {
             usePlainComposite(alpha);
             drawIn(Math.round(clip.x0), Math.round(clip.y0), Math.round(clip.x1), Math.round(clip.y1));
@@ -1428,8 +1459,7 @@ final class GlBatch implements AutoCloseable {
         }
         glEnable(GL_SCISSOR_TEST);
         glScissor(left, bottom, right - left, top - bottom);
-        glDrawArrays(GL_TRIANGLES, 0, compositeCount);
-        drawCalls++;
+        drawRange(false, 0, cutsTriangles ? cutComposite(left, bottom, right, top) : compositeCount);
     }
 
     private void cornerVertex(float[] corners, float[] uvs, int i) {
@@ -1447,10 +1477,13 @@ final class GlBatch implements AutoCloseable {
     }
 
     private void flushMain() {
-        int indexCount = indices.position();
-        if (indexCount == 0) {
+        if (indices.position() == 0) {
             return;
         }
+        if (cutsTriangles) {
+            cutMain();
+        }
+        int indexCount = indices.position();
         vertices.flip();
         indices.flip();
 
@@ -1489,8 +1522,7 @@ final class GlBatch implements AutoCloseable {
         } else if (byRuns()) {
             drawInTwoPasses(true, indexCount);
         } else {
-            glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, 0);
-            drawCalls++;
+            drawRange(true, 0, indexCount);
         }
         glBindVertexArray(0);
         if (paintTexture != 0) {
@@ -1548,6 +1580,9 @@ final class GlBatch implements AutoCloseable {
         if (flatVertexCount == 0) {
             return;
         }
+        if (cutsTriangles) {
+            cutFlat();
+        }
         flatVertices.flip();
         glBindVertexArray(flatVao);
         glBindBuffer(GL_ARRAY_BUFFER, flatVbo);
@@ -1559,12 +1594,124 @@ final class GlBatch implements AutoCloseable {
         if (byRuns()) {
             drawInTwoPasses(false, flatVertexCount);
         } else {
-            glDrawArrays(GL_TRIANGLES, 0, flatVertexCount);
-            drawCalls++;
+            drawRange(false, 0, flatVertexCount);
         }
         glBindVertexArray(0);
         flatVertices.clear();
         flatVertexCount = 0;
+    }
+
+    // What is drawn of the target, in its own pixels as GL counts them from the bottom-left corner: the
+    // damage scissor while the window is the target, else all of it.
+    private int cutLeft() {
+        return scissorEnabled && !inLayer ? Math.max(scissorX, 0) : 0;
+    }
+
+    private int cutBottom() {
+        return scissorEnabled && !inLayer ? Math.max(scissorY, 0) : 0;
+    }
+
+    private int cutRight() {
+        return scissorEnabled && !inLayer ? Math.min(scissorX + scissorW, targetWidth) : targetWidth;
+    }
+
+    private int cutTop() {
+        return scissorEnabled && !inLayer ? Math.min(scissorY + scissorH, targetHeight) : targetHeight;
+    }
+
+    /** Sets a cut to a rectangle given as above, in the device pixels the vertices are in. */
+    private void cutTo(TriangleCut cut, int left, int bottom, int right, int top) {
+        cut.to(targetX + left, targetY + targetHeight - top, targetX + right, targetY + targetHeight - bottom);
+    }
+
+    /** Cuts the triangles queued for the canvas program, and moves the records to where each primitive's start now. */
+    private void cutMain() {
+        cutTo(mainCut, cutLeft(), cutBottom(), cutRight(), cutTop());
+        int total = indices.position();
+        int record = 0;
+        cutIndices.clear();
+        for (int i = 0; i < total; i += 3) {
+            while (record < twoPassCount && twoPassStart[record] <= i) {
+                twoPassStart[record++] = cutIndices.position();
+            }
+            int a = indices.get(i);
+            int b = indices.get(i + 1);
+            int c = indices.get(i + 2);
+            if (cutIndices.remaining() < 3 * (TriangleCut.MAX_CORNERS - 2)) {
+                cutIndices = MemoryUtil.memRealloc(cutIndices, cutIndices.capacity() * 2);
+            }
+            int corners = mainCut.cut(vertices, a, b, c);
+            if (corners < 0) {
+                cutIndices.put(a).put(b).put(c);
+                continue;
+            }
+            if (vertices.remaining() < corners * VERTEX_FLOATS) {
+                vertices = MemoryUtil.memRealloc(vertices, vertices.capacity() * 2);
+            }
+            for (int corner = 0; corner < corners; corner++) {
+                mainCut.put(corner, vertices);
+            }
+            for (int corner = 2; corner < corners; corner++) {
+                cutIndices.put(vertexCount).put(vertexCount + corner - 1).put(vertexCount + corner);
+            }
+            vertexCount += corners;
+        }
+        while (record < twoPassCount) {
+            twoPassStart[record++] = cutIndices.position();
+        }
+        IntBuffer uncut = indices;
+        indices = cutIndices;
+        cutIndices = uncut;
+    }
+
+    /** {@link #cutMain} for the flat program's triangles, which have no indices. */
+    private void cutFlat() {
+        cutTo(flatCut, cutLeft(), cutBottom(), cutRight(), cutTop());
+        int record = 0;
+        cutFlatVertices.clear();
+        for (int i = 0; i < flatVertexCount; i += 3) {
+            while (record < twoPassCount && twoPassStart[record] <= i) {
+                twoPassStart[record++] = cutFlatVertices.position() / FLAT_VERTEX_FLOATS;
+            }
+            if (cutFlatVertices.remaining() < 3 * (TriangleCut.MAX_CORNERS - 2) * FLAT_VERTEX_FLOATS) {
+                cutFlatVertices = MemoryUtil.memRealloc(cutFlatVertices, cutFlatVertices.capacity() * 2);
+            }
+            putTriangles(flatCut, flatVertices, i, cutFlatVertices);
+        }
+        flatVertexCount = cutFlatVertices.position() / FLAT_VERTEX_FLOATS;
+        while (record < twoPassCount) {
+            twoPassStart[record++] = flatVertexCount;
+        }
+        FloatBuffer uncut = flatVertices;
+        flatVertices = cutFlatVertices;
+        cutFlatVertices = uncut;
+    }
+
+    /**
+     * Sends the composite's triangles cut to a rectangle, in place of the ones sent whole; its buffer
+     * is the one bound. Every piece cuts the whole composite again.
+     *
+     * @return how many vertices there are to draw
+     */
+    private int cutComposite(int left, int bottom, int right, int top) {
+        cutTo(compositeCut, left, bottom, right, top);
+        cutCompositeVertices.clear();
+        for (int i = 0; i < compositeCount; i += 3) {
+            putTriangles(compositeCut, compositeVertices, i, cutCompositeVertices);
+        }
+        cutCompositeVertices.flip();
+        glBufferData(GL_ARRAY_BUFFER, cutCompositeVertices, GL_STREAM_DRAW);
+        return cutCompositeVertices.limit() / COMPOSITE_VERTEX_FLOATS;
+    }
+
+    /** Appends what is left of the triangle at vertex {@code first}, as triangles fanned from its first corner. */
+    private static void putTriangles(TriangleCut cut, FloatBuffer from, int first, FloatBuffer out) {
+        int corners = cut.cut(from, first, first + 1, first + 2);
+        for (int corner = 2; corner < (corners < 0 ? 3 : corners); corner++) {
+            cut.put(0, out);
+            cut.put(corner - 1, out);
+            cut.put(corner, out);
+        }
     }
 
     /** Blend, depth, culling and the damage scissor: what both programs draw under. */
@@ -1601,6 +1748,9 @@ final class GlBatch implements AutoCloseable {
         MemoryUtil.memFree(vertices);
         MemoryUtil.memFree(indices);
         MemoryUtil.memFree(flatVertices);
+        MemoryUtil.memFree(cutIndices); // freeing null does nothing
+        MemoryUtil.memFree(cutFlatVertices);
+        MemoryUtil.memFree(cutCompositeVertices);
     }
 
     @Override
@@ -1628,5 +1778,8 @@ final class GlBatch implements AutoCloseable {
         MemoryUtil.memFree(vertices);
         MemoryUtil.memFree(indices);
         MemoryUtil.memFree(flatVertices);
+        MemoryUtil.memFree(cutIndices); // freeing null does nothing
+        MemoryUtil.memFree(cutFlatVertices);
+        MemoryUtil.memFree(cutCompositeVertices);
     }
 }

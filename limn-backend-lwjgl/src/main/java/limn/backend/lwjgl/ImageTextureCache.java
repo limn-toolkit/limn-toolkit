@@ -85,18 +85,7 @@ final class ImageTextureCache implements AutoCloseable {
             // into edge samples (color halos: Noto emoji PNGs, for example,
             // carry a mid-green in their alpha=0 palette entry). Mipmaps kill
             // the shimmer of large strikes minified to text sizes.
-            for (int i = 0; i < rgba.length; i += 4) {
-                int a = rgba[i + 3] & 0xFF;
-                if (a == 0xFF) {
-                    buffer.put(rgba[i]).put(rgba[i + 1]).put(rgba[i + 2]);
-                } else {
-                    buffer.put((byte) (((rgba[i] & 0xFF) * a + 127) / 255));
-                    buffer.put((byte) (((rgba[i + 1] & 0xFF) * a + 127) / 255));
-                    buffer.put((byte) (((rgba[i + 2] & 0xFF) * a + 127) / 255));
-                }
-                buffer.put(rgba[i + 3]);
-            }
-            buffer.flip();
+            premultiplied(rgba, buffer);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, image.width(), image.height(), 0,
                     GL_RGBA, GL_UNSIGNED_BYTE, buffer);
             glGenerateMipmap(GL_TEXTURE_2D);
@@ -106,6 +95,39 @@ final class ImageTextureCache implements AutoCloseable {
         residency.admit(image, new Entry(texture),
                 TextureResidency.mipmappedRgba8Bytes(image.width(), image.height()));
         return texture;
+    }
+
+    /**
+     * {@code PREMULTIPLY[a << 8 | c]}: straight channel {@code c} under alpha {@code a},
+     * premultiplied and rounded, {@code (c * a + 127) / 255}. 64 KiB, made once.
+     */
+    private static final byte[] PREMULTIPLY = new byte[256 * 256];
+
+    static {
+        for (int a = 0; a < 256; a++) {
+            for (int c = 0; c < 256; c++) {
+                PREMULTIPLY[a << 8 | c] = (byte) ((c * a + 127) / 255);
+            }
+        }
+    }
+
+    /**
+     * Writes {@code rgba}, straight alpha, into {@code buffer} premultiplied, from index 0, leaving
+     * its position at 0: the pixels are moved whole, which is the whole of an opaque picture, and
+     * only the rest are multiplied, by table.
+     */
+    static void premultiplied(byte[] rgba, ByteBuffer buffer) {
+        buffer.put(0, rgba);
+        for (int i = 0; i < rgba.length; i += 4) {
+            int a = rgba[i + 3] & 0xFF;
+            if (a == 0xFF) {
+                continue;
+            }
+            int table = a << 8;
+            buffer.put(i, PREMULTIPLY[table | rgba[i] & 0xFF]);
+            buffer.put(i + 1, PREMULTIPLY[table | rgba[i + 1] & 0xFF]);
+            buffer.put(i + 2, PREMULTIPLY[table | rgba[i + 2] & 0xFF]);
+        }
     }
 
     /**

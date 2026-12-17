@@ -56,7 +56,8 @@ OSMesa is installed on none of them. Not measured: macOS with no user session at
   context the backend owns, on the same profile as the windows.
 - **The backend's own context** (`OffscreenContext`), made on the first picture no window can draw
   and kept until the backend stops, with a canvas of its own:
-  - macOS: CGL, accelerated, else Apple's software renderer by its id;
+  - macOS: CGL, accelerated, else Apple's software renderer by its id, and that one alone under
+    `limn.backend.macSoftwareGl` (from 2026-12-16), which until then only the windows followed;
   - Linux: a hidden window of the windowing library, which with no display runs on its null platform
     and asks EGL for an OpenGL 3.3 core context;
   - Windows: a hidden window's OpenGL context where the process draws with the system's OpenGL;
@@ -137,3 +138,81 @@ two processors, every answer was a PNG, about 80 a second, the slowest in 0.3 s;
   thread's EGL state first did not help; keeping the library loaded did, each time, so the backend
   keeps it (`RTLD_NODELETE`) to the process's end. `System.exit`, which the test's own child used,
   ends the process before that thread and hid it; the child now returns from `main`.
+
+## Amendment (2026-12-16): a picture at its own size, and where a processor's time goes
+
+**A picture drawn one texel to a pixel was not exact on Apple's software renderer.** It interpolates
+the texture coordinate across a triangle with an error that grows with the quad, and linear sampling
+blends that much of the neighbour in. Noise of 0 and 255 drawn 1:1 was up to 1 level off at
+1280 x 720, 16 at 1920 x 1080 and 52 at 3840 x 2160, and exact on OpenGL over Metal and on ANGLE. The
+canvas shader now works the coordinate out from the fragment's own pixel for a quad on the pixel grid,
+and the three are exact at every size tried. A quad off the grid keeps the interpolated coordinate, and so do a mirrored
+one and a shape filled with an `ImagePaint`. A layer's picture is sampled by the nearest texel and had
+the fault only far past any screen: one of 7380 x 4120 takes some texels from the one beside.
+
+**The first drawing with a program may round differently there.** A screen of text drawn nine times
+was the same every time but the first, where 3 bytes of 8 294 400 were one level away, whether
+it went into a picture or a surface. With the program let go after a second idle and compiled again,
+the same 3 bytes came back for one drawing. Nothing is done about it: a comparison on that renderer
+allows a level, or draws once before it compares.
+
+**Shadows are most of what a screen of glass costs a processor.** 24 translucent tiles with shadows
+(blur 44, 60 for the one chosen) over three wide radial gradients, 1920 x 1080 at scale 1.5, the
+choice moving to the next tile; medians of 11 on an M5 Max, in milliseconds, read back included:
+
+| Apple's software renderer | Whole | Repainted |
+| --- | --- | --- |
+| As it is | 719 | 214 |
+| Background kept in a `CanvasSurface` | 638 | 183 |
+| Shadows kept in two `CanvasSurface`s | 464 | 143 |
+| Both kept | 383 | 117 |
+| No shadows | 230 | 70 |
+
+The shader evaluates an error function at every pixel of the shadow's quad, the ones inside the shape
+included. Kept as pictures the shadows were 3 levels from the drawn ones at most. On the GPU every row
+is 1 to 3 ms. The toolkit keeping shadows by itself where a processor draws is not built.
+
+**It also loses triangles that reach past what is drawn.** A scissor, or the edge of the target, cuts
+them wrong for some rectangles, the same ones at every try: one of a quad's two halves is missing along
+the rectangle's diagonal, or both are. It shows as what was there before, in a frame drawn in part over
+the last one and in a layer, whose picture is the size of its part. It happens with two triangles and a
+plain colour in OpenGL alone, with no Limn in the process (Apple Software Renderer 4.1 APPLE-24.0.2,
+macOS 27, M5 Max), and no order of the vertices avoids it. Random triangles and rectangles, counted
+where more than an edge's pixels were wrong:
+
+| How they are cut | Under a scissor, of 20 000 | In a target the size of the rectangle, of 4 001 | Gaps between pieces that touch, of 6 000 |
+| --- | --- | --- | --- |
+| By the renderer | 638 | 236 | 6 |
+| By four clip planes | 0 | 0 | 21 |
+| On the processor, before they are sent | 0 | 0 | 0 |
+
+A viewport in the scissor's place lost none inside a larger target and as many as before in one its own
+size, so it does not serve a layer. The clip planes lost none either, and left out a pixel where two
+pieces of a shape meet. So the canvas cuts its triangles itself there (`TriangleCut`), each shared edge
+at the same points for both its triangles; on any other renderer it sends what it always did. Of 400
+parts of a frame drawn again and compared with the whole, a layer went from 37 wrong to none and a
+rounded rectangle from 400 wrong by up to 3 levels to none, in the same time. A circle's edge is still up
+to 5 levels from the whole frame's in about one part in five, as it was before.
+
+**3D lost more, since a mesh reaches past its view as a matter of course.** 300 views there against the
+same ones on the GPU, 50 of each kind, counted where more than a two-hundredth of the picture was
+missing inside a surface:
+
+| View | As the renderer cuts | Cut first |
+| --- | --- | --- |
+| A floor of 200 x 200 from above | 41 | 0 |
+| The same toward the horizon | 40 | 0 |
+| A room from inside | 35 | 0 |
+| A sphere past every edge | 3 | 0 |
+| Twelve objects, a wall and their shadows | 35 | 0 |
+
+The 3D context now cuts a mesh whose box is not inside the view (`MeshCutter`), and inside the light's
+for the shadow map: in the mesh's own space, at every draw, sending the vertices used and no others. The
+shader works the new corners' positions out again, and one that rounded to a millionth past the edge lost
+its triangle as before, so the cut is made inside the edge by what the sum can round. With that none was
+lost in 4 000 views with floors of 200 to 20 000, and the most missing inside a surface was 2 pixels. A
+thousand units from the origin, with the eye almost touching an object, the cut shows as up to two
+pixels missing at the picture's edge.
+
+Not covered: a mesh with a `Material.Raw`, whose own vertex shader may put a vertex anywhere, so nothing
+outside it can tell which triangles are in the view. Lines were never lost.

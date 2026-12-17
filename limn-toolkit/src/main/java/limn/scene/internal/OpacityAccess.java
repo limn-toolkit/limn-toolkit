@@ -44,12 +44,6 @@ public final class OpacityAccess {
          * @param onArrive run when it arrives, or null
          */
         void fadeTo(Widget<?> widget, float target, double seconds, @Nullable Runnable onArrive);
-
-        /**
-         * @param child a widget
-         * @return how far it declares it paints past its box, its protected {@code paintOutset()}
-         */
-        float paintOutsetOf(Widget<?> child);
     }
 
     private static volatile Hook hook;
@@ -109,13 +103,5 @@ public final class OpacityAccess {
      */
     public static void fadeTo(Widget<?> widget, float target, double seconds, @Nullable Runnable onArrive) {
         hook.fadeTo(widget, target, seconds, onArrive);
-    }
-
-    /**
-     * @param child a widget
-     * @return how far it declares it paints past its box
-     */
-    public static float paintOutsetOf(Widget<?> child) {
-        return hook.paintOutsetOf(child);
     }
 }

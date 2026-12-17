@@ -446,7 +446,7 @@ final class FontStore implements AutoCloseable {
         java.util.concurrent.atomic.AtomicBoolean claimed = new java.util.concurrent.atomic.AtomicBoolean();
         Runnable parse = () -> {
             try {
-                parsed.complete(parseHeavyFallbacks());
+                parsed.complete(heavyFallbacks.get());
             } catch (RuntimeException | Error e) {
                 parsed.completeExceptionally(e);
             }
@@ -488,7 +488,11 @@ final class FontStore implements AutoCloseable {
      * window's next frame heals. UI thread; at most once a process does this wait, and it is the
      * parse's own time, a few hundred milliseconds.
      *
-     * @return whether faces were folded in, so that what was drawn before is to be drawn again
+     * @return whether faces were folded in, so that what was drawn before is to be drawn again. Not
+     *         when none came, where the packages that carry them are not on the class path: another
+     *         drawing would be the same picture, and a scene in it, which has told of its change in
+     *         the first, would say of the second that nothing changed. When some came, the
+     *         catalog's change has every scene laid out again, and it says everything did
      */
     boolean settleNow() {
         java.util.concurrent.CompletableFuture<Void> done = heavyFallbacksDone;
@@ -510,26 +514,42 @@ final class FontStore implements AutoCloseable {
         }
         landingHeavyFallbacks = true;
         try {
-            landHeavyFallbacks(loaded, failed);
+            return landHeavyFallbacks(loaded, failed);
         } finally {
             landingHeavyFallbacks = false;
             done.complete(null);
         }
-        return failed == null;
     }
 
-    private void landHeavyFallbacks(HeavyFallbacks loaded, Throwable failed) {
+    /** What reads the fallbacks, on a worker; a test's stands in for a class path without them. */
+    java.util.function.Supplier<HeavyFallbacks> heavyFallbacks = FontStore::parseHeavyFallbacks;
+
+    /** @return whether any face was added */
+    private boolean landHeavyFallbacks(HeavyFallbacks loaded, Throwable failed) {
         if (failed != null) {
             // Without this the exception ends inside a future nobody observes, and the only
             // symptom is CJK text rendering as boxes for the rest of the process.
             LOG.log(Level.WARNING,
                     "fallback fonts failed to load; CJK and emoji stay .notdef", failed);
-            return;
+            return false;
         }
-        if (installHeavyFallbacks(loaded)) {
-            catalogChanged.run();
-            LOG.log(Level.INFO, "fallback fonts installed (background load, on first need)");
+        if (!installHeavyFallbacks(loaded)) {
+            return false;
         }
+        landings++;
+        catalogChanged.run();
+        LOG.log(Level.INFO, "fallback fonts installed (background load, on first need)");
+        return true;
+    }
+
+    private int landings;
+
+    /**
+     * @return how many times fallback faces have been folded in: a picture whose drawing this changed
+     *         across, whoever settled them, may hold {@code .notdef} boxes and is to be drawn again
+     */
+    int landings() {
+        return landings;
     }
 
     /**

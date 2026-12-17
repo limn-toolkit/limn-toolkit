@@ -93,6 +93,26 @@ class FontStoreLazyTest {
     }
 
     @Test
+    void settlingWhereNoFaceIsToBeHadAsksForNoSecondDrawing() {
+        try (FontStore store = new FontStore()) {
+            int[] notified = {0};
+            store.setCatalogChangedNotifier(() -> notified[0]++);
+            store.heavyFallbacks = () -> new FontStore.HeavyFallbacks(null, java.util.List.of(), null);
+            store.measure(Font.of(14), "\u4f60\u597d");
+            assertFalse(store.settleNow(), "nothing came: the boxes would be drawn again");
+            assertEquals(0, notified[0]);
+            assertTrue(store.whenSettled().toCompletableFuture().isDone(), "and nothing is waited for");
+        }
+        try (FontStore store = new FontStore()) {
+            store.heavyFallbacks = () -> {
+                throw new IllegalStateException("unreadable");
+            };
+            store.measure(Font.of(14), "\u4f60\u597d");
+            assertFalse(store.settleNow(), "nor when they cannot be read");
+        }
+    }
+
+    @Test
     void aPictureDrawnFromInsideTheLandingDoesNotLandTheFacesAgain() {
         Assumptions.assumeTrue(FontStore.parseHeavyFallbacks().cjk() != null, "Noto CJK not bundled on this machine");
         try (FontStore store = new FontStore()) {

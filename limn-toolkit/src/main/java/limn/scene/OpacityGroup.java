@@ -81,7 +81,7 @@ final class OpacityGroup {
     /** The container's {@code setOpacity}: see its Javadoc for the rules this keeps. */
     void set(float opacity) {
         Ui.checkUiThread();
-        Widget.checkNotPainting(Change.Aspect.OPACITY);
+        owner.checkNotPainting(Change.Aspect.OPACITY);
         float clamped = checked(opacity);
         supersede();
         if (clamped != value) {
@@ -93,7 +93,7 @@ final class OpacityGroup {
     /** The container's {@code fadeTo}: see its Javadoc for the rules this keeps. */
     void fadeTo(float target, double seconds, @Nullable Runnable onArrive) {
         Ui.checkUiThread();
-        Widget.checkNotPainting(Change.Aspect.OPACITY);
+        owner.checkNotPainting(Change.Aspect.OPACITY);
         float clamped = checked(target);
         if (!(seconds >= 0) || Double.isInfinite(seconds)) {
             // Finite, as a transform's motions are: a fade of infinite length would never arrive,
@@ -104,7 +104,7 @@ final class OpacityGroup {
         supersede();
         Scene ticking = owner.scene();
         double length = SystemPreferences.current().reduceMotion() ? 0 : seconds;
-        if (length <= 0 || ticking == null || ticking.window() == null || clamped == value) {
+        if (length <= 0 || ticking == null || !ticking.hasFrames() || clamped == value) {
             if (clamped != value) {
                 move(clamped);
                 owner.notifyChange(Change.of(Change.Aspect.OPACITY, Change.Origin.CODE));

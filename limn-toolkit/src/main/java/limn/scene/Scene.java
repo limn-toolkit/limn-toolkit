@@ -28,8 +28,12 @@ import org.jspecify.annotations.Nullable;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import limn.backend.spi.WindowPeer;
@@ -311,17 +315,25 @@ public final class Scene {
         // ComboBox popup scene, a Dialog's modal scene between construction and bind)
         // would otherwise never hear a global font or control-size change, and because
         // layoutPass early-returns on !layoutDirty at an unchanged size, nothing would
-        // re-measure. Registration is idempotent, so bind()'s repair is harmless.
+        // re-measure.
+        hearTheProcessAxes();
+        // A root taken from another scene mid-fade: once this one is whole. Nothing above runs the
+        // application's code, so nothing between can drop these.
+        Widget.runSettled(settled);
+        HandlerFailures.rethrow(failed); // what a popup's handler threw as it closed, this scene complete
+    }
+
+    /**
+     * Subscribes this scene to what it answers of the whole process: as it is made, and as it is
+     * bound again after its window closed, which let go of it.
+     */
+    private void hearTheProcessAxes() {
         metricsListener.armed(
                 limn.graphics.Fonts.observeChanges(metricsListener),
                 ControlSize.observeChanges(metricsListener),
                 LayoutDirection.observeChanges(metricsListener),
                 limn.i18n.I18n.observeChanges(metricsListener));
         paletteListener.armed(limn.scene.internal.SceneBackground.observeChanges(paletteListener));
-        // A root taken from another scene mid-fade: once this one is whole. Nothing above runs the
-        // application's code, so nothing between can drop these.
-        Widget.runSettled(settled);
-        HandlerFailures.rethrow(failed); // what a popup's handler threw as it closed, this scene complete
     }
 
     private limn.graphics.TextRuler textRuler;
@@ -432,6 +444,7 @@ public final class Scene {
     private void repaintForThePalette() {
         if (!Ui.isInstalled()) {
             fullDamagePending = true;
+            reachesUnsettled = true;
             return;
         }
         requestRender();
@@ -491,6 +504,9 @@ public final class Scene {
             // Bound again after its window closed: the tree that close took out comes back, but
             // not an overlay another scene, or a container, took meanwhile, which is the taker's.
             detachedByClose = false;
+            hearTheProcessAxes();
+            markEveryLayerForMeasure(); // whatever changed while it heard nothing
+            fullDamagePending = true;
             if (locale != null) {
                 limn.i18n.I18n.retainLocale(locale);
             }
@@ -561,13 +577,18 @@ public final class Scene {
         firstStopOnReturn.remove(overlay);
     }
 
-    /** The scenes bound to a window that is open, which a change of the system's underlines repaints. */
-    private static final java.util.Set<Scene> BOUND_SCENES =
+    /**
+     * The scenes being shown, which a change of the system's underlines repaints: bound to a window
+     * that is open, or in none and drawn by their owner, from their first frame.
+     */
+    private static final java.util.Set<Scene> SHOWN_SCENES =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     /** The one subscription to the system's preferences, made at the first bind and kept. */
     private static @Nullable Subscription underlinesWatch;
     /** Whether the system asked for access letters drawn at all times, as last heard. */
     private static boolean underlinesWere;
+    /** Whether this scene is one of {@link #SHOWN_SCENES}. */
+    private boolean underlinesWatched;
 
     /**
      * Repaints {@code scene}'s letters when the system's "underline access keys" setting changes
@@ -576,7 +597,8 @@ public final class Scene {
      * each happened to be drawn again.
      */
     private static void watchUnderlines(Scene scene) {
-        BOUND_SCENES.add(scene);
+        scene.underlinesWatched = true;
+        SHOWN_SCENES.add(scene);
         if (underlinesWatch == null) {
             underlinesWere = SystemPreferences.current().underlineAccessKeys();
             underlinesWatch = SystemPreferences.observeChanges(() -> {
@@ -585,7 +607,7 @@ public final class Scene {
                     return;
                 }
                 underlinesWere = now;
-                for (Scene each : new ArrayList<>(BOUND_SCENES)) {
+                for (Scene each : new ArrayList<>(SHOWN_SCENES)) {
                     if (!each.accessLettersShown) { // Alt held: they are drawn, and stay
                         each.repaintAccessLetters();
                     }
@@ -1628,11 +1650,17 @@ public final class Scene {
      * to the background of the palette in effect and follows it when the palette switches, in
      * every window, those opened after the switch included.
      *
+     * <p>Another colour than the one in effect repaints the whole scene.
+     *
      * @param color the colour to clear to, or {@code null} to follow the palette again
      */
     public void setBackground(@Nullable Color color) {
         Ui.checkUiThread();
+        Color before = background();
         this.background = color;
+        if (!before.equals(background())) {
+            requestRender();
+        }
     }
 
     /**
@@ -1667,6 +1695,17 @@ public final class Scene {
     private boolean partialRendering = true; // ADR 043: repaint what changed, name every exception
     private boolean damageDebug;
     private boolean fullDamagePending = true; // first frame paints everything
+    /**
+     * Whether something no widget announced may have changed how far widgets paint past their boxes,
+     * a palette with larger shadows: what each layout holds of its children's reach
+     * ({@link Widget#paintReach()}) is worked out again before the next frame paints.
+     */
+    private boolean reachesUnsettled;
+    /**
+     * The widgets whose farthest child came closer since the last frame, whose reach is worked out
+     * again once the next has repainted where that child was; see {@link Widget#settleReachUpwards}.
+     */
+    private final List<Widget<?>> reachesToLower = new ArrayList<>();
     // Damage is a SMALL LIST of rects, not one bounding box: a progress bar
     // animating at the top and a status footer at the bottom must not conspire
     // to repaint everything between them. Rects whose union wastes little area
@@ -1800,8 +1839,118 @@ public final class Scene {
     public void requestRender() {
         Ui.checkUiThread();
         fullDamagePending = true;
+        reachesUnsettled = true;
         markAccessibleNodesDirty();
-        renderRequester.run();
+        scheduleFrame();
+    }
+
+    // -------------------------------------------------------------- a scene drawn by its owner
+    // A window asks for nothing here: it hears every request through renderRequester, and what a
+    // frame changed goes no further than its own back buffers.
+
+    /** Whether a frame was asked for since the last one began; a scene never drawn owes its first. */
+    private boolean frameRequested = true;
+    private @Nullable Runnable frameRequestHandler;
+    /** What the last content frame changed; whole before the first, and after one that threw. */
+    private final DamageRects lastDamage = new DamageRects(MAX_DAMAGE_RECTS, true);
+
+    /**
+     * Says when this scene wants to be drawn, for a scene in no window, whose frames are drawn by
+     * whoever calls {@link #renderFrame(Canvas, boolean, float, int)}: into a
+     * {@link limn.graphics.CanvasSurface}, a picture, a stream. A window asks for its scene's
+     * frames by itself and needs none of this.
+     *
+     * <p>Told once when the first thing asks for a frame, and not again until a frame has been
+     * drawn: an {@link Widget#invalidate()}, a {@link #requestRender()} or {@link #damage}, a layout
+     * owed, an animation or {@link Ticker} with more to run, a palette or a language that changed. A
+     * scene where nothing moves says nothing. A frame already owed as the handler is set, which a
+     * scene never drawn always owes, is told at once.
+     *
+     * <p><b>The handler only takes note</b>, and the frame is drawn later: it runs inside whatever
+     * asked, which may be a widget halfway through changing, a layout or another frame of this
+     * scene. Set a flag a timer reads, or post the frame with {@link Ui#post}; the pace is the
+     * caller's, and {@link #isFrameRequested()} answers the same question when asked.
+     *
+     * <p>A frame can turn out to change nothing, the one after an animation's last step for
+     * instance: {@link #lastFrameDamage()} says so.
+     *
+     * <p><b>A handler is also what tells the scene that its frames are drawn</b>: with one, a fade
+     * or a slide asked for in it moves a step a frame, and without one, in no window, it goes
+     * straight to its end. Not for a scene whose window closed: its widgets left it with the window,
+     * and it has none to ask for a frame until it is bound again.
+     *
+     * @param handler told that a frame is wanted, on the UI thread; {@code null} for none. One at a
+     *                time: a second replaces the first
+     */
+    public void onFrameRequested(@Nullable Runnable handler) {
+        Ui.checkUiThread();
+        frameRequestHandler = handler;
+        if (frameRequested) {
+            tellFrameRequested();
+        }
+    }
+
+    /**
+     * Whether a frame is owed: asked before one is drawn, whether there is anything to draw; asked
+     * after it, whether another will follow, as it does while an animation runs. See
+     * {@link #onFrameRequested}.
+     *
+     * <p>A {@link Ticker} that goes on returning {@code true} is an animation that never ends,
+     * whether or not it changes anything: with one, the answer is always yes. Work to be done now
+     * and then belongs on {@link Ui#postDelayed}, or wherever the news of it arrives.
+     */
+    public boolean isFrameRequested() {
+        return frameRequested;
+    }
+
+    /**
+     * What the last frame changed from the one before it, whichever surface and
+     * {@code bufferAge} it was drawn with: a frame drawn whole into a cleared canvas still reports
+     * only what moved. Read after {@code renderFrame} returns; a re-present, which draws the same
+     * frame again, leaves the answer as it was.
+     *
+     * <p>It is about the scene and not about a picture: a surface that missed a frame, or never had
+     * one, or is drawn at another scale than the last, needs the whole scene whatever this says. It
+     * covers what the scene draws, so what an application draws itself on the same canvas is in it
+     * only when declared with {@link #damage}.
+     *
+     * <p>The whole scene before the first frame, after a layout pass or a {@link #requestRender()},
+     * after a frame that threw, and after every frame with {@link #setPartialRendering} off, where
+     * nothing finer is kept.
+     */
+    public FrameDamage lastFrameDamage() {
+        // Made when asked: most scenes are never asked, and a frame allocates nothing.
+        if (lastDamage.isWhole()) {
+            return FrameDamage.WHOLE;
+        }
+        return lastDamage.isEmpty() ? FrameDamage.NOTHING : new FrameDamage(false, lastDamage.toList());
+    }
+
+    /** See {@link #reachesToLower}. */
+    void settleReachAfterTheFrame(Widget<?> widget) {
+        if (!reachesToLower.contains(widget)) {
+            reachesToLower.add(widget);
+        }
+    }
+
+    /**
+     * Whether something draws this scene's frames, so that a motion asked for in it is stepped: the
+     * window it is bound to, or an owner that asked to be told of them.
+     */
+    boolean hasFrames() {
+        return window != null || frameRequestHandler != null;
+    }
+
+    private void tellFrameRequested() {
+        Runnable handler = frameRequestHandler;
+        if (handler == null) {
+            return;
+        }
+        try {
+            handler.run();
+        } catch (Throwable error) {
+            Listeners.failed(limn.backend.CrashPhase.OBSERVER, error);
+        }
     }
 
     // ------------------------------------------------------- accessibility flags
@@ -2482,6 +2631,13 @@ public final class Scene {
      * {@link #requestRender()} does; the capture harness renders whole frames and so does not
      * have to.
      *
+     * <p><b>A mark around a widget, over its neighbours</b>, needs no damage of its own: have the
+     * widget count the mark in its {@link Widget#paintOutset()} and note its place as it paints,
+     * and draw here what was noted, and forget it. Whatever repaints any of the mark then paints
+     * the widget, which notes it again, and the widget's own {@code invalidate()} covers the mark.
+     * What the mark looks like is settled before the frame and not here, for this runs once for
+     * every rectangle repainted.
+     *
      * <p>Painted before the damage-debug flashes, so those stay legible on top of it.
      */
     public void setFrontPainter(java.util.function.@Nullable Consumer<Canvas> painter) {
@@ -2505,7 +2661,11 @@ public final class Scene {
      * node flag on the way out and make the walk those paths exist to avoid run anyway.
      */
     void scheduleFrame() {
-        renderRequester.run();
+        renderRequester.run(); // every time: a window drops a request it cannot serve yet
+        if (!frameRequested) {
+            frameRequested = true;
+            tellFrameRequested();
+        }
     }
 
     /**
@@ -2513,6 +2673,9 @@ public final class Scene {
      * somewhere a widget's {@link Widget#invalidate()} does not reach: its bounds grown by
      * its {@code paintOutset()}, which is where a shadow or a focus ring is declared. A
      * caret drawn in an overlay is one. {@link Widget#invalidate()} is the common path.
+     *
+     * <p>The region is taken as given, so grow it by a unit on every side of what is drawn: an
+     * antialiased edge reaches a little past its shape, as {@code invalidate()} allows for by itself.
      */
     public void damage(Rect region) {
         addDamage(region.x(), region.y(), region.width(), region.height());
@@ -2533,9 +2696,9 @@ public final class Scene {
     void damageWidget(Widget<?> widget) {
         if (partialRendering || damageDebug) {
             // +1px on every side: analytic AA lets a shape hugging the widget
-            // edge feather just outside its bounds. paintOutset() widens it for
-            // widgets that declare painting beyond their box.
-            float outset = 1 + widget.paintOutset();
+            // edge feather just outside its bounds. paintReach() widens it for
+            // widgets that paint beyond their box, themselves or through a child.
+            float outset = 1 + widget.paintReach();
             addClippedDamage(widget, -outset, -outset,
                     widget.width() + 2 * outset, widget.height() + 2 * outset);
         }
@@ -3325,32 +3488,63 @@ public final class Scene {
         if (layoutDirty) {
             return; // a full pass is already scheduled and covers all of them
         }
-        for (Widget<?> widget : pending) {
-            if (widget.scene() != this || !widget.clipsChildren()) {
-                layoutDirty = true;
-                continue;
+        int done = 0;
+        try {
+            for (; done < pending.size(); done++) {
+                runContainedLayout(pending.get(done));
             }
-            Constraints constraints = widget.lastConstraints();
-            Size before = widget.lastSize();
-            if (constraints == null || before == null) {
-                layoutDirty = true;
-                continue;
+            containedFailed = null;
+        } finally {
+            if (done < pending.size()) {
+                oweContainedLayouts(pending, done);
             }
-            containedTarget = widget;
-            try {
-                Size after = widget.measure(constraints);
-                if (!after.equals(before)) {
-                    layoutDirty = true; // the parent placed it against a size that just moved
-                    continue;
-                }
-                widget.layoutBox(widget.x(), widget.y(), widget.width(), widget.height());
-            } finally {
-                containedTarget = null;
+        }
+    }
+
+    private void runContainedLayout(Widget<?> widget) {
+        if (widget.scene() != this || !widget.clipsChildren()) {
+            layoutDirty = true;
+            return;
+        }
+        Constraints constraints = widget.lastConstraints();
+        Size before = widget.lastSize();
+        if (constraints == null || before == null) {
+            layoutDirty = true;
+            return;
+        }
+        containedTarget = widget;
+        try {
+            Size after = widget.measure(constraints);
+            if (!after.equals(before)) {
+                layoutDirty = true; // the parent placed it against a size that just moved
+                return;
             }
-            // A transform container inside draws no farther than the widget's clip, so the
-            // widget's own damage covers both of its places.
-            damageWidget(widget);
-            containedThisFrame.add(widget);
+            widget.layoutBox(widget.x(), widget.y(), widget.width(), widget.height());
+        } finally {
+            containedTarget = null;
+        }
+        // A transform container inside draws no farther than the widget's clip, so the
+        // widget's own damage covers both of its places.
+        damageWidget(widget);
+        containedThisFrame.add(widget);
+    }
+
+    /** The widget whose contained layout threw last, if it has not been laid out since. */
+    private @Nullable Widget<?> containedFailed;
+
+    /**
+     * Puts back the contained layouts a throw left undone, {@code pending} from {@code failed} on.
+     * The one that threw goes back once: thrown again it is let go, with the rows it had, because a
+     * list with one row that cannot be made would otherwise stop the whole window from painting.
+     */
+    private void oweContainedLayouts(List<Widget<?>> pending, int failed) {
+        Widget<?> threw = pending.get(failed);
+        boolean again = threw == containedFailed;
+        containedFailed = again ? null : threw;
+        for (int i = again ? failed + 1 : failed; i < pending.size(); i++) {
+            if (!containedLayouts.contains(pending.get(i))) {
+                containedLayouts.add(pending.get(i));
+            }
         }
     }
 
@@ -3365,10 +3559,22 @@ public final class Scene {
      * where it is now, and damages the ones that moved -- where they were and where they went --
      * plus the widget itself.
      *
-     * <p><b>The widget's own old box is damaged through its parent</b>, because a hidden branch
-     * damages nothing through itself ({@link #clippedSceneRect}) and a box never erased is a widget
-     * still on screen. A child whose visibility changed during the pass counts as moved, since a
-     * container may show or hide its own parts as it lays out (a scroll view's bars).
+     * <p><b>The children of every widget on the way up are compared</b>, and not those of the
+     * ancestor alone: one on the way may come out with the box it had and other places for its
+     * children, as the content of a scroll view does that is shorter than its view and laid out as
+     * tall. One that moved itself is not asked, since where it was and where it is cover its
+     * children.
+     *
+     * <p><b>All the changes of a frame are placed before any is laid out</b>: every ancestor is
+     * found, and the boxes under them read, and then each is laid out once, the outermost where one
+     * holds another. One after the other, the first pass moved what the second then found already
+     * moved, and the place it had left stayed on screen.
+     *
+     * <p><b>A widget being hidden was damaged where it stood as the flag was set</b>
+     * ({@link #damageLeaving}), because a hidden branch damages nothing through itself
+     * ({@link #clippedSceneRect}) and a box never erased is a widget still on screen. A child whose
+     * visibility changed during the pass counts as moved, since a container may show or hide its
+     * own parts as it lays out (a scroll view's bars).
      *
      * <p><b>An old box is grown by the {@code paintOutset()} its widget declared before the pass,
      * and a new one by what it declares after</b>, because a layout can change how far a widget
@@ -3383,21 +3589,57 @@ public final class Scene {
      * the container (whose origin is a fraction of its box) moves that whole picture: the
      * children's boxes and outsets compared below would leave the old picture on screen and not
      * draw the new one. One drawn where it was is left alone, unless it holds the widget, whose
-     * change moved its inside. One inside a branch being hidden was damaged as the flag was set
-     * ({@link #damagePicturesLeaving}), since by now the branch draws nothing to record.
+     * change moved its inside. One inside a branch being hidden was damaged with it, since by now
+     * the branch draws nothing to record.
      *
      * <p>Every case the comparison cannot vouch for falls back rather than guesses: a widget no
      * longer in this scene or with no parent, an ancestor never measured, a climb past the root,
      * all escalate to a full pass; a child list that changed during the pass, or a request
      * absorbed from deeper than the children compared, damages the whole ancestor if it clips its
-     * children and escalates if it does not. Wrong costs a frame, never a stale pixel.
+     * children and escalates if it does not; and so does a pass that throws. Wrong costs a frame,
+     * never a stale pixel.
      */
     private void runVisibilityLayouts() {
         layoutDepth++;
+        boolean ended = false;
         try {
             runVisibilityLayoutsNow();
+            ended = true;
         } finally {
+            if (!ended) {
+                layoutDirty = true;
+            }
             layoutDepth--;
+        }
+    }
+
+    /** The children of {@code node} as they stood before a frame's in-place layouts. */
+    private record Placed(Widget<?> node, float[] nodeBox, List<Widget<?>> children, float[] boxes,
+                          float[] reaches, boolean[] visible) {
+
+        static Placed of(Widget<?> node) {
+            List<Widget<?>> children = List.copyOf(node.children());
+            int n = children.size();
+            float[] boxes = new float[n * 4];
+            float[] reaches = new float[n];
+            boolean[] visible = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                Widget<?> child = children.get(i);
+                boxes[i * 4] = child.x();
+                boxes[i * 4 + 1] = child.y();
+                boxes[i * 4 + 2] = child.width();
+                boxes[i * 4 + 3] = child.height();
+                reaches[i] = 1 + child.paintReach();
+                visible[i] = child.isVisible();
+            }
+            return new Placed(node, new float[] {node.x(), node.y(), node.width(), node.height()},
+                    children, boxes, reaches, visible);
+        }
+
+        /** Whether {@code widget} no longer has the box that starts at {@code at} of {@code boxes}. */
+        static boolean moved(Widget<?> widget, float[] boxes, int at) {
+            return boxes[at] != widget.x() || boxes[at + 1] != widget.y()
+                    || boxes[at + 2] != widget.width() || boxes[at + 3] != widget.height();
         }
     }
 
@@ -3410,6 +3652,10 @@ public final class Scene {
         if (layoutDirty) {
             return; // a full pass is already scheduled and covers all of them
         }
+        // First where each change stops: the nearest ancestor that keeps its size.
+        List<Widget<?>> changed = new ArrayList<>(pending.size());
+        List<Widget<?>> anchors = new ArrayList<>(pending.size());
+        Set<Widget<?>> isAnchor = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Widget<?> widget : pending) {
             if (insideContainedThisFrame(widget)) {
                 // Laid out and damaged already, by a pass over a box that clips its children and
@@ -3417,50 +3663,39 @@ public final class Scene {
                 // measures stale on the way up. So nothing it moved can be outside that box.
                 continue;
             }
-            Widget<?> parent = widget.parent();
-            if (widget.scene() != this || parent == null) {
+            Widget<?> anchor = widget.scene() == this ? anchorOf(widget) : null;
+            if (anchor == null) {
                 layoutDirty = true;
-                continue;
+                return; // the whole pass covers the others too
             }
-            Widget<?> anchor = parent;
-            boolean absorbed = false;
-            while (anchor != null) {
-                Constraints constraints = anchor.lastConstraints();
-                Size before = anchor.lastSize();
-                if (constraints == null || before == null) {
-                    break; // never measured: nothing to compare against
+            changed.add(widget);
+            anchors.add(anchor);
+            isAnchor.add(anchor);
+        }
+        // Then, with nothing moved yet, where the children of every widget on those ways stand,
+        // and how far each changed one paints: the reach belongs to the box it was drawn around.
+        float[] reaches = new float[changed.size()];
+        List<Widget<?>> outermost = new ArrayList<>();
+        List<Placed> before = new ArrayList<>();
+        Set<Widget<?>> placed = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int i = 0; i < changed.size(); i++) {
+            Widget<?> widget = changed.get(i);
+            reaches[i] = 1 + widget.paintReach();
+            Widget<?> anchor = anchors.get(i);
+            for (Widget<?> up = anchor.parent(); up != null; up = up.parent()) {
+                if (isAnchor.contains(up)) {
+                    anchor = up; // a size that settled below it settled in a pass this one repeats
                 }
-                Size after = anchor.measure(constraints);
-                if (after.equals(before)) {
-                    absorbed = true;
+            }
+            for (Widget<?> node = widget.parent(); placed.add(node); node = node.parent()) {
+                before.add(Placed.of(node));
+                if (node == anchor) {
+                    outermost.add(anchor);
                     break;
                 }
-                anchor = anchor.parent(); // this one moved size, so its parent must place it
             }
-            if (!absorbed) {
-                layoutDirty = true;
-                continue;
-            }
-            // Where the widget is drawn now, in its parent's space, and how far past that box it
-            // paints, read before anything moves: the reach belongs to the box it was drawn around.
-            float wx = widget.x();
-            float wy = widget.y();
-            float ww = widget.width();
-            float wh = widget.height();
-            float wo = 1 + widget.paintOutset();
-            List<Widget<?>> children = List.copyOf(anchor.children());
-            float[] was = new float[children.size() * 4];
-            float[] wasReach = new float[children.size()];
-            boolean[] wasVisible = new boolean[children.size()];
-            for (int i = 0; i < children.size(); i++) {
-                Widget<?> child = children.get(i);
-                was[i * 4] = child.x();
-                was[i * 4 + 1] = child.y();
-                was[i * 4 + 2] = child.width();
-                was[i * 4 + 3] = child.height();
-                wasReach[i] = 1 + child.paintOutset();
-                wasVisible[i] = child.isVisible();
-            }
+        }
+        for (Widget<?> anchor : outermost) {
             absorbedInsidePass = false;
             recordMovedPictures(anchor);
             containedTarget = anchor;
@@ -3469,42 +3704,90 @@ public final class Scene {
             } finally {
                 containedTarget = null;
             }
-            damageMovedPictures(anchor, widget);
-            if (absorbedInsidePass || !children.equals(anchor.children())) {
-                // Something moved that the comparison below would not see.
-                absorbedInsidePass = false;
-                if (anchor.clipsChildren()) {
-                    damageWidget(anchor);
-                } else {
+            damageMovedPictures(anchor, changed);
+            boolean unseen = absorbedInsidePass; // something moved that no comparison below sees
+            absorbedInsidePass = false;
+            for (int i = 0; i < before.size() && !unseen; i++) {
+                Placed was = before.get(i);
+                unseen = isInSubtree(was.node(), anchor) && !was.children().equals(was.node().children());
+            }
+            if (unseen) {
+                if (!anchor.clipsChildren()) {
                     layoutDirty = true;
+                    return;
                 }
+                damageWidget(anchor);
+            }
+        }
+        for (Placed was : before) {
+            damageMovedChildren(was);
+        }
+        for (int i = 0; i < changed.size() && (partialRendering || damageDebug); i++) {
+            Widget<?> widget = changed.get(i);
+            float o = Math.max(reaches[i], 1 + widget.paintReach());
+            addClippedDamage(widget, -o, -o, widget.width() + 2 * o, widget.height() + 2 * o);
+        }
+        if (!changed.isEmpty()) {
+            markAccessibleNodesDirty();
+            scheduleFrame();
+        }
+    }
+
+    /**
+     * The nearest ancestor of {@code widget} that measures as it did, each one on the way measured
+     * again against the constraints it was last given; null when there is none, or one was never
+     * measured and has nothing to compare against.
+     */
+    private static @Nullable Widget<?> anchorOf(Widget<?> widget) {
+        for (Widget<?> up = widget.parent(); up != null; up = up.parent()) {
+            Constraints constraints = up.lastConstraints();
+            Size before = up.lastSize();
+            if (constraints == null || before == null) {
+                return null;
+            }
+            if (up.measure(constraints).equals(before)) {
+                return up;
+            }
+        }
+        return null;
+    }
+
+    /** Damages where each child of {@code was} stood and where it stands, of those that moved. */
+    private void damageMovedChildren(Placed was) {
+        Widget<?> node = was.node();
+        if (Placed.moved(node, was.nodeBox(), 0)) {
+            return; // and so it is itself one of these, and its two places cover its children's
+        }
+        if (node.childTransform != null) {
+            return; // its picture, where it was and where it is, was damaged whole (damageMovedPictures)
+        }
+        float[] boxes = was.boxes();
+        for (int i = 0; i < was.children().size(); i++) {
+            Widget<?> child = was.children().get(i);
+            boolean wasVisible = was.visible()[i];
+            if (!Placed.moved(child, boxes, i * 4) && wasVisible == child.isVisible()) {
                 continue;
             }
-            for (int i = 0; i < children.size(); i++) {
-                Widget<?> child = children.get(i);
-                boolean moved = was[i * 4] != child.x() || was[i * 4 + 1] != child.y()
-                        || was[i * 4 + 2] != child.width() || was[i * 4 + 3] != child.height();
-                if (!moved && wasVisible[i] == child.isVisible()) {
-                    continue;
-                }
-                if (wasVisible[i]) {
-                    float o = wasReach[i];
-                    damageInParent(anchor, child, was[i * 4] - o, was[i * 4 + 1] - o,
-                            was[i * 4 + 2] + 2 * o, was[i * 4 + 3] + 2 * o);
-                }
-                if (child.isVisible()) {
-                    float o = 1 + child.paintOutset();
-                    damageInParent(anchor, child, child.x() - o, child.y() - o,
-                            child.width() + 2 * o, child.height() + 2 * o);
-                }
+            if (wasVisible) {
+                float o = was.reaches()[i];
+                damageInParent(node, child, boxes[i * 4] - o, boxes[i * 4 + 1] - o,
+                        boxes[i * 4 + 2] + 2 * o, boxes[i * 4 + 3] + 2 * o);
             }
-            if (widget.isVisible()) {
-                damageWidget(widget);
-            } else {
-                damageInParent(parent, widget, wx - wo, wy - wo, ww + 2 * wo, wh + 2 * wo);
+            if (child.isVisible()) {
+                float o = 1 + child.paintReach();
+                damageInParent(node, child, child.x() - o, child.y() - o,
+                        child.width() + 2 * o, child.height() + 2 * o);
             }
-            markAccessibleNodesDirty();
         }
+    }
+
+    private static boolean holdsAnyOf(Widget<?> container, List<Widget<?>> widgets) {
+        for (int i = 0; i < widgets.size(); i++) {
+            if (isInSubtree(widgets.get(i), container)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean insideContainedThisFrame(Widget<?> widget) {
@@ -3559,15 +3842,15 @@ public final class Scene {
     }
 
     /**
-     * After the in-place pass {@link #recordMovedPictures} came before, for a change of
+     * After the in-place pass {@link #recordMovedPictures} came before, for the changes of
      * {@code changed}: damages the old and the new place of each transform container in
      * {@code subtree} whose picture the pass moved, resized or showed or hid, and the whole picture
-     * of one that holds {@code changed}, whose inside the pass moved wherever the picture lies. Its
+     * of one that holds a changed one, whose inside the pass moved wherever the picture lies. Its
      * matrix was set by the layout with no damage of its own, since only here are both places
      * known. A container the pass did not move, beside the change and not around it, keeps its
      * pixels: the comparison of the children's boxes already repaints all the pass moved.
      */
-    private void damageMovedPictures(Widget<?> subtree, Widget<?> changed) {
+    private void damageMovedPictures(Widget<?> subtree, List<Widget<?>> changed) {
         int recorded = movedPicturesWho.size();
         if (recorded == 0 && (transformed.isEmpty() || (!partialRendering && !damageDebug))) {
             return;
@@ -3581,7 +3864,7 @@ public final class Scene {
             }
             int was = movedPicturesWho.indexOf(container);
             boolean drawn = pictureInScene(container, now);
-            boolean around = isInSubtree(changed, container);
+            boolean around = holdsAnyOf(container, changed);
             if (was >= 0) {
                 movedPicturesWho.set(was, null); // matched: not damaged again below
                 int at = was * 8;
@@ -3638,16 +3921,19 @@ public final class Scene {
     private final float[] wholePictureScratch = new float[4];
 
     /**
-     * A widget is about to be hidden, by its own flag or by being presented elsewhere: every
-     * transform container inside it, itself included, has its picture damaged where it is drawn
-     * now, while the branch is still visible. The in-place pass that follows finds the branch
-     * hidden and records nothing of it, and the hidden widget's box and outset, which that pass
-     * damages, are not where a container inside draws past them.
+     * A widget is about to be hidden, by its own flag or by being presented elsewhere: where it is
+     * drawn now is damaged while the branch is still visible, which is the last moment anything
+     * answers for it. A parent hidden after it in the same frame, or one that moves what it draws
+     * its children through, leaves the in-place pass that follows no way to say where it was. Every
+     * transform container inside, itself included, has its picture damaged as well, which may lie
+     * past the widget's box and reach.
      */
-    void damagePicturesLeaving(Widget<?> branch) {
-        if (transformed.isEmpty() || (!partialRendering && !damageDebug)) {
+    void damageLeaving(Widget<?> branch) {
+        if (!partialRendering && !damageDebug) {
             return;
         }
+        float o = 1 + branch.paintReach();
+        addClippedDamage(branch, -o, -o, branch.width() + 2 * o, branch.height() + 2 * o);
         for (int i = 0; i < transformed.size(); i++) {
             Widget<?> container = transformed.get(i);
             if (isInSubtree(container, branch) && pictureInScene(container, clipScratch)) {
@@ -3659,8 +3945,9 @@ public final class Scene {
     /**
      * Damages a rectangle given in {@code parent}'s coordinates, on behalf of {@code child}: clamped
      * to the parent's own clip for that child when it clips, and then through every ancestor as
-     * any damage is. For a region that belongs to a child which may no longer be drawn -- a hidden
-     * widget's old box -- and so cannot be damaged through the child itself.
+     * any damage is. For a region that belongs to a child which may no longer be there, its old box,
+     * and so cannot be damaged through the child itself. Not for a parent that draws its children
+     * through a matrix, whose own coordinates are not where they are drawn.
      */
     private void damageInParent(Widget<?> parent, Widget<?> child, float x, float y, float w, float h) {
         if (!partialRendering && !damageDebug) {
@@ -4435,6 +4722,12 @@ public final class Scene {
      * Registers an animation ticker on <b>scene time</b>; frames keep coming while any is active.
      * Safe to call from inside another ticker's {@code tick} (e.g. one animation
      * kicking off another); such a ticker joins on the next frame.
+     *
+     * <p>Each {@code true} it returns asks for another frame, changed or not, so a ticker that
+     * looks for something to do keeps the scene from ever standing still: a window drawing, and a
+     * scene in none {@linkplain #isFrameRequested() owing a frame}. Have it return {@code false}
+     * when there is nothing to move and add it again when there is, or look from
+     * {@link Ui#postDelayed}.
      *
      * <p>Its {@code dt} is clamped to {@link #MAX_TICK_SECONDS} and multiplied by
      * {@link #timeScale()}, so {@link #setPaused} freezes it. That is the right default for
@@ -7600,6 +7893,10 @@ public final class Scene {
     // loop at 100% CPU; input/damage still retries, so the app stays rescuable.
     private static final int FRAME_CRASH_RECOVERY_LIMIT = 8;
     private int frameCrashStreak;
+    /** Whether the limit was passed with no whole frame since; see {@link #repairAfterCrashes}. */
+    private boolean repairOwed;
+    /** Whether the frame asked for is that one. */
+    private boolean repairing;
 
     /**
      * @param rePresent {@code true} when re-drawing the same already-settled frame
@@ -7631,6 +7928,27 @@ public final class Scene {
     }
 
     /**
+     * Renders a frame into a canvas that may hold an earlier one, saying how old that one is.
+     *
+     * <p>May be called from inside a paint of another scene, by a widget that shows this one through
+     * a {@link limn.graphics.CanvasSurface}: this frame ticks and lays out as any does, and what it
+     * runs may change any widget but those of the scenes being painted. A paint runs once for each
+     * rectangle its frame repaints, and by the second this scene may have asked for its next frame
+     * already, so the widget draws it when a note taken between frames says to, and not when
+     * {@link #isFrameRequested()} does:
+     *
+     * <pre>{@code
+     * shown.onFrameRequested(() -> Ui.post(() -> { wanted = true; invalidate(); }));
+     *
+     * protected void onPaint(Canvas canvas) {
+     *     if (wanted || !surface.hasPicture()) {
+     *         wanted = false;
+     *         surface.repaint(scale, (c, age) -> shown.renderFrame(c, false, Float.NaN, age));
+     *     }
+     *     canvas.drawSurface(surface, 0, 0, width(), height());
+     * }
+     * }</pre>
+     *
      * @param gpuFrameMs backend-measured GPU time of a recently completed frame
      *                   in ms ({@link Float#NaN} = no new sample); recorded into
      *                   {@link #metrics()} alongside this frame's CPU numbers
@@ -7639,16 +7957,71 @@ public final class Scene {
      *                  since the last frame, 2 that plus the frame before, and so on. The overloads
      *                  without it assume 2, ordinary double buffering, which is what rendering into a
      *                  canvas of one's own has always been treated as
+     * @throws IllegalStateException if this scene is being painted: a widget may show another scene
+     *                  and not, at any depth, the one it is in
      */
     public void renderFrame(Canvas canvas, boolean rePresent, float gpuFrameMs, int bufferAge) {
+        refuseItsOwnPaint();
+        if (!rePresent) {
+            frameRequested = false; // what asks from here on asks for the next one
+        }
+        if (window == null && !underlinesWatched) {
+            watchUnderlines(this);
+        }
+        // A paint of another scene may be drawing this one: neither its depth nor the language of
+        // the widget it has reached is this one's.
+        int outer = Widget.suspendPaint();
+        Locale outerLocale = leaveLocaleScope();
         try {
             renderFrameImpl(canvas, rePresent, gpuFrameMs, bufferAge);
+            if (!rePresent) {
+                repairAfterCrashes();
+            }
             frameCrashStreak = 0;
         } catch (limn.backend.Crashes.ShutdownRequested shutdown) {
             throw shutdown; // already dispatched below (or by nested code)
         } catch (Throwable error) {
+            lastDamage.setWhole(); // what was drawn of it is anyone's guess
             containFrameCrash(error);
+        } finally {
+            limn.i18n.I18n.popScope(outerLocale);
+            Widget.resumePaint(outer);
         }
+    }
+
+    /**
+     * A frame ended. The first to paint something after the limit, where each whole frame had
+     * thrown and then nothing more was asked for, may have painted one small rectangle over a
+     * picture half drawn: it asks for a whole one. Once: a widget that throws at every paint would
+     * otherwise stop the frames that miss it, which are what keeps the rest of its window usable.
+     */
+    private void repairAfterCrashes() {
+        repairing = false;
+        if (repairOwed && !lastDamage.isEmpty()) {
+            repairOwed = false;
+            if (!lastDamage.isWhole()) {
+                repairing = true;
+                requestRender();
+            }
+        }
+    }
+
+    /**
+     * Refuses a frame or a layout of this scene from inside its own paint. The frame would consume
+     * the damage, and lay out the widgets, of the one being drawn.
+     */
+    private void refuseItsOwnPaint() {
+        if (painting > 0) {
+            throw new IllegalStateException("this scene is being painted: a widget may draw another scene "
+                    + "from its paint, and not the one it is in");
+        }
+    }
+
+    /** Leaves every language scope; what is returned goes to {@code I18n.popScope}, in a finally. */
+    private static @Nullable Locale leaveLocaleScope() {
+        Locale enclosing = limn.i18n.I18n.pushScope(Locale.ROOT);
+        limn.i18n.I18n.popScope(null);
+        return enclosing;
     }
 
     /**
@@ -7662,9 +8035,15 @@ public final class Scene {
         if (!limn.backend.Crashes.dispatch(limn.backend.CrashPhase.FRAME, error)) {
             throw limn.backend.Crashes.shutdownRequested(error);
         }
+        if (repairing) {
+            repairing = false; // the one attempt: as quiet as before it, and painting what still can
+            frameCrashStreak = FRAME_CRASH_RECOVERY_LIMIT + 1;
+            return;
+        }
         if (frameCrashStreak <= FRAME_CRASH_RECOVERY_LIMIT) {
             requestRender();
         } else if (frameCrashStreak == FRAME_CRASH_RECOVERY_LIMIT + 1) {
+            repairOwed = true;
             LOG.log(Level.ERROR, "frame code crashed {0} consecutive times; pausing automatic "
                     + "repaint: the next input or damage retries", frameCrashStreak);
         }
@@ -7728,7 +8107,7 @@ public final class Scene {
             // rectangle it damages. Anything it cannot prove sets layoutDirty and lands here.
             fullDamagePending = true;
         }
-        layoutPass(canvas.width(), canvas.height());
+        layoutPassNow(canvas.width(), canvas.height(), true);
         if (!undrawnAfterTheTicks.isEmpty()) {
             // The pass made a transform draw its child as nothing: its revocation, which runs the
             // application's handlers, waited for the pass to be over, and what those handlers
@@ -7738,7 +8117,7 @@ public final class Scene {
             runVisibilityLayouts();
             if (layoutDirty) {
                 fullDamagePending = true;
-                layoutPass(canvas.width(), canvas.height());
+                layoutPassNow(canvas.width(), canvas.height(), true);
             }
         }
         if (!rePresent && pointerInside && pressed == null && dragSession == null) {
@@ -7747,6 +8126,14 @@ public final class Scene {
             // pointer NOW, because pointer events alone would leave a
             // scrolled-away widget with stale ENTER state and the wrong cursor.
             updateHover(hitAt(mouseX, mouseY));
+        }
+        if (reachesUnsettled) { // and no layout pass ran since, which settles them itself
+            reachesUnsettled = false;
+            reachesToLower.clear();
+            root.settlePaintReach();
+            for (int i = 0; i < overlays.size(); i++) {
+                overlays.get(i).settlePaintReach();
+            }
         }
         accessibilityStep(rePresent);
         DamageRects repaint = repaintRegion; // whole = the whole frame, empty = nothing
@@ -7759,6 +8146,15 @@ public final class Scene {
         } else {
             DamageRects fresh = freshDamage;
             consumeFreshDamage(canvas, fresh);
+            // What was asked to be repainted is settled: a widget whose child came closer needs
+            // cover the place that child left no more.
+            for (int i = 0; i < reachesToLower.size(); i++) {
+                Widget<?> lower = reachesToLower.get(i);
+                if (lower.scene() == this) {
+                    lower.settleReachUpwards();
+                }
+            }
+            reachesToLower.clear();
             // Widened BEFORE it is recorded as this present's change, so the older buffers repaint
             // the backdrop rects too, for the same reason this one does.
             withBackdropDependants(canvas, fresh);
@@ -7769,6 +8165,10 @@ public final class Scene {
                 change.unionWith(flashNow);
                 change.unionWith(flashPrev1); // the frame that erases a flash changes its area
                 flashPrev1 = flashNow;
+            }
+            lastDamage.copyFrom(change);
+            if (!partialRendering || change.coversWhole(canvas.width(), canvas.height())) {
+                lastDamage.setWhole(); // off, invalidate() records nothing: empty would be a lie
             }
         }
         // The back buffer holds the frame from bufferAge presents ago, so this present's change
@@ -7954,15 +8354,27 @@ public final class Scene {
      * from one lands on a frame that has already laid out, and a mutator that announces after
      * the pass tells the truth about the state and not about the layout it implies -- so a paint
      * paints. The counter lives on {@link Widget} rather than here because a widget mutated
-     * during a paint need not belong to the scene being painted, or to any scene at all.
+     * during a paint need not belong to the scene being painted, or to any scene at all. This
+     * scene keeps one of its own besides, for the widgets of it that a frame drawn from inside
+     * this paint could reach while that one's count starts again.
      */
     private void paintFramePass(Canvas canvas) {
         Widget.beginPaint();
+        painting++;
         try {
             paintFrameContent(canvas);
         } finally {
+            painting--;
             Widget.endPaint();
         }
+    }
+
+    /** How deep this scene is inside a paint of its own. */
+    private int painting;
+
+    /** Whether this scene is being painted, a frame of another scene drawn from inside that included. */
+    boolean isPainting() {
+        return painting > 0;
     }
 
     private void paintFrameContent(Canvas canvas) {
@@ -8012,7 +8424,7 @@ public final class Scene {
         }
         // +1: analytic AA feathers up to a pixel past the box (invalidate()
         // inflates damage by the same margin).
-        float outset = 1 + widget.paintOutset();
+        float outset = 1 + widget.paintReach();
         float[] box = cullScratch;
         widget.localToSceneBounds(-outset, -outset, widget.width() + outset, widget.height() + outset, box);
         // A box whose every corner lies behind the eye answers NaN, and NaN is not culled: what
@@ -8598,7 +9010,8 @@ public final class Scene {
      */
     private void detachForTheClosedWindow() {
         detachedByClose = true;
-        BOUND_SCENES.remove(this);
+        SHOWN_SCENES.remove(this);
+        underlinesWatched = false;
         if (locale != null) {
             limn.i18n.I18n.releaseLocale(locale); // a closed window's language is nobody's to keep loaded
         }
@@ -8677,17 +9090,31 @@ public final class Scene {
      *
      * @param newWidth  the window's width
      * @param newHeight the window's height
+     * @throws IllegalStateException if this scene is being painted
      */
     public void layoutPass(float newWidth, float newHeight) {
+        refuseItsOwnPaint();
+        int outer = Widget.suspendPaint(); // as a frame does: its owner may run it from a paint
+        Locale outerLocale = leaveLocaleScope();
+        try {
+            layoutPassNow(newWidth, newHeight, false);
+        } finally {
+            limn.i18n.I18n.popScope(outerLocale);
+            Widget.resumePaint(outer);
+        }
+    }
+
+    /** @param inFrame whether a frame is running it, which paints what it lays out and owes no other */
+    private void layoutPassNow(float newWidth, float newHeight, boolean inFrame) {
         layoutDepth++;
         try {
-            layoutPassNow(newWidth, newHeight);
+            layOutNow(newWidth, newHeight, inFrame);
         } finally {
             layoutDepth--;
         }
     }
 
-    private void layoutPassNow(float newWidth, float newHeight) {
+    private void layOutNow(float newWidth, float newHeight, boolean inFrame) {
         if (!layoutDirty && newWidth == width && newHeight == height) {
             // Contained requests are still owed a pass: this is the entry point a headless test
             // or an embedder calls instead of rendering a frame, and without this a list that
@@ -8700,6 +9127,15 @@ public final class Scene {
             // One of them could not keep its promise, so do the full pass it escalated to, now,
             // rather than leaving the caller with a layout that is neither.
         }
+        // A frame that finds the layout dirty repaints whole; one drawn after somebody else ran the
+        // pass, as an owner of a scene in no window may, finds it clean and has to be told, and
+        // asked for: a new size alone asked nobody.
+        fullDamagePending = true;
+        if (!inFrame) {
+            scheduleFrame();
+        }
+        // Owed until it ends: one that throws halfway has the new size and not the boxes for it.
+        layoutDirty = true;
         containedLayouts.clear(); // a full pass covers every contained request outstanding
         visibilityChanges.clear(); // and every visibility change, having measured from the root
         // A full pass moves boxes, and a box is what the accessible tree publishes, so the pass
@@ -8718,6 +9154,8 @@ public final class Scene {
             overlay.layoutBox(0, 0, newWidth, newHeight);
         }
         layoutDirty = false;
+        reachesUnsettled = false; // every box laid out has just worked its own out
+        reachesToLower.clear();
         // A pass has run, so the boxes are real. Until it has, there is nothing truthful to say
         // about this window's geometry and the accessible tree says nothing rather than zeros.
         hasLaidOut = true;

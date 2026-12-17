@@ -496,6 +496,11 @@ final class DesktopGl implements GlApi {
     }
 
     @Override
+    public long nglMapBufferRange(int target, long offset, long length, int access) {
+        return GL33C.nglMapBufferRange(target, offset, length, access);
+    }
+
+    @Override
     public void glPixelStorei(int pname, int param) {
         GL33C.glPixelStorei(pname, param);
     }
@@ -523,6 +528,11 @@ final class DesktopGl implements GlApi {
     @Override
     public void glReadPixels(int x, int y, int width, int height, int format, int type, IntBuffer pixels) {
         GL33C.glReadPixels(x, y, width, height, format, type, pixels);
+    }
+
+    @Override
+    public void glReadPixels(int x, int y, int width, int height, int format, int type, long offset) {
+        GL33C.glReadPixels(x, y, width, height, format, type, offset);
     }
 
     @Override
@@ -628,6 +638,11 @@ final class DesktopGl implements GlApi {
     @Override
     public void glUniformMatrix4fv(int location, boolean transpose, float[] value) {
         GL33C.glUniformMatrix4fv(location, transpose, value);
+    }
+
+    @Override
+    public boolean glUnmapBuffer(int target) {
+        return GL33C.glUnmapBuffer(target);
     }
 
     @Override

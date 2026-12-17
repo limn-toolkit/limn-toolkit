@@ -10,6 +10,30 @@ Maven Central say which number that was.
 
 ### Added
 
+- `CanvasSurface`, a picture kept on the device (ADR 089): `CanvasSurfaces.create(w, h)`, then
+  `paint` draws into it with the canvas, `drawSurface` composites it as one rectangle, and
+  `readPixels` / `writePixels` move its bytes to and from any direct `ByteBuffer` (a mapped file
+  included) in the device's layout, with nothing converted or allocated. Made inside a window's
+  frame it is that window's; made outside every frame it is the backend's own context's, with or
+  without a display. A frame handed from one process to another this way took 0.9 ms to show at
+  1080p instead of 15.9 ms through a new `Image`, on Linux's software renderer. On ANGLE over
+  Metal `readPixels` goes through a pack buffer the surface keeps, still synchronous: a painted
+  frame is in the caller's buffer in 0.5 ms at 1080p and 1.3 ms at 4K, instead of 10 ms and 36 ms.
+- A scene bound to no window says when it wants to be drawn and what changed (ADR 090), for an
+  application that draws it into a `CanvasSurface` or a picture: `Scene.onFrameRequested(handler)`
+  is told once when anything asks for a frame and never while the scene stands still,
+  `isFrameRequested()` answers the same when asked, and `lastFrameDamage()` says what the last frame
+  changed: nothing, everything, or a few rectangles (`FrameDamage`). With a handler set, fades and
+  slides in it are animated; without one they go straight to their end, as before.
+- `CanvasSurface.readPixels(target, x, y, width, height)` reads one rectangle of the picture, in the
+  layout of the whole read, so a stream reads only what a frame changed. `repaint(scale, painter)`
+  draws over the last picture instead of from nothing and tells its painter whether there is one, so
+  a scene draws only what changed: with no GPU, a label changing on a full 1080p screen takes 0.4 ms
+  where the whole scene took 46.
+- `CanvasSurface.writePixels(source, x, y, width, height)` sends the device one rectangle of a whole
+  picture and keeps the rest of the surface as it is, for frames made in another process that change
+  in a small part: 64 by 64 pixels take under 0.02 ms on a Mac where the whole picture took 0.5 to
+  2 ms. A large rectangle is not always the cheaper: ADR 089, section 8, has where.
 - A `ToolBar` narrower than its items moves them into a "More" menu instead of drawing them past
   its edge (ADR 088). Items leave lowest priority first (`setOverflowPriority`), and the trailing
   one first among equals; `setPinned` keeps one in the bar. A `Button` becomes a menu row that
@@ -32,8 +56,72 @@ Maven Central say which number that was.
   page, breadcrumbs and a selection bar over the shared drive on the Trees page, and a selection bar
   whose Delete removes rows on the Table page.
 
+### Changed
+
+- `Images.render` and the first draw of an `Image` spend less on the processor: the readback's flip
+  and unpremultiply and the upload's premultiply go by row and by table, giving the same bytes (for a
+  translucent picture, a third to a half of the time on Linux and about two thirds to nine tenths on
+  a Mac), and a picture larger than
+  `limn.backend.keptPicturePixels` keeps its framebuffer once its size comes twice in a row.
+- On ANGLE over Metal `Images.render` reads its picture through a pack buffer: an empty picture
+  takes 1.2 ms at 1080p and 5.1 ms at 4K instead of 7.6 ms and 30.7 ms.
+  A framebuffer kept there holds 12 bytes a pixel instead of 8.
+
 ### Fixed
 
+- Processes of one application that start together on a machine's first run all start. LWJGL writes
+  its native libraries straight to the path it loads them from, so one process could load a file
+  another was still writing, or find none: about one start in six failed with four at once
+  ("Failed to locate library", "Platform/architecture mismatch"). The backend now extracts them
+  whole before LWJGL looks. An application that sets `org.lwjgl.system.SharedLibraryExtractPath`
+  keeps its own place, and one can lay them out itself and extract nothing (packaging guide).
+- Every native library the toolkit unpacks (LWJGL's, the SVG renderer's, ANGLE's, FFmpeg's) goes to
+  the user's cache directory where the temporary one cannot be written to, and a copy damaged on
+  the disk is replaced instead of loaded.
+- A widget may draw another `Scene` from its `onPaint`, into a `CanvasSurface` of its window's. The
+  inner frame was refused with "a paint may not announce a change (LAYOUT)" whenever it laid out. A
+  write from there to a widget of a scene being painted is still refused. The Javadoc of
+  `Scene.renderFrame` shows how to draw it once however many rectangles the window repaints.
+- With no font package for a script on the class path, the first picture or surface whose text needs
+  one is no longer drawn twice, and a scene in it answers `lastFrameDamage()` with what changed
+  instead of nothing.
+- Something repainting beside a layout no longer wipes the shadows its children cast past it. A row
+  of `Surface`s at `OVERLAY` or `MODAL` lost theirs wherever the repaint fell below the row, by up to
+  43 levels of 255; a row, a column or any widget that does not clip now counts by itself how far its
+  children's `paintOutset()` reaches past it, so a shadow or a glow is declared on the widget that
+  draws it and on nothing around it. A `paintOverflow` you added for that can go, and does no harm if
+  it stays. `paintOverflow(0)` no longer holds a layout's repaint to its box when a child declares
+  that it paints outside.
+- `-Dlimn.backend.macSoftwareGl=true`, which draws a Mac's windows with Apple's software renderer,
+  does the same for what is drawn off screen outside a window's frame (`Images.render`, a
+  `CanvasSurface`): that stayed on the GPU, so a process with no window had no way to be tried there.
+- A picture or a surface drawn at its own size, upright and on the pixel grid, comes out exactly as it
+  is on Apple's software renderer too. It took in some of the neighbouring pixel there, more the larger it was: up to 16 levels of 255
+  in a 1920 x 1080 one and 52 in a 3840 x 2160 one, where the pixels side by side differ by all 255.
+- On Apple's software renderer, what a frame draws again is drawn whole. That renderer loses half of a
+  picture, or all of it, where it reaches past the part being drawn, for some rectangles and always
+  the same ones: a stream drawn with `drawSurface` kept a triangle of what was there before, and a
+  fading subtree could lose its picture. A 3D view lost the meshes that reach past it, a floor or the
+  walls of a room, in half the views of them. The canvas cuts its triangles to that part first, and the
+  3D context its meshes to the view, except one with a `Material.Raw`, whose shader alone knows where
+  its vertices go. No other renderer is drawn on differently.
+- Something hidden, shown or resized leaves nothing of itself behind in four cases where it did: a row
+  in a `ScrollView` whose content is shorter than the view, the child of a `Transform` that is moved or
+  scaled, two labels whose text gets shorter in the same frame, and a widget hidden just before the
+  box around it.
+- `Scene.setBackground` repaints the scene; the new colour showed only where something else repainted.
+- A scene bound to another window after its first one closed follows the palette, the language, the
+  font and the control size again.
+- A layout that throws is run again at the next frame. At a new size it was not, and the widgets kept
+  the boxes of the old one; a list's own layout was forgotten, with those of the lists after it.
+- After a widget threw in more than eight frames in a row and then recovered, the window is repainted whole.
+  Only what changed next was, over a picture that could be half drawn.
+- An infinite `paintOutset()` repaints the window instead of stopping the repaint of the widgets
+  around it, and one that follows `isEnabled()` is followed when a container is disabled.
+- `Opacity` and `Transform` containers inside one another no longer take longer to lay out with the
+  square of their number: 800 of them took 2.5 ms and take 0.02.
+- `Scene.renderFrame` and `Scene.layoutPass` throw `IllegalStateException` when called from that same
+  scene's paint, where they broke the frame being drawn.
 - A `ToolBar` no longer gives room to an item the application hid with `setVisible(false)`.
 - A combo box or a menu opened inside a popover keeps the popover open while it has the keyboard:
   where a click gives the list's window the keyboard, as on macOS, the popover closed on losing it,

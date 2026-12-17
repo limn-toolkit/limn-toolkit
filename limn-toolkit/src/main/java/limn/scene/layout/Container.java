@@ -69,22 +69,29 @@ public abstract class Container<W extends Container<W>> extends Widget<W> {
 
     /**
      * Declares how far this container's children may paint past its box, in logical points, in
-     * place of the reach the theme gives every layout. UI thread only.
+     * place of the reach the theme gives every layout, when they paint farther than they say they
+     * do. UI thread only.
      *
      * <p><b>What it is for.</b> A layout that does not clip lets what its children draw outside
      * themselves show outside it too: a focus ring on a control at the edge of a row hangs past
      * the row. Partial rendering repaints only what changed, and a repaint pass skips any subtree
-     * whose box, grown by what the subtree's root declares it paints outside itself, misses the
-     * pass. So a pass landing only in the band just outside a layout that declared too little (a
-     * neighbour's hover, a caret beside it) skipped the layout, never painted the control, and
-     * wiped the ring's ink in that band.
+     * whose box, grown by how far the subtree paints outside it, misses the pass. So a pass landing
+     * only in the band just outside a layout that is thought to reach less than it does (a
+     * neighbour's hover, a caret beside it) skips the layout, never paints the control, and wipes
+     * the ring's ink in that band.
      *
-     * <p><b>By default a container declares the reach of the focus ring</b> in the theme in effect
-     * for it, {@link limn.components.Theme#focusRingReach()}, which covers the ring of every
-     * control the toolkit ships. Declare more when a child paints farther (a colour plane's cursor
-     * centred on its edge, a glow, a badge placed across the corner), and less, down to 0, when
-     * the children are known to stay inside, which spares the band on every repaint of this
-     * container. {@link #paintOverflowFromTheme()} goes back to the theme's number.
+     * <p><b>What the children declare counts by itself.</b> As each layout ends, a container works
+     * out how far its children paint past it from where they are and what each answers from
+     * {@link #paintOutset()}, with everything under them, and a lifted surface's shadow is reached
+     * however many layouts are around it. Nothing has to be said here for that, and nothing said
+     * here makes it less.
+     *
+     * <p><b>This number is for what the children do not declare</b>, and by default it is the reach
+     * of the focus ring in the theme in effect for this container,
+     * {@link limn.components.Theme#focusRingReach()}, so that the ring of a control that declares
+     * nothing is covered. Declare more when a child paints farther and cannot say so, and less,
+     * down to 0, when every child says what it paints, which spares the band on every repaint of
+     * this container. {@link #paintOverflowFromTheme()} goes back to the theme's number.
      *
      * <p><b>It is what {@link #paintOutset()} answers</b>, the protected hook partial rendering
      * reads, and this is its public setter. So it grows this container's damage too: an
@@ -93,10 +100,6 @@ public abstract class Container<W extends Container<W>> extends Widget<W> {
      * clip already bounds them, and a number set here still counts. A subclass that overrides
      * {@code paintOutset()} for painting of its own answers the larger of that and
      * {@code super.paintOutset()}, or this setter no longer reaches it.
-     *
-     * <p>The number is one per container and is not added up from the children: a child that
-     * paints farther than its layouts declare still loses the part beyond. That is the price of
-     * asking it in O(1), since a repaint pass asks it of every layout it considers.
      *
      * <p>A declaration already in force changes nothing and repaints nothing. A new one repaints
      * this container and the band it now declares, so that whatever a child draws there is drawn
@@ -135,7 +138,8 @@ public abstract class Container<W extends Container<W>> extends Widget<W> {
     /**
      * What {@link #paintOverflow(float)} declared; else nothing when this container clips its
      * children, whose clip bounds them; else the reach of the focus ring in the theme in effect
-     * for it. O(1) and allocation-free: no child is visited.
+     * for it. O(1) and allocation-free: no child is visited, and what the children declare is
+     * counted apart from this ({@link Widget#paintOutset()}).
      */
     @Override
     protected float paintOutset() {

@@ -22,9 +22,9 @@ status line that ticks every second repaints the label and not the screen around
 
 A layout repaints a little more than its box. The focus ring of a control at the edge of a row
 is drawn outside the row, so every row, column, padding and box declares that it may be painted
-past, by the reach the theme gives a focus ring, and its repaint covers that band too. A layout
-whose children draw farther says so with `paintOverflow(points)`, and one whose children never
-leave it with `paintOverflow(0)`; a padding wider than the ring needs neither.
+past, by the reach the theme gives a focus ring, and its repaint covers that band too. A child that
+declares a farther reach, a shadow's, is counted by every layout around it. `paintOverflow(0)`
+spares the band where every child says what it draws; a padding wider than the ring needs nothing.
 
 `scene.setDamageDebug(true)` washes each frame's damage in magenta. Two kinds of mistake show up
 at once: a whole window flashing on a small change is a layout, or an `invalidate` too wide, where

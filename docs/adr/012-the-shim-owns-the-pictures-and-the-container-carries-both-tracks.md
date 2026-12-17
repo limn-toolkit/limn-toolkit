@@ -179,6 +179,55 @@ machine this phase was built on runs an x86_64 JDK under Rosetta on Apple Silico
 says `arm64`, `os.arch` says `x86_64`, and only the second one names a library the JVM can load. The
 build script asks the JVM for the same reason.
 
+### LWJGL's own libraries go the same way (2026-12-17)
+
+The idiom above was built because LWJGL's loader could not be borrowed. Its libraries were still
+extracted by it, and it has the race the table's third row is about: it writes a library to the path
+it loads it from and locks the file only afterwards, and it tests that it may write there by making
+and deleting that very file. Four processes of an application starting together on an empty temporary
+directory failed 16 times in 96, on either graphics binding and in any of the libraries.
+
+`LwjglNatives` runs before the backend's first use of LWJGL: it extracts the eight libraries as
+every payload is, and points LWJGL at the directory, where LWJGL finds each with the checksum it
+expects and writes none. Afterwards 180 of 180 started, six at once.
+
+- **The directory is named after checksums somebody else worked out**, not after the bytes: reading
+  four megabytes at every start cost 22 ms, and naming them this way 11 to 15, on a 73 ms load. They
+  are the jar's own index's and the ones LWJGL ships; the second alone stay as they were when an
+  application signs the libraries again inside its jar, and two applications, one signed and one not,
+  would have written over each other's. LWJGL still checks each file it loads against its jar.
+- **The first load is made under a file lock.** LWJGL makes and deletes one test file there as it
+  loads its first library, and two processes doing that at once send one of them back to its own
+  place. The system drops the lock of a process that dies, and one that is stopped while it holds it
+  is waited for a second: this is an application's first thread, at its start.
+- **A copy on the disk is trusted by its files' lengths**, not by their names alone. With every file
+  there and empty, as a machine that loses its power can leave them, LWJGL found each wrong and wrote it
+  again in place, and 17 of 40 starts failed, two at once, against 6 of 40 with LWJGL on its own. A
+  damaged copy is replaced by one process at a time, so that a second does not take away what the
+  first has just put there.
+- **Where the temporary directory cannot be written to, or on Linux is mounted `noexec`, the user's
+  cache directory is used** (`~/Library/Caches/limn`, `%LOCALAPPDATA%\limn`, `$XDG_CACHE_HOME/limn` or
+  `~/.cache/limn`). LWJGL falls back too, to `.lwjgl` in the working directory or the home, with the
+  same race: 59 of 90 starts failed there. This holds for every payload of section 8, whose only
+  answer had been to fail. 540 of 540 started, six at once, over directories damaged, read-only,
+  emptied and partly emptied.
+- **Whether a file can be run is asked on Linux only.** There it says what a `noexec` mount does to
+  a library: `access` answers no, and the loader fails to map it. On a Mac it says nothing about one.
+  Measured: a library loads from an HFS+ volume mounted `noexec`, and inside a sandbox whose profile
+  grants `file-map-executable` and not `process-exec`, both of which answer no. Asked there at first,
+  it made an application in such a sandbox write every library twice and load the first copy.
+- **Not a directory to a process**, which would end the race too: each start would extract
+  everything again (about 300 ms against 75) and leave four megabytes behind, which on Windows a
+  process cannot delete while it has them loaded.
+- **Extraction stays on by default.** An application that wants no file written lays the libraries
+  out itself and names the directory (`org.lwjgl.librarypath`, without LWJGL's natives jars), which
+  needs nothing from the toolkit; the packaging guide shows it.
+
+`LwjglNativesTest` starts six processes at once on an empty directory, on a damaged copy and with no
+temporary directory, and one through the backend itself. Measured on a Mac; on Linux and Windows the
+code is the same and has not been run. On Linux a `noexec` mount was tried with `access` and the
+system's loader alone, in a container.
+
 ## 9. What this deliberately is not
 
 - **Not a Gradle native build.** A toolkit build must not need a C compiler, and on any machine

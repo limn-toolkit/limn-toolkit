@@ -172,6 +172,35 @@ machine's ANGLE in and the target's out. The quotes keep the shell from reading 
 versions are the ones this release was tested with; `lwjgl-egl` has no natives, because it binds
 the system's own library.
 
+## Where the natives are unpacked
+
+A native library cannot be loaded out of a jar, so the first start on a machine copies each one to
+the temporary directory, in a folder of the user's own, and later starts find it there. Where
+nothing can be written there, they go to the user's cache directory (`~/Library/Caches/limn` on
+macOS, `%LOCALAPPDATA%\limn` on Windows, `~/.cache/limn` on Linux). Several processes of an
+application may start at once, the first time included.
+
+For LWJGL's own this holds from the moment the backend is created. An application that uses LWJGL
+before that (a `MemoryUtil.memAlloc` in a `main`) has LWJGL unpack them itself, to a folder of its
+own, and there two processes starting together can fail to load them: create the backend first.
+
+To choose the place, or where nothing may be written, lay the libraries out with your application
+and name their folders. Nothing is extracted then:
+
+| Libraries | Property | Take them from |
+| --- | --- | --- |
+| LWJGL's | `org.lwjgl.librarypath` | the `lwjgl-*-natives-*` jars, which must then **not** be on the class path: LWJGL prefers what it finds there |
+| The SVG renderer's | `limn.svg.library` | `limn-lunasvg-natives` |
+| ANGLE's (Windows and macOS) | `limn.angle.dir` | `limn-angle-natives` |
+| FFmpeg's | `limn.video.ffmpeg.library` | both `limn-ffmpeg-natives` jars, the plain one and the one named after the platform, with the platform's `libraries.txt` |
+
+```bash
+java -Dorg.lwjgl.librarypath=/opt/your-app/natives -Dlimn.svg.library=/opt/your-app/natives ...
+```
+
+The files lie flat in the folder, with the names they have in the jars, and have to be the ones of
+the versions your application uses: unpack them again when you update.
+
 ## The macOS flag, one more time
 
 macOS needs `-XstartOnFirstThread`, and Windows and Linux JVMs refuse to start when they are

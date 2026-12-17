@@ -246,6 +246,12 @@ interface GlApi {
 
     void glLinkProgram(int program);
 
+    /**
+     * Maps a range of the buffer bound to {@code target} and answers its address, with no buffer
+     * object made around it; 0 when the device refuses.
+     */
+    long nglMapBufferRange(int target, long offset, long length, int access);
+
     void glPixelStorei(int pname, int param);
 
     void glPolygonOffset(float factor, float units);
@@ -257,6 +263,9 @@ interface GlApi {
     void glReadPixels(int x, int y, int width, int height, int format, int type, FloatBuffer pixels);
 
     void glReadPixels(int x, int y, int width, int height, int format, int type, IntBuffer pixels);
+
+    /** Reads into the pack buffer bound, at {@code offset} bytes into it; returns before the bytes exist. */
+    void glReadPixels(int x, int y, int width, int height, int format, int type, long offset);
 
     void glRenderbufferStorage(int target, int internalformat, int width, int height);
 
@@ -299,6 +308,9 @@ interface GlApi {
     void glUniformMatrix3fv(int location, boolean transpose, float[] value);
 
     void glUniformMatrix4fv(int location, boolean transpose, float[] value);
+
+    /** False when the buffer's contents were lost while it was mapped. */
+    boolean glUnmapBuffer(int target);
 
     void glUseProgram(int program);
 

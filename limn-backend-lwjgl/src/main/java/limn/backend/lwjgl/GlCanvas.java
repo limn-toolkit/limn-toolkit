@@ -353,6 +353,9 @@ final class GlCanvas implements Canvas, limn.scene.internal.VeilCanvas {
         if (glVideo != null) {
             glVideo.contextLost();
         }
+        if (surfaceHome != null) {
+            surfaceHome.contextLost();
+        }
     }
 
     void beginFrame(int framebufferWidth, int framebufferHeight, float contentScale) {
@@ -436,13 +439,39 @@ final class GlCanvas implements Canvas, limn.scene.internal.VeilCanvas {
     GlCanvas offscreen() {
         if (offscreen == null) {
             offscreen = new GlCanvas(fontStore);
+            offscreen.parent = this;
         }
         return offscreen;
     }
 
     private GlCanvas offscreen;
+    /** The canvas whose {@link #offscreen()} this is, of the same context; null for a context's own. */
+    private @org.jspecify.annotations.Nullable GlCanvas parent;
+    /** The canvas surfaces of this context, when this is its own canvas: made on first use. */
+    private @org.jspecify.annotations.Nullable CanvasSurfaceHome surfaceHome;
+
+    /**
+     * The home of this context's canvas surfaces: a window's own, made on first use, unless the
+     * context is the backend's, which hands its own over ({@link #adoptSurfaceHome}).
+     */
+    CanvasSurfaceHome surfaceHome() {
+        if (parent != null) {
+            return parent.surfaceHome();
+        }
+        if (surfaceHome == null) {
+            surfaceHome = CanvasSurfaceHome.of(this, fontStore);
+        }
+        return surfaceHome;
+    }
+
+    /** Makes {@code home} this context's, for a context whose surfaces outlive its canvas. */
+    void adoptSurfaceHome(CanvasSurfaceHome home) {
+        surfaceHome = home;
+    }
     /** The framebuffer the last picture off screen was drawn into, kept for the next of its size. */
     GlOffscreen.@org.jspecify.annotations.Nullable Target offscreenTarget;
+    /** The size of the last picture off screen drawn with this canvas, width high and height low. */
+    long lastOffscreenSize;
 
     /** @return how many rows of gradient stops the canvas holds now; for tests */
     int gradientRowsTaken() {
@@ -529,6 +558,9 @@ final class GlCanvas implements Canvas, limn.scene.internal.VeilCanvas {
         if (gl3d != null) {
             s = s.plus(gl3d.stats());
         }
+        if (surfaceHome != null) {
+            s = s.plus(surfaceHome.stats());
+        }
         return glVideo != null ? s.plus(glVideo.stats()) : s;
     }
 
@@ -551,6 +583,9 @@ final class GlCanvas implements Canvas, limn.scene.internal.VeilCanvas {
         }
         if (glVideo != null) {
             glVideo.dispose();
+        }
+        if (surfaceHome != null) {
+            surfaceHome.disposeAll(); // context is current here, as for the video surfaces above
         }
         atlas.close();
         imageTextures.close();
@@ -3027,6 +3062,22 @@ final class GlCanvas implements Canvas, limn.scene.internal.VeilCanvas {
             } else if (video.hasPicture()) {
                 emitTexturedQuad(video.colorTexture(), x, y, w, h, 1, 1, 1, 1, KIND_IMAGE, true);
             }
+        } else if (surface instanceof GlCanvasSurface canvasSurface) {
+            // Premultiplied and display-referred, as the canvas wrote it or as pixels in the same
+            // layout were written: the ordinary image kind, bottom-up as every surface here.
+            if (canvasSurface.home() != surfaceHome()) {
+                // As for a video surface: another context's texture names mean nothing here.
+                LOG.log(Level.WARNING,
+                        "drawSurface: this canvas surface belongs to another context; nothing drawn");
+            } else if (canvasSurface.painting()) {
+                // Sampling the texture that is being drawn into is undefined: right on one device
+                // and torn on the next.
+                LOG.log(Level.WARNING,
+                        "drawSurface: this canvas surface is being painted and cannot be drawn into itself;"
+                        + " nothing drawn");
+            } else if (canvasSurface.hasPicture()) {
+                emitTexturedQuad(canvasSurface.texture(), x, y, w, h, 1, 1, 1, 1, KIND_IMAGE, true);
+            }
         } else {
             // Never silently. A surface this backend did not create has no
             // texture to sample, and without this a foreign (or newly added)
@@ -3113,6 +3164,13 @@ final class GlCanvas implements Canvas, limn.scene.internal.VeilCanvas {
             float dy0 = Math.round(t.y(x, y));
             float dx1 = Math.round(t.x(x + w, y + h));
             float dy1 = Math.round(t.y(x + w, y + h));
+            if (dx1 > dx0 && dy1 > dy0) {
+                // The same map as the corners' coordinates give, for the shader to take from the
+                // pixel: the coordinate at device (0, 0) and its step per pixel.
+                float du = (u1 - u0) / (dx1 - dx0);
+                float dv = (v1 - v0) / (dy1 - dy0);
+                batch.setGradient(u0 - dx0 * du, v0 - dy0 * dv, du, dv);
+            }
             batch.vertex(dx0, dy0, 0, 0, u0, v0);
             batch.vertex(dx1, dy0, 0, 0, u1, v0);
             batch.vertex(dx1, dy1, 0, 0, u1, v1);

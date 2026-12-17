@@ -4,7 +4,8 @@ import limn.scene.Widget;
 
 /**
  * Not API. How far a layout declares its children may paint past it when the application set no
- * number: the reach of the focus ring in the theme in effect for that layout.
+ * number: the reach of the focus ring in the theme in effect for that layout. It covers a child that
+ * draws a ring and does not declare it; what children do declare the layout counts by itself.
  *
  * <p>The number is the theme's and the layouts are this layer's, and {@code limn.scene} names no
  * type of the layer the theme lives in. So the theme installs a resolver here as it loads, and a

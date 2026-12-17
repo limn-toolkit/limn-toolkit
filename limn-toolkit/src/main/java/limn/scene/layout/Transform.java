@@ -461,8 +461,9 @@ public final class Transform extends Widget<Transform> {
      *
      * <p><b>Straight to the target</b>, as one {@link #setTranslation}, while the system asks for
      * less motion, for no time, for the translation the container already has, or with no frames
-     * to step it: a container in no scene, or in a scene with no window. Its {@code onArrive} runs
-     * then after the {@code seconds} asked for, as a task {@link Ui#postDelayed} runs, so that what
+     * to step it: a container in no scene, or in one with no window whose owner does not ask to
+     * hear of its frames ({@link limn.scene.Scene#onFrameRequested}). Its {@code onArrive} runs then
+     * after the {@code seconds} asked for, as a task {@link Ui#postDelayed} runs, so that what
      * follows it keeps the pace the call asked for; for no time, on the next turn of the UI thread's
      * queue.
      *
@@ -654,17 +655,6 @@ public final class Transform extends Widget<Transform> {
     }
 
     // ------------------------------------------------------------------ layout
-
-    /**
-     * How far the child, with its own reach, is drawn past this box: its own declared reach at rest,
-     * as an {@link Opacity} container declares, and where the transform puts it otherwise, a drawer
-     * slid past the box or a card scaled up, so that a repaint of that band reaches it. Computed from
-     * the child's corners on asking, which is constant-time.
-     */
-    @Override
-    protected float paintOutset() {
-        return TransformAccess.paintOutsetOf(this);
-    }
 
     @Override
     protected Size onMeasure(Constraints constraints) {

@@ -23,7 +23,8 @@ import java.util.function.Consumer;
  *
  * <ul>
  *   <li><b>macOS</b>: a CGL context, which needs no window and no window server, on the GPU and
- *       otherwise on Apple's software renderer.</li>
+ *       otherwise on Apple's software renderer, or on that one alone where
+ *       {@link MacSoftwareGl#PROPERTY} forces it.</li>
  *   <li><b>Linux</b>: a hidden window of the windowing library, which with no display at all runs on
  *       its null platform and asks EGL for the context: Mesa's driver of the GPU through its render
  *       node, or llvmpipe on the processor.</li>
@@ -54,9 +55,44 @@ final class OffscreenContext {
     /** The profile the context was made on: the process may move onto ANGLE after it. */
     private @Nullable GlApi profile;
 
+    /** The canvas surfaces made outside every frame: they live in this context, through its losses. */
+    private final CanvasSurfaceHome surfaces;
+
     OffscreenContext(FontStore fonts, boolean headless) {
         this.fonts = fonts;
         this.headless = headless;
+        this.surfaces = CanvasSurfaceHome.of(this, fonts);
+    }
+
+    /** @return the home of the canvas surfaces made outside every frame */
+    CanvasSurfaceHome surfaces() {
+        return surfaces;
+    }
+
+    /**
+     * Makes this context current, made now if it has not been, for a canvas surface's use.
+     *
+     * @return why no context can be had here, or null when it is current
+     */
+    @Nullable String enter() {
+        if (profile != null && profile != Gl.api()) {
+            forget(); // as paint does: the binding this context was made on went
+        }
+        if (!open()) {
+            return failure != null ? failure : "no OpenGL context can be had here";
+        }
+        makeCurrent();
+        canvas();
+        return null;
+    }
+
+    /** This context's canvas, made on first use; the context must be current. */
+    GlCanvas canvas() {
+        if (canvas == null) {
+            canvas = new GlCanvas(fonts);
+            canvas.adoptSurfaceHome(surfaces);
+        }
+        return canvas;
     }
 
     /**
@@ -74,10 +110,7 @@ final class OffscreenContext {
             return null;
         }
         makeCurrent();
-        if (canvas == null) {
-            canvas = new GlCanvas(fonts);
-        }
-        return GlOffscreen.paint(canvas, width, height, scale, painter);
+        return GlOffscreen.paint(canvas(), width, height, scale, painter);
     }
 
     /** @return why no context could be had, or null */
@@ -106,7 +139,10 @@ final class OffscreenContext {
             // window's order: an accelerated renderer, then ANGLE on Metal, then Apple's software
             // one. A virtual machine has no accelerated OpenGL while its Metal runs on the host's
             // GPU, and the software renderer drew a 512-pixel picture there in 22.7 ms, ANGLE in 1.6.
+            // Forced onto the software one, as a window is by the same property, it takes that or
+            // nothing: a picture from another renderer is not what was asked for.
             case MACOSX -> Gl.api() == GlesGl.INSTANCE || AngleFallback.forced() ? angle()
+                    : MacSoftwareGl.forced() ? cgl(true)
                     : cgl(false) || (AngleFallback.answersWithoutWindows() && angle())
                     // ANGLE refused after the process moved onto it: no desktop binding is left.
                     || (!AngleFallback.taken() && cgl(true));
@@ -261,6 +297,7 @@ final class OffscreenContext {
      * whole context behind, with its atlas and its pictures, on macOS and on ANGLE.
      */
     private void forget() {
+        surfaces.contextLost();
         if (canvas != null) {
             canvas.contextLost();
             canvas = null;

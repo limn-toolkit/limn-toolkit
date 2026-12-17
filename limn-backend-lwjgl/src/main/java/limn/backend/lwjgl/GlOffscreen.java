@@ -98,7 +98,13 @@ final class GlOffscreen {
                 return null;
             }
         }
-        boolean keep = (long) width * height <= keptPixels;
+        long sizeKey = (long) width << 32 | height;
+        // A large picture is kept once its size comes again: a picture drawn once at that size
+        // pays nothing to hold, and one drawn every frame (a server's, or another process's frame
+        // drawn this way) stops making and deleting a framebuffer each time, which at 3840 x 2160
+        // was a third of an empty picture's time on a Mac (2026-12-11).
+        boolean keep = keptPixels > 0 && ((long) width * height <= keptPixels || canvas.lastOffscreenSize == sizeKey);
+        canvas.lastOffscreenSize = sizeKey;
         if (keep && target != canvas.offscreenTarget) {
             if (canvas.offscreenTarget != null) {
                 canvas.offscreenTarget.delete();
@@ -116,11 +122,16 @@ final class GlOffscreen {
             } finally {
                 canvas.endFrame();
             }
-            int size = width * height * 4;
-            pixels = MemoryUtil.memAlloc(size);
             Gl.glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            Gl.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-            return new Image(width, height, straightTopDown(pixels, width, height));
+            // Where that is the faster read, through the target's pack buffer, converted straight
+            // out of its mapping; elsewhere, or when the device refuses, into memory of this call.
+            byte[] rgba = PackBufferRead.wanted() ? target.readThroughPackBuffer() : null;
+            if (rgba == null) {
+                pixels = MemoryUtil.memAlloc(width * height * 4);
+                Gl.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+                rgba = straightTopDown(pixels, width, height);
+            }
+            return new Image(width, height, rgba);
         } finally {
             if (pixels != null) {
                 MemoryUtil.memFree(pixels);
@@ -134,36 +145,48 @@ final class GlOffscreen {
         }
     }
 
-    /** A pixel's four bytes as one int, R in its low byte, alike on every machine: read, and written. */
-    private static final java.lang.invoke.VarHandle READ = java.lang.invoke.MethodHandles
-            .byteBufferViewVarHandle(int[].class, java.nio.ByteOrder.LITTLE_ENDIAN);
-    private static final java.lang.invoke.VarHandle PIXEL = java.lang.invoke.MethodHandles
-            .byteArrayViewVarHandle(int[].class, java.nio.ByteOrder.LITTLE_ENDIAN);
+    /**
+     * {@code UNPREMULTIPLY[a << 8 | c]}: the straight value of premultiplied channel {@code c} under
+     * alpha {@code a}, {@code min(255, round(c * 255 / a))}, rounded as the division it replaces
+     * rounded. 64 KiB, made once: a table read where every translucent channel paid a division.
+     */
+    private static final byte[] UNPREMULTIPLY = new byte[256 * 256];
+
+    static {
+        for (int a = 1; a < 256; a++) {
+            for (int c = 0; c < 256; c++) {
+                UNPREMULTIPLY[a << 8 | c] = (byte) Math.min(255, (c * 255 + a / 2) / a);
+            }
+        }
+    }
 
     /**
-     * Pixels read bottom-up and premultiplied as an image's: top-down with straight alpha. An opaque
-     * pixel and a clear one are the same either way and are moved whole, and in a picture most are
-     * one or the other; only the rest are divided by their alpha.
+     * Pixels read bottom-up and premultiplied as an image's: top-down with straight alpha. Each row
+     * is moved whole, which is most of a picture since most pixels are opaque or clear and the same
+     * either way; only the rest are put back to straight alpha, by table. A clear pixel's colour is
+     * zeroed, whatever a blend rule left in it.
      */
     static byte[] straightTopDown(ByteBuffer read, int width, int height) {
         byte[] rgba = new byte[width * height * 4];
         int row = width * 4;
         for (int y = 0; y < height; y++) {
-            int from = (height - 1 - y) * row;
             int to = y * row;
-            for (int i = 0; i < row; i += 4) {
-                int pixel = (int) READ.get(read, from + i);
-                int a = pixel >>> 24;
+            read.get((height - 1 - y) * row, rgba, to, row);
+            for (int i = to, end = to + row; i < end; i += 4) {
+                int a = rgba[i + 3] & 0xff;
+                if (a == 255) {
+                    continue;
+                }
                 if (a == 0) {
-                    continue; // already zero
+                    rgba[i] = 0;
+                    rgba[i + 1] = 0;
+                    rgba[i + 2] = 0;
+                    continue;
                 }
-                if (a != 255) {
-                    int r = Math.min(255, ((pixel & 0xff) * 255 + a / 2) / a);
-                    int g = Math.min(255, (((pixel >>> 8) & 0xff) * 255 + a / 2) / a);
-                    int b = Math.min(255, (((pixel >>> 16) & 0xff) * 255 + a / 2) / a);
-                    pixel = a << 24 | b << 16 | g << 8 | r;
-                }
-                PIXEL.set(rgba, to + i, pixel);
+                int table = a << 8;
+                rgba[i] = UNPREMULTIPLY[table | rgba[i] & 0xff];
+                rgba[i + 1] = UNPREMULTIPLY[table | rgba[i + 1] & 0xff];
+                rgba[i + 2] = UNPREMULTIPLY[table | rgba[i + 2] & 0xff];
             }
         }
         return rgba;
@@ -175,8 +198,11 @@ final class GlOffscreen {
      * 4194304 (2048 x 2048) by default, 0 to keep none. Making a texture, a framebuffer and a depth
      * and stencil buffer for every picture cost a third of a 512-pixel picture's time on a GPU, and
      * a server draws the same size again and again; a kept one holds 8 bytes a pixel, 32 MB at the
-     * default's largest, until a picture of another size replaces it or the backend stops. A
-     * picture larger than this has its framebuffer made and let go of each time.
+     * default's largest (12 and 48 MB where pictures are read through a pack buffer, {@link
+     * PackBufferRead}), until a picture of another size replaces it or the backend stops. A
+     * picture larger than this has its framebuffer made and let go of, unless the picture before it
+     * on the same canvas had its size: then that one is kept as well, since it is being drawn again
+     * and again (66 MB at 3840 x 2160).
      */
     static final String KEPT_PROPERTY = "limn.backend.keptPicturePixels";
     /** Read from {@link #KEPT_PROPERTY} once; tests set it. */
@@ -194,13 +220,20 @@ final class GlOffscreen {
         }
     }
 
-    /** A picture's framebuffer: its colour texture and its depth and stencil buffer, of one size. */
+    /**
+     * A picture's framebuffer: its colour texture and its depth and stencil buffer, of one size,
+     * and the pack buffer it is read through where that is the faster read, made by the first such
+     * read.
+     */
     static final class Target {
         final int width;
         final int height;
         final int texture;
         final int framebuffer;
         final int depthStencil;
+        private int packBuffer;
+        /** The device refused the pack buffer or its mapping once: this target is read directly. */
+        private boolean packBufferRefused;
 
         private Target(int width, int height, int texture, int framebuffer, int depthStencil) {
             this.width = width;
@@ -238,10 +271,48 @@ final class GlOffscreen {
             return made;
         }
 
+        /**
+         * This target, bound for reading, read through its pack buffer and put to straight alpha,
+         * top-down, out of the buffer's mapping with no copy between; null when the device
+         * refuses, and then on every later read of this target.
+         */
+        byte @Nullable [] readThroughPackBuffer() {
+            if (packBufferRefused) {
+                return null;
+            }
+            int bytes = width * height * 4;
+            boolean made = packBuffer == 0;
+            if (made) {
+                packBuffer = Gl.glGenBuffers();
+            }
+            long mapped = 0;
+            byte[] rgba = null;
+            boolean whole = false;
+            try {
+                mapped = PackBufferRead.begin(packBuffer, made ? bytes : 0, 0, 0, width, height);
+                if (mapped != 0) {
+                    rgba = straightTopDown(MemoryUtil.memByteBuffer(mapped, bytes), width, height);
+                }
+            } finally {
+                whole = PackBufferRead.end(mapped);
+            }
+            if (!whole) {
+                Gl.glDeleteBuffers(packBuffer);
+                packBuffer = 0;
+                packBufferRefused = true;
+                return null;
+            }
+            return rgba;
+        }
+
         void delete() {
             Gl.glDeleteFramebuffers(framebuffer);
             Gl.glDeleteTextures(texture);
             Gl.glDeleteRenderbuffers(depthStencil);
+            if (packBuffer != 0) {
+                Gl.glDeleteBuffers(packBuffer);
+                packBuffer = 0;
+            }
         }
     }
 }

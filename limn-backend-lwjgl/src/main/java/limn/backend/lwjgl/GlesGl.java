@@ -506,6 +506,11 @@ final class GlesGl implements GlApi {
     }
 
     @Override
+    public long nglMapBufferRange(int target, long offset, long length, int access) {
+        return GLES30.nglMapBufferRange(target, offset, length, access);
+    }
+
+    @Override
     public void glPixelStorei(int pname, int param) {
         GLES30.glPixelStorei(pname, param);
     }
@@ -533,6 +538,11 @@ final class GlesGl implements GlApi {
     @Override
     public void glReadPixels(int x, int y, int width, int height, int format, int type, IntBuffer pixels) {
         GLES30.glReadPixels(x, y, width, height, format, type, pixels);
+    }
+
+    @Override
+    public void glReadPixels(int x, int y, int width, int height, int format, int type, long offset) {
+        GLES30.glReadPixels(x, y, width, height, format, type, offset);
     }
 
     @Override
@@ -638,6 +648,11 @@ final class GlesGl implements GlApi {
     @Override
     public void glUniformMatrix4fv(int location, boolean transpose, float[] value) {
         GLES30.glUniformMatrix4fv(location, transpose, value);
+    }
+
+    @Override
+    public boolean glUnmapBuffer(int target) {
+        return GLES30.glUnmapBuffer(target);
     }
 
     @Override

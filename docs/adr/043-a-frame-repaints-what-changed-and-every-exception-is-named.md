@@ -209,6 +209,61 @@ vertically, had cut the ring of a focused checkbox and half the colour picker's 
 edge, and the checkbox's ring at its bottom although nothing in it overflowed, and now paints into
 the card's padding less the outline on every side while it fits (`ScrollAxisClipTest`).
 
+**Amended 2026-12-16 (the owner's choice of that day): a layout counts what its children declare.**
+The constant of 2026-09-27 covered a focus ring and nothing farther, and asked the application to
+repeat a shadow's reach on every layout between the shadow and the root. The first application that
+drew wide shadows declared them on its buttons and not on the row that held them, and a pass inside
+the shadows, past the row, wiped them (ADR 090, section 7). The toolkit had the same fault: a row of
+`Surface`s at `OVERLAY` or `MODAL` with something repainting 8 points under it was up to 43 levels
+from the whole frame in the light palette.
+
+- **Each widget holds how far its children, with everything under them, paint past its box**, worked
+  out as its `onLayout` ends from its direct children, whose own numbers are complete by then.
+  Nothing where it clips them; a hidden child counts for nothing. The culling, the damage of an
+  `invalidate()` and the damage of a layout moved or hidden in its place use the larger of that and
+  `paintOutset()`.
+- **Between layouts it rises at once and falls after the next frame.** An `invalidate()`, a
+  `moveChild`, a `layoutBox` outside the parent's layout and a transform's motion carry a larger
+  reach up, stopping at the first ancestor that already reaches as far, at one that clips, and at
+  one in the middle of its own layout. Where the child that moved had been the farthest, its
+  ancestors work theirs out again once a frame has repainted the place it left: at once, a repaint
+  asked of the parent after the move would have missed that place. An outset that shrank by itself
+  waits for the next layout, or for the next `requestRender()`, which works out again what is
+  visible before it paints. That walk is also what finds a reach no widget announced, a palette whose
+  shadows are larger. `setEnabled` does the same for its subtree, since an outset may follow
+  `isEnabled()`.
+- **What a widget's matrix does to its children is in the number too**, so `Transform` and `Opacity`
+  declare nothing of their own. They answered from their child at every question, which made a layout
+  of containers inside containers take time with the square of the depth: 800 deep took 2.5 ms, and
+  takes 0.02.
+- **An outset without end counts as a million points, and one that is no number as none.** Added to a
+  box as it was, an infinite one made a rectangle that met no other, and the row around the widget
+  stopped being repainted.
+- **One number for the four sides, as `paintOutset()` is.** A shadow at the top of a tall layout
+  counts at its bottom too. Four numbers would cull a little more and cost four times the memory and
+  the comparisons.
+- **The theme's constant stays, as a floor**, for a child that draws a focus ring and does not declare
+  it. `paintOverflow(0)` used to hold a layout's repaint to its box whatever the children drew; it
+  now leaves out only what they do not declare.
+
+Not chosen: asking the children when the pass asks (a walk of the subtree at every widget a pass
+considers), and a warning for a layout that declares less than its children (the layout has the
+numbers the warning would compare).
+
+Measured against the code before it, the same program on both, on an Apple M5 Max:
+
+| | before | after |
+|---|---|---|
+| frame with a layout, 21 845 widgets | 0.78 to 0.80 ms | 0.80 to 0.83 ms |
+| one leaf changing, nothing reaching past anything | 1.2 µs | 1.1 to 1.2 µs |
+| one leaf changing, every one of 16 384 leaves with a shadow of 84 points | 12 µs | 33 µs |
+| the same on the GPU at 1080p, 240 tiles | 0.17 ms | 0.18 ms (one run of four 0.32) |
+
+The third row is the shadows that were missing: 800 leaves painted instead of 305, each by the same
+test as before. Over 35 screens of the demo, 2 925 changes of one widget each, the drawing a frame
+does is the same 20.1 operations. No frame allocates for it. `PaintReachTest` holds the rule and
+`GlCanvasSurfaceTest` its pixels, at every elevation and inside a scroll view.
+
 The second half is where the interesting failures are, and this work produced two, both in code
 written this month by somebody who had read the contract.
 
@@ -677,8 +732,8 @@ per pass — against, in a form, ninety-eight per cent of the pixels not drawn. 
    Three details are where a narrower answer would leave a stale pixel, and each has a test that
    fails without it:
 
-   - **A hidden widget's old box is damaged through its parent**, because a hidden branch damages
-     nothing through itself. In the middle of a column the next sibling slides into the space and
+   - **A hidden widget's old box is damaged as it is hidden**, while it still can be, because a
+     hidden branch damages nothing through itself. In the middle of a column the next sibling slides into the space and
      its damage covers the old box by accident — a test written only there *passed* with the erasure
      removed. The last button of a form, with nothing to slide into its place, is the case that
      keeps it honest.
@@ -687,7 +742,25 @@ per pass — against, in a form, ninety-eight per cent of the pixels not drawn. 
    - **Anything the comparison cannot vouch for falls back rather than guesses**: a child list that
      changed during the pass, or a layout request absorbed from deeper than the children compared,
      damages the whole ancestor if it clips its children and escalates to a full frame if it does
-     not; a widget with no parent, an ancestor never measured, a climb past the root, all escalate.
+     not; a widget with no parent, an ancestor never measured, a climb past the root, a pass that
+     throws, all escalate.
+
+   **Amended 2026-12-17: four cases it left stale**, found by comparing the pixels of partial frames
+   with whole ones over random trees and changes (`PartialFramePixelsTest`, where 300 such stories and
+   each case stay):
+
+   - **A row hidden in a scroll view whose content is shorter than the view.** The column is laid out
+     as tall as the view and keeps its box, so what absorbed the change was the scroll view, whose
+     only child had not moved, and the rows the column had moved were not asked about. The children
+     of every widget on the way up are compared now.
+   - **Two changes in one frame**, two labels with shorter text. Each had its own pass, and the second
+     compared against boxes the first had already moved. All the old boxes of a frame are read before
+     anything is laid out, and an ancestor inside another is laid out once, with it.
+   - **The direct child of a `Transform` away from rest, hidden.** Its box was damaged where layout
+     had put it and not where it was drawn.
+   - **A widget and then the box around it hidden in one frame.** By the pass, nothing visible could
+     say where the first had been. This and the one before are why a widget's place is now damaged as
+     the flag is set, while it is still drawn.
 
    **And a change must be laid out once.** The first version ran the tab pane's `onLayout` twice in
    one frame — once for the pane's own contained request, once for the content it had just shown —

@@ -520,7 +520,12 @@ void main() {
 
 #ifdef LIMN_IMAGES
     if (kind >= 4.5) {
-        vec4 texel = texture(u_atlas, v_uv);
+        // A quad on the pixel grid finds its texel from its own pixel (v_grad: the coordinate at the
+        // window's corner, then its step per pixel; no step on a quad off the grid). Apple's software
+        // renderer interpolates v_uv up to a fifth of a texel off over a 3840-pixel quad, which at
+        // one texel to a pixel blends in the neighbour: 52 levels of 255 where nothing should change.
+        vec2 uv = v_grad.z != 0.0 ? v_grad.xy + fragDev * v_grad.zw : v_uv;
+        vec4 texel = texture(u_atlas, uv);
         if (kind >= 6.5) {
             // HDR surface (3D render target): premultiplied LINEAR scene-referred
             // light. Un-premultiply BEFORE the transform (ACES is non-linear, so
