@@ -137,6 +137,80 @@ class OffscreenContextTest {
         });
     }
 
+    /**
+     * A picture that reaches past the part drawn again comes out whole in that part: the renderer
+     * lost one half of it along the part's diagonal, or all of it, in these rectangles among others.
+     */
+    @Test
+    void aPartDrawnAgainIsWholeOnAppleSoftwareRenderer() {
+        int[][] parts = {{0, 595, 1019, 447}, {45, 728, 475, 180}, {433, 728, 453, 180}, {189, 618, 218, 110},
+            {307, 175, 587, 212}, {795, 54, 56, 701}, {607, 747, 45, 51}};
+        assertPartsAreTheWholes(parts, (c, picture) -> c.drawSurface(picture, 0, 0, 1280, 720));
+    }
+
+    /** The same for a layer, whose own picture is the size of the part: what is drawn in it reaches past that. */
+    @Test
+    void aPartOfALayerDrawnAgainIsWholeOnAppleSoftwareRenderer() {
+        int[][] parts = new int[60][];
+        java.util.Random random = new java.util.Random(11);
+        for (int i = 0; i < parts.length; i++) {
+            int x = random.nextInt(1900);
+            int y = random.nextInt(1060);
+            parts[i] = new int[] {x, y, 10 + random.nextInt(1910 - x), 10 + random.nextInt(1070 - y)};
+        }
+        assertPartsAreTheWholes(parts, (c, picture) -> {
+            c.saveLayer(0, 0, 1280, 720, 0.9f);
+            c.drawSurface(picture, 0, 0, 1280, 720);
+            c.restore();
+            c.save();
+            c.translate(640, 360);
+            c.rotate(0.3f);
+            c.translate(-640, -360);
+            c.drawSurface(picture, 20, 20, 600, 300);
+            c.restore();
+        });
+    }
+
+    /** Draws each part, in pixels, again over a frame of another colour, and compares it with the whole frame. */
+    private void assertPartsAreTheWholes(int[][] parts,
+                                         java.util.function.BiConsumer<limn.graphics.Canvas, CanvasSurface> scene) {
+        onAppleSoftwareRenderer(() -> {
+            int width = 1920;
+            int height = 1080;
+            float scale = 1.5f;
+            CanvasSurface picture = context.surfaces().create(width, height);
+            CanvasSurface surface = context.surfaces().create(width, height);
+            assertTrue(context.describe().contains("Apple Software Renderer"), context.describe());
+            picture.paint(scale, c -> c.fillRect(0, 0, 1280, 720, Color.rgb(0x2060E0)));
+            java.util.function.Consumer<limn.graphics.Canvas> whole = c -> {
+                c.fillRect(0, 0, 1280, 720, Color.WHITE);
+                scene.accept(c, picture);
+            };
+            ByteBuffer expected = ByteBuffer.allocateDirect(width * height * 4);
+            ByteBuffer drawn = ByteBuffer.allocateDirect(width * height * 4);
+            surface.paint(scale, whole);
+            surface.readPixels(expected);
+            for (int[] r : parts) {
+                surface.paint(scale, c -> c.fillRect(0, 0, 1280, 720, Color.rgb(0xFF00FF)));
+                surface.repaint(scale, (c, age) -> {
+                    c.damageScissorHint(r[0] / scale, r[1] / scale, r[2] / scale, r[3] / scale);
+                    c.clipRect(r[0] / scale, r[1] / scale, r[2] / scale, r[3] / scale);
+                    whole.accept(c);
+                });
+                surface.readPixels(drawn);
+                int wrong = 0;
+                for (int y = r[1]; y < r[1] + r[3]; y++) {
+                    for (int at = ((height - 1 - y) * width + r[0]) * 4, end = at + r[2] * 4; at < end; at++) {
+                        wrong += Math.abs((drawn.get(at) & 0xff) - (expected.get(at) & 0xff)) > 1 ? 1 : 0;
+                    }
+                }
+                assertEquals(0, wrong, "bytes that are not the whole frame's in " + Arrays.toString(r));
+            }
+            picture.dispose();
+            surface.dispose();
+        });
+    }
+
     private static void onAppleSoftwareRenderer(Runnable test) {
         Assumptions.assumeTrue(System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac"),
                 "the property is macOS's");

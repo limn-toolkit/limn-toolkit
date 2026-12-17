@@ -171,3 +171,30 @@ choice moving to the next tile; medians of 11 on an M5 Max, in milliseconds, rea
 The shader evaluates an error function at every pixel of the shadow's quad, the ones inside the shape
 included. Kept as pictures the shadows were 3 levels from the drawn ones at most. On the GPU every row
 is 1 to 3 ms. The toolkit keeping shadows by itself where a processor draws is not built.
+
+**It also loses triangles that reach past what is drawn.** A scissor, or the edge of the target, cuts
+them wrong for some rectangles, the same ones at every try: one of a quad's two halves is missing along
+the rectangle's diagonal, or both are. It shows as what was there before, in a frame drawn in part over
+the last one and in a layer, whose picture is the size of its part. It happens with two triangles and a
+plain colour in OpenGL alone, with no Limn in the process (Apple Software Renderer 4.1 APPLE-24.0.2,
+macOS 27, M5 Max), and no order of the vertices avoids it. Random triangles and rectangles, counted
+where more than an edge's pixels were wrong:
+
+| How they are cut | Under a scissor, of 20 000 | In a target the size of the rectangle, of 4 001 | Gaps between pieces that touch, of 6 000 |
+| --- | --- | --- | --- |
+| By the renderer | 638 | 236 | 6 |
+| By four clip planes | 0 | 0 | 21 |
+| On the processor, before they are sent | 0 | 0 | 0 |
+
+A viewport in the scissor's place lost none inside a larger target and as many as before in one its own
+size, so it does not serve a layer. The clip planes lost none either, and left out a pixel where two
+pieces of a shape meet. So the canvas cuts its triangles itself there (`TriangleCut`), each shared edge
+at the same points for both its triangles; on any other renderer it sends what it always did. Of 400
+parts of a frame drawn again and compared with the whole, a layer went from 37 wrong to none and a
+rounded rectangle from 400 wrong by up to 3 levels to none, in the same time. A circle's edge is still up
+to 5 levels from the whole frame's in about one part in five, as it was before.
+
+**3D is not covered.** The 3D context sends its meshes whole, and they reach past the viewport as a
+matter of course: a floor of 200 x 200 looked at from above, which fills every view of it, was missing
+in part from 77 of 400 views there and altogether from 226, and from none on the GPU. Nothing is done
+about it yet.

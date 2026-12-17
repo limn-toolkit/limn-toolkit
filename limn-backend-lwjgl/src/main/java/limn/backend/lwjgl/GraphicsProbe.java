@@ -102,6 +102,14 @@ final class GraphicsProbe {
     }
 
     /**
+     * Whether a context's {@code GL_RENDERER} names Apple's renderer on the CPU, which can lose a
+     * triangle that reaches past what is drawn ({@link GlBatch}).
+     */
+    static boolean isAppleSoftwareRenderer(@Nullable String renderer) {
+        return renderer != null && renderer.toLowerCase(java.util.Locale.ROOT).contains("apple software renderer");
+    }
+
+    /**
      * What the current context says of itself that LWJGL's {@code GL.createCapabilities()} reads,
      * read before the context has capabilities ({@link GlCapabilitiesCache}): through the
      * functions' own addresses, because LWJGL's {@code glGetString} and {@code glGetIntegerv} go

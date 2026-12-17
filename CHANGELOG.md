@@ -98,6 +98,11 @@ Maven Central say which number that was.
 - A picture or a surface drawn at its own size, upright and on the pixel grid, comes out exactly as it
   is on Apple's software renderer too. It took in some of the neighbouring pixel there, more the larger it was: up to 16 levels of 255
   in a 1920 x 1080 one and 52 in a 3840 x 2160 one, where the pixels side by side differ by all 255.
+- On Apple's software renderer, what a frame draws again is drawn whole. That renderer loses half of a
+  picture, or all of it, where it reaches past the part being drawn, for some rectangles and always
+  the same ones: a stream drawn with `drawSurface` kept a triangle of what was there before, and a
+  fading subtree could lose its picture. The canvas cuts its triangles to that part first. No other
+  renderer is drawn on differently.
 - Something hidden, shown or resized leaves nothing of itself behind in four cases where it did: a row
   in a `ScrollView` whose content is shorter than the view, the child of a `Transform` that is moved or
   scaled, two labels whose text gets shorter in the same frame, and a widget hidden just before the
