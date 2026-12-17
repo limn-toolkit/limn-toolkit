@@ -21,6 +21,7 @@ import limn.render3d.TextureData;
 import limn.render3d.VertexAttribute;
 import limn.render3d.shader.StandardSurface;
 import limn.render3d.shader.TargetProfile;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.opengl.GL33C;
 import org.lwjgl.system.MemoryUtil;
 
@@ -61,6 +62,9 @@ final class Gl3DContext {
             Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<GlTexture> textures =
             Collections.newSetFromMap(new IdentityHashMap<>());
+    /** What cuts a mesh to the view before it is sent, on the renderer that needs it; null on any other. */
+    private final @Nullable MeshCutter cutter = GraphicsProbe.isAppleSoftwareRenderer(
+            Gl.glGetString(GL33C.GL_RENDERER)) ? new MeshCutter() : null;
 
     // Built-in material programs (lazy; need the context current). Raw programs keyed by their sources.
     private ShaderProgram unlitProgram;
@@ -556,7 +560,11 @@ final class Gl3DContext {
         }
         passDrawCalls++;
         passTriangles += mesh.triangleCount();
-        mesh.drawTriangles();
+        if (cutter == null || material instanceof Material.Raw) {
+            mesh.drawTriangles(); // only a raw material's own shader knows where it puts a vertex
+        } else {
+            cutter.draw(mesh, pass.viewProjection(), model);
+        }
     }
 
     // ------------------------------------------------------------------ PBR
@@ -1025,7 +1033,11 @@ final class Gl3DContext {
             GlRenderPass.Draw d = draws.get(i);
             Mat4.multiplyInto(shadowVp, d.model(), scratch16);
             Gl.glUniformMatrix4fv(uDepthMvp, false, scratch16);
-            d.mesh().drawTriangles();
+            if (cutter == null) {
+                d.mesh().drawTriangles();
+            } else {
+                cutter.draw(d.mesh(), shadowVp, d.model());
+            }
         }
     }
 
@@ -1293,6 +1305,9 @@ final class Gl3DContext {
         for (GlTexture texture : textures) {
             texture.contextLost();
         }
+        if (cutter != null) {
+            cutter.contextLost();
+        }
         unlitProgram = null;
         litProgram = null;
         rawPrograms.clear();
@@ -1340,6 +1355,9 @@ final class Gl3DContext {
             texture.dispose(); // removes itself from `textures`
         }
         textures.clear();
+        if (cutter != null) {
+            cutter.dispose();
+        }
         if (unlitProgram != null) {
             unlitProgram.close();
             unlitProgram = null;

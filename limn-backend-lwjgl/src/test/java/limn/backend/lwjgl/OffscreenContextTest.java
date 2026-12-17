@@ -3,6 +3,14 @@ package limn.backend.lwjgl;
 import limn.graphics.CanvasSurface;
 import limn.graphics.Color;
 import limn.graphics.Image;
+import limn.math.Mat4;
+import limn.math.Vec3;
+import limn.math.Vec4;
+import limn.render3d.Camera;
+import limn.render3d.GpuMesh;
+import limn.render3d.Material;
+import limn.render3d.Primitives;
+import limn.render3d.RenderTarget;
 import limn.testing.HeadlessUi;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -168,6 +176,54 @@ class OffscreenContextTest {
             c.translate(-640, -360);
             c.drawSurface(picture, 20, 20, 600, 300);
             c.restore();
+        });
+    }
+
+    /**
+     * A mesh that reaches past the view fills it: a floor looked at from above, and a room from
+     * inside, whose walls cross the eye's own plane. Every view has the mesh at every pixel.
+     */
+    @Test
+    void aMeshPastItsViewIsWholeOnAppleSoftwareRenderer() {
+        onAppleSoftwareRenderer(() -> {
+            LwjglGraphics3D provider = new LwjglGraphics3D();
+            int width = 240;
+            int height = 180;
+            CanvasSurface surface = context.surfaces().create(width, height);
+            assertTrue(context.describe().contains("Apple Software Renderer"), context.describe());
+            ByteBuffer drawn = ByteBuffer.allocateDirect(width * height * 4);
+            java.util.Random random = new java.util.Random(4);
+            for (int view = 0; view < 120; view++) {
+                boolean room = view % 2 == 1;
+                Vec3 eye = new Vec3(random.nextFloat() * 6 - 3, 1 + random.nextFloat() * 4,
+                        random.nextFloat() * 6 - 3);
+                double turn = random.nextDouble() * 2 * Math.PI;
+                Vec3 ahead = new Vec3((float) Math.cos(turn), 0, (float) Math.sin(turn));
+                Camera camera = new Camera().eye(eye);
+                if (room) {
+                    camera.target(eye.add(ahead.mul(5)).add(new Vec3(0, random.nextFloat() * 6 - 3, 0)));
+                } else {
+                    camera.target(new Vec3(eye.x(), 0, eye.z())).up(ahead);
+                }
+                surface.paint(1, c -> {
+                    GpuMesh mesh = provider.upload(room
+                            ? Primitives.cube(20) : Primitives.plane(200, 200));
+                    RenderTarget target = provider.createTarget(width, height, 1);
+                    provider.render(target, camera, pass -> {
+                        pass.clear(1, 0, 1, 1);
+                        pass.draw(mesh, Material.Unlit.of(0, 1, 0),
+                                Mat4.IDENTITY);
+                    });
+                    c.drawSurface(target, 0, 0, width, height);
+                });
+                surface.readPixels(drawn);
+                int missing = 0;
+                for (int at = 0; at < drawn.capacity(); at += 4) {
+                    missing += (drawn.get(at) & 0xff) > 40 ? 1 : 0;
+                }
+                assertEquals(0, missing, "pixels without the " + (room ? "room" : "floor") + " in view " + view);
+            }
+            surface.dispose();
         });
     }
 

@@ -194,7 +194,25 @@ parts of a frame drawn again and compared with the whole, a layer went from 37 w
 rounded rectangle from 400 wrong by up to 3 levels to none, in the same time. A circle's edge is still up
 to 5 levels from the whole frame's in about one part in five, as it was before.
 
-**3D is not covered.** The 3D context sends its meshes whole, and they reach past the viewport as a
-matter of course: a floor of 200 x 200 looked at from above, which fills every view of it, was missing
-in part from 77 of 400 views there and altogether from 226, and from none on the GPU. Nothing is done
-about it yet.
+**3D lost more, since a mesh reaches past its view as a matter of course.** 300 views there against the
+same ones on the GPU, 50 of each kind, counted where more than a two-hundredth of the picture was
+missing inside a surface:
+
+| View | As the renderer cuts | Cut first |
+| --- | --- | --- |
+| A floor of 200 x 200 from above | 41 | 0 |
+| The same toward the horizon | 40 | 0 |
+| A room from inside | 35 | 0 |
+| A sphere past every edge | 3 | 0 |
+| Twelve objects, a wall and their shadows | 35 | 0 |
+
+The 3D context now cuts a mesh whose box is not inside the view (`MeshCutter`), and inside the light's
+for the shadow map: in the mesh's own space, at every draw, sending the vertices used and no others. The
+shader works the new corners' positions out again, and one that rounded to a millionth past the edge lost
+its triangle as before, so the cut is made inside the edge by what the sum can round. With that none was
+lost in 4 000 views with floors of 200 to 20 000, and the most missing inside a surface was 2 pixels. A
+thousand units from the origin, with the eye almost touching an object, the cut shows as up to two
+pixels missing at the picture's edge.
+
+Not covered: a mesh with a `Material.Raw`, whose own vertex shader may put a vertex anywhere, so nothing
+outside it can tell which triangles are in the view. Lines were never lost.

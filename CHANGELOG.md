@@ -101,8 +101,10 @@ Maven Central say which number that was.
 - On Apple's software renderer, what a frame draws again is drawn whole. That renderer loses half of a
   picture, or all of it, where it reaches past the part being drawn, for some rectangles and always
   the same ones: a stream drawn with `drawSurface` kept a triangle of what was there before, and a
-  fading subtree could lose its picture. The canvas cuts its triangles to that part first. No other
-  renderer is drawn on differently.
+  fading subtree could lose its picture. A 3D view lost the meshes that reach past it, a floor or the
+  walls of a room, in half the views of them. The canvas cuts its triangles to that part first, and the
+  3D context its meshes to the view, except one with a `Material.Raw`, whose shader alone knows where
+  its vertices go. No other renderer is drawn on differently.
 - Something hidden, shown or resized leaves nothing of itself behind in four cases where it did: a row
   in a `ScrollView` whose content is shorter than the view, the child of a `Transform` that is moved or
   scaled, two labels whose text gets shorter in the same frame, and a widget hidden just before the

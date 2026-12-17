@@ -6,6 +6,7 @@ import limn.render3d.GpuMesh;
 import limn.render3d.MeshData;
 import limn.render3d.MeshUsage;
 import limn.render3d.VertexAttribute;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.opengl.GL33C;
 
 import java.util.ArrayList;
@@ -51,6 +52,9 @@ final class GlMesh implements GpuMesh {
     private int liveFloats;
     /** The live indices, kept so that the buffers can be made again in a new context. */
     private int[] indexCopy = new int[0];
+    /** The live vertices again, as {@link MeshCutter} reads them; made when it first does. */
+    private java.nio.@Nullable FloatBuffer cutSource;
+    private @Nullable FrustumCut cut;
     /** Whether the buffers went with a lost context and are made again before the next draw. */
     private boolean lost;
     private boolean disposed;
@@ -84,6 +88,11 @@ final class GlMesh implements GpuMesh {
         Gl.glBindVertexArray(vao);
         Gl.glBindBuffer(GL33C.GL_ARRAY_BUFFER, vbo);
         Gl.glBindBuffer(GL33C.GL_ELEMENT_ARRAY_BUFFER, ebo);
+        attributes(layout, stride);
+    }
+
+    /** Points the vertex array bound at the attributes of vertices of {@code stride} floats in the buffer bound. */
+    static void attributes(List<VertexAttribute> layout, int stride) {
         int strideBytes = stride * Float.BYTES;
         int offset = 0;
         for (VertexAttribute a : layout) {
@@ -140,6 +149,7 @@ final class GlMesh implements GpuMesh {
         this.bounds = mesh.bounds();
         this.indexCount = mesh.indexCount();
         this.liveFloats = floats;
+        this.cutSource = null;
         this.indexCopy = Arrays.copyOf(mesh.indices(), indexCount);
         upload();
         this.gpuBytes = (long) floats * Float.BYTES + (long) indexCount * Integer.BYTES;
@@ -179,6 +189,41 @@ final class GlMesh implements GpuMesh {
         Gl.glBindVertexArray(vao);
         Gl.glDrawElements(GL33C.GL_TRIANGLES, indexCount, GL33C.GL_UNSIGNED_INT, 0L);
         Gl.glBindVertexArray(0);
+    }
+
+    /** The attributes in the order each vertex holds them. */
+    List<VertexAttribute> layout() {
+        return layout;
+    }
+
+    /** Floats per vertex. */
+    int stride() {
+        return stride;
+    }
+
+    int vertexCount() {
+        return liveFloats / stride;
+    }
+
+    /** The live indices, three to a triangle; not to be written to. */
+    int[] indices() {
+        return indexCopy;
+    }
+
+    /** The live vertices, to be read by index. */
+    java.nio.FloatBuffer vertices() {
+        if (cutSource == null) {
+            cutSource = java.nio.FloatBuffer.wrap(interleaved, 0, liveFloats);
+        }
+        return cutSource;
+    }
+
+    /** What cuts this mesh's triangles, whose size is its vertex's. */
+    FrustumCut cut() {
+        if (cut == null) {
+            cut = new FrustumCut(stride);
+        }
+        return cut;
     }
 
     /** Makes the buffers again from what this mesh keeps, after {@link #contextLost}. */
