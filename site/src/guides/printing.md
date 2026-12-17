@@ -125,11 +125,13 @@ whole process stands still for part of every scheduling period. Set `LP_NUM_THRE
 container's environment to the number of processors it allows, `LP_NUM_THREADS=2` for 2; a server
 drawing 256-pixel avatars on 2 processors answered 370 a second with 18 threads and 499 with 2. A desktop needs nothing: there the machine's processors are the process's.
 
-The backend keeps the framebuffer of the last picture for the next one of the same size, up to
-2048 by 2048 pixels: a server drawing the same size again and again makes it once. It holds 8 bytes
-a pixel, 32 MB at that size, until a picture of another size takes its place or the backend stops;
-`-Dlimn.backend.keptPicturePixels=<width times height>` sets the largest picture whose framebuffer
-is kept, and `0` keeps none.
+The backend keeps the framebuffer of the last picture for the next one of the same size: a server
+drawing the same size again and again makes it once. Up to 2048 by 2048 pixels it is kept from the
+first picture on, and a larger one once its size comes twice in a row. It holds 8 bytes a pixel, or 12
+where the backend draws through ANGLE on macOS: 32 MB at 2048 by 2048, 66 MB at 3840 by 2160, until a
+picture of another size takes its place or the backend stops.
+`-Dlimn.backend.keptPicturePixels=<width times height>` sets the size up to which the first picture's
+is kept, and `0` keeps none of any size.
 
 ## Printing it
 

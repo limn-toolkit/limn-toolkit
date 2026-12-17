@@ -73,6 +73,8 @@ final class GlCanvasSurface implements CanvasSurface {
     /** The scale of the picture the canvas left, or 0 where there is none whole to draw over. */
     private float paintedScale;
     private boolean disposed;
+    /** A painter of this surface is running, and nothing else may use the surface meanwhile. */
+    private boolean painting;
 
     GlCanvasSurface(CanvasSurfaceHome home, int width, int height) {
         this.home = home;
@@ -121,12 +123,25 @@ final class GlCanvasSurface implements CanvasSurface {
         allocate(true);
         boolean keep = overTheLast && picture && paintedScale == scale;
         paintedScale = 0; // a painter that throws leaves half a picture, which nothing draws over
-        draw(scale, keep, painter);
-        // The first text of a process may ask for faces still loading in the background, which
-        // a window heals at its next frame and a kept picture would keep as boxes: Images.render's
-        // rule, and the same once-per-backend cost.
-        if (home.fonts().settleNow()) {
-            draw(scale, false, painter); // from nothing: the boxes may lie where nothing else changed
+        boolean drawn = false;
+        painting = true;
+        try {
+            int faces = home.fonts().landings();
+            draw(scale, keep, painter);
+            // The first text of a process may ask for faces still loading in the background, which
+            // a window heals at its next frame and a kept picture would keep as boxes: Images.render's
+            // rule, and the same once-per-backend cost. Counted rather than asked of settleNow, since
+            // a picture drawn inside this painter may have been the one that settled them.
+            home.fonts().settleNow();
+            if (home.fonts().landings() != faces) {
+                draw(scale, false, painter); // from nothing: the boxes may lie where nothing else changed
+            }
+            drawn = true;
+        } finally {
+            painting = false;
+            if (!drawn && !picture) {
+                deleteGl(); // half of a first picture: a surface without one reads as transparent
+            }
         }
         picture = true;
         paintedScale = scale;
@@ -157,6 +172,11 @@ final class GlCanvasSurface implements CanvasSurface {
         Objects.requireNonNull(target, "target");
         if (!target.isDirect()) {
             throw new IllegalArgumentException("a canvas surface reads into a direct buffer, not a heap one");
+        }
+        if (target.isReadOnly()) {
+            // The driver writes to the address whatever the buffer says, and into a file mapped for
+            // reading that ends the process.
+            throw new IllegalArgumentException("a canvas surface cannot read into a read-only buffer");
         }
     }
 
@@ -287,6 +307,7 @@ final class GlCanvasSurface implements CanvasSurface {
             return;
         }
         enter();
+        checkDevice(widthPx, heightPx); // before the picture goes
         deleteGl();
         width = widthPx;
         height = heightPx;
@@ -299,6 +320,7 @@ final class GlCanvasSurface implements CanvasSurface {
             return;
         }
         Ui.checkUiThread();
+        checkNotPainting();
         if (texture != 0) {
             enter();
         }
@@ -343,7 +365,20 @@ final class GlCanvasSurface implements CanvasSurface {
     private void enter() {
         Ui.checkUiThread();
         Checks.notDisposed(disposed, "this canvas surface");
+        checkNotPainting();
         home.enter();
+    }
+
+    private void checkNotPainting() {
+        if (painting) {
+            throw new IllegalStateException("this canvas surface is being painted: its painter may draw on the canvas it"
+                    + " is given and use other surfaces, not this one");
+        }
+    }
+
+    /** @return whether its painter is running, when it may not be drawn either */
+    boolean painting() {
+        return painting;
     }
 
     private void draw(float scale, boolean keep, Repainter painter) {
@@ -360,6 +395,8 @@ final class GlCanvasSurface implements CanvasSurface {
         int[] viewport = new int[4];
         Gl.glGetIntegerv(GL_VIEWPORT, viewport);
         try {
+            Gl.glActiveTexture(GL_TEXTURE0);
+            Gl.glBindTexture(GL_TEXTURE_2D, 0); // it may be this surface's, about to be drawn into
             Gl.glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
             Gl.glViewport(0, 0, width, height);
             canvas.beginFrame(width, height, scale);
@@ -386,11 +423,7 @@ final class GlCanvasSurface implements CanvasSurface {
      */
     private void allocate(boolean forDrawing) {
         if (texture == 0) {
-            int largest = Math.min(Gl.glGetInteger(GL_MAX_TEXTURE_SIZE), Gl.glGetInteger(GL_MAX_RENDERBUFFER_SIZE));
-            if (width > largest || height > largest) {
-                throw new IllegalArgumentException("a canvas surface of " + width + " x " + height
-                        + " pixels exceeds this device's " + largest + "-pixel limit");
-            }
+            checkDevice(width, height); // again: a context made after a lost one may be another device's
             GlCanvas frame = GlCanvas.current();
             if (frame != null) {
                 frame.flushForOffscreen();
@@ -437,6 +470,13 @@ final class GlCanvasSurface implements CanvasSurface {
             Gl.glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
             Gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depthStencil);
             boolean complete = Gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            if (!complete) {
+                // Left attached it would keep the framebuffer incomplete: the next paint would draw
+                // nothing and say nothing, and a read would give whatever was read before.
+                Gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
+                Gl.glDeleteRenderbuffers(depthStencil);
+                depthStencil = 0;
+            }
             Gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFbo);
             Gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
             if (!complete) {
@@ -479,6 +519,15 @@ final class GlCanvasSurface implements CanvasSurface {
         if (buffer.remaining() < byteSize()) {
             throw new IllegalArgumentException("a canvas surface of " + width + " x " + height + " pixels takes "
                     + byteSize() + " bytes; the buffer has " + buffer.remaining() + " remaining");
+        }
+    }
+
+    /** Refuses a size the device cannot hold; this surface's context is current. */
+    static void checkDevice(int width, int height) {
+        int largest = Math.min(Gl.glGetInteger(GL_MAX_TEXTURE_SIZE), Gl.glGetInteger(GL_MAX_RENDERBUFFER_SIZE));
+        if (width > largest || height > largest) {
+            throw new IllegalArgumentException("a canvas surface of " + width + " x " + height
+                    + " pixels exceeds this device's " + largest + "-pixel limit");
         }
     }
 

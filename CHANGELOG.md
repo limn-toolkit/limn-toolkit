@@ -30,9 +30,9 @@ Maven Central say which number that was.
   a scene draws only what changed: with no GPU, a label changing on a full 1080p screen takes 0.4 ms
   where the whole scene took 46.
 - `CanvasSurface.writePixels(source, x, y, width, height)` sends the device one rectangle of a whole
-  picture and keeps the rest of the surface as it is, so frames made in another process cost what
-  changed in them: a 64 by 64 change takes under 0.02 ms on a Mac where the whole picture took 0.5
-  to 2 ms.
+  picture and keeps the rest of the surface as it is, for frames made in another process that change
+  in a small part: 64 by 64 pixels take under 0.02 ms on a Mac where the whole picture took 0.5 to
+  2 ms. A large rectangle is not always the cheaper: ADR 089, section 8, has where.
 - A `ToolBar` narrower than its items moves them into a "More" menu instead of drawing them past
   its edge (ADR 088). Items leave lowest priority first (`setOverflowPriority`), and the trailing
   one first among equals; `setPinned` keeps one in the bar. A `Button` becomes a menu row that
@@ -58,11 +58,12 @@ Maven Central say which number that was.
 ### Changed
 
 - `Images.render` and the first draw of an `Image` spend less on the processor: the readback's flip
-  and unpremultiply and the upload's premultiply go by row and by table, giving the same bytes
-  (about half the time for a translucent picture), and a picture larger than
+  and unpremultiply and the upload's premultiply go by row and by table, giving the same bytes (for a
+  translucent picture, a third to a half of the time on Linux and about two thirds to nine tenths on
+  a Mac), and a picture larger than
   `limn.backend.keptPicturePixels` keeps its framebuffer once its size comes twice in a row.
 - On ANGLE over Metal `Images.render` reads its picture through a pack buffer: an empty picture
-  takes 1.2 ms at 1080p and 5.1 ms at 4K instead of 7.6 ms and 30.7 ms, as on the system's OpenGL.
+  takes 1.2 ms at 1080p and 5.1 ms at 4K instead of 7.6 ms and 30.7 ms.
   A framebuffer kept there holds 12 bytes a pixel instead of 8.
 
 ### Fixed

@@ -8,10 +8,20 @@ import limn.concurrent.Ui;
  * installed by the backend, as {@link limn.video.VideoSurfaces} is.
  *
  * <pre>{@code
- * CanvasSurface chart = CanvasSurfaces.create(1600, 900);   // inside the frame of the window that shows it
- * chart.paint(2, canvas -> drawChart(canvas));              // when the data changes
- * canvas.drawSurface(chart, x, y, 800, 450);                // every frame
+ * protected void onPaint(Canvas canvas) {                        // inside the frame of the window that shows it
+ *     if (chart == null) {
+ *         chart = CanvasSurfaces.create(1600, 900);
+ *     }
+ *     if (dataChanged || !chart.hasPicture()) {                  // a lost graphics context takes the picture
+ *         dataChanged = false;
+ *         chart.paint(2, inner -> drawChart(inner));
+ *     }
+ *     canvas.drawSurface(chart, 0, 0, 800, 450);                 // every frame
+ * }
  * }</pre>
+ *
+ * <p>When the data changes, the application sets {@code dataChanged} and calls the widget's
+ * {@code invalidate()}: a surface made in a window's frame is used only inside that window's frames.
  */
 public final class CanvasSurfaces {
 
@@ -47,7 +57,8 @@ public final class CanvasSurfaces {
 
     /**
      * @return whether a backend that makes surfaces is running. Where it is, a surface can be made
-     *         wherever {@link Images#render} can draw, since both use the same contexts. Any thread.
+     *         inside every window's frame, and outside them wherever the backend can have a context
+     *         of its own. Any thread.
      */
     public static boolean isAvailable() {
         return PROVIDER.isInstalled();

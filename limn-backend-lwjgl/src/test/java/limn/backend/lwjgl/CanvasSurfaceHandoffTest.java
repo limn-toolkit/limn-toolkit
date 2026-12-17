@@ -136,6 +136,9 @@ class CanvasSurfaceHandoffTest {
         if (angle != null) {
             command.add("-Dlimn.backend.angle=" + angle);
         }
+        if (HeadlessGl.isSoftware()) {
+            command.add("-Dlimn.backend.macSoftwareGl=true"); // two renderers would not draw one picture
+        }
         command.add("-XX:ErrorFile=" + directory.resolve("hs_err_pid%p.log"));
         command.add("-cp");
         command.add(System.getProperty("java.class.path"));

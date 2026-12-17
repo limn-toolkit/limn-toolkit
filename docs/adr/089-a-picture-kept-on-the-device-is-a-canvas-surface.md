@@ -6,13 +6,13 @@
   on ANGLE over Metal `readPixels` and `Images.render` read through a pack buffer. Extended
   2026-12-15 by [ADR 090](090-a-scene-drawn-by-its-owner-says-when-it-wants-a-frame-and-what-the-frame-changed.md):
   `readPixels` of one rectangle, and `repaint`, which draws over the last picture; and 2026-12-16
-  (section 8) by `writePixels` of one rectangle.
+  (section 8) by `writePixels` of one rectangle. Section 9 is what a review found, 2026-12-17.
 - **Date:** 2026-12-11
 - **Scope:** a picture the canvas draws into and composites without a round trip through an
   `Image`, its bytes in and out without a conversion, and the two conversions an `Image` still pays.
 - **New public API:** `limn.graphics.CanvasSurface` (a `GpuSurface`: `paint`, `readPixels`,
-  `writePixels`, whole or one rectangle, `byteSize`, `hasPicture`, `resize`, `dispose`); `limn.graphics.CanvasSurfaces`
-  (`create`, `isAvailable`, and the backend's `Provider`); `BackendServices` gains the optional
+  `writePixels`, whole or one rectangle, `repaint` and its `Repainter`, `byteSize`, `hasPicture`,
+  `resize`, `dispose`); `limn.graphics.CanvasSurfaces` (`create`, `isAvailable`, and the backend's `Provider`); `BackendServices` gains the optional
   `canvasSurfaces`, its old constructor kept.
 - **Changed behaviour:** none visible. `Images.render` keeps the framebuffer of a picture over
   `limn.backend.keptPicturePixels` once its size comes twice in a row on the same canvas; the
@@ -81,8 +81,8 @@ The Mac's figures are in section 6.
 
 ## 3. Not done
 
-- No memory shared between processes and no video decoded into a shared texture; the first
-  proposal stays on record in the project's notes, set aside.
+- No memory shared between processes and no video decoded into a shared texture: the first
+  proposal, set aside.
 - No asynchronous readback, one asked in a frame and collected in a later one. A pack buffer is
   used where it was measured faster, and synchronously (section 7); split in two it would take
   0.1 to 0.2 ms of the frame that asks instead of 0.5 to 1.3 ms, which no caller has asked for.
@@ -218,3 +218,27 @@ Tests: `GlCanvasSurfaceTest` (a rectangle at every edge and corner, of one pixel
 from a direct buffer and a heap one, byte for byte inside and outside it; what is refused; a draw
 queued before the write), on OpenGL, ANGLE and Apple's software renderer; `OffscreenContextTest`
 (the same on Apple's software renderer, in the backend's own context).
+
+## 9. What a surface refuses (2026-12-17)
+
+A review set out to break the type, and it gave way where it was used against its own rules without
+being told so.
+
+- **Its own painter may not use it.** Resized or painted again from inside its painter it took the new
+  size's empty texture for a picture, and the next `repaint` drew only what had changed over nothing;
+  disposed there, the rest of the painting landed on the window. Every method that touches the device
+  now throws while the painter runs. Drawn into itself it was right on a GPU and wrong in four pixels of
+  five on Apple's software renderer, which is what sampling the texture being drawn into allows: it logs
+  and draws nothing, as a surface of another context does.
+- **A read into a read-only buffer is refused.** The driver was handed its address and wrote through it;
+  with a file mapped for reading, the process ended there.
+- **A size past the device's limit is refused by `create` and `resize`**, which keep what there was. It
+  was accepted, and the paint after it threw.
+- **No depth and stencil buffer to be had** leaves the surface as it was before that paint. The refused
+  buffer stayed attached: later paints drew nothing and said nothing, and a read gave the read before's
+  bytes. Half of a first picture, whose painter threw, is let go of too.
+- **A face that lands while a surface inside is painted** has the one outside painted again as well: what
+  tells them is how often faces landed, not who waited for them. `Images.render` goes by the same.
+
+Tests: `GlCanvasSurfaceTest`, on OpenGL, ANGLE and Apple's software renderer; the refused buffers by a
+profile that answers for the device.

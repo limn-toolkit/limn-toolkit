@@ -3069,6 +3069,12 @@ final class GlCanvas implements Canvas, limn.scene.internal.VeilCanvas {
                 // As for a video surface: another context's texture names mean nothing here.
                 LOG.log(Level.WARNING,
                         "drawSurface: this canvas surface belongs to another context; nothing drawn");
+            } else if (canvasSurface.painting()) {
+                // Sampling the texture that is being drawn into is undefined: right on one device
+                // and torn on the next.
+                LOG.log(Level.WARNING,
+                        "drawSurface: this canvas surface is being painted and cannot be drawn into itself;"
+                        + " nothing drawn");
             } else if (canvasSurface.hasPicture()) {
                 emitTexturedQuad(canvasSurface.texture(), x, y, w, h, 1, 1, 1, 1, KIND_IMAGE, true);
             }

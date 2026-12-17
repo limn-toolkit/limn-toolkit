@@ -423,7 +423,7 @@ final class GlBatch implements AutoCloseable {
         drawCalls = 0;
         targetCopies = 0;
         maskTexture = 0;
-        paintTexture = 0;
+        resetTexture(); // what the last frame drew with may have been deleted since, or be this one's target
         rule = GlBlend.RULE_NONE;
         scissorEnabled = false; // per-frame: partial rendering re-hints each frame
     }

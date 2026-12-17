@@ -1714,9 +1714,13 @@ public final class LwjglBackend implements BackendPeer {
      */
     private limn.graphics.@org.jspecify.annotations.Nullable Image paintOffscreen(int width, int height,
             float scale, java.util.function.Consumer<limn.graphics.Canvas> painter) {
+        int faces = fontStore.landings(); // a picture drawn inside this painter may settle them first
         limn.graphics.Image picture = paintOffscreenOnce(width, height, scale, painter);
-        return picture != null && fontStore.settleNow() ? paintOffscreenOnce(width, height, scale, painter)
-                : picture;
+        if (picture == null) {
+            return null;
+        }
+        fontStore.settleNow();
+        return fontStore.landings() != faces ? paintOffscreenOnce(width, height, scale, painter) : picture;
     }
 
     private limn.graphics.@org.jspecify.annotations.Nullable Image paintOffscreenOnce(int width, int height,

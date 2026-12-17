@@ -1076,6 +1076,303 @@ class GlCanvasSurfaceTest {
         }
     }
 
+    /** A read-only buffer is an address like any other to the driver, which would write to it. */
+    @Test
+    void itReadsIntoNoReadOnlyBuffer() {
+        frame(f -> {
+            CanvasSurface surface = create(W, H);
+            surface.paint(1, c -> c.fillRect(0, 0, W, H, Color.WHITE));
+            ByteBuffer own = ByteBuffer.allocateDirect(W * H * 4);
+            ByteBuffer readOnly = own.asReadOnlyBuffer();
+            assertThrows(IllegalArgumentException.class, () -> surface.readPixels(readOnly));
+            assertThrows(IllegalArgumentException.class, () -> surface.readPixels(readOnly, 0, 0, 1, 1));
+            assertEquals(0, own.get(0), "nothing was written through it");
+            surface.readPixels(own);
+            ByteBuffer wholeReadOnly = own.asReadOnlyBuffer();
+            surface.writePixels(wholeReadOnly); // written from, one is as good as any
+            surface.writePixels(wholeReadOnly, 1, 1, 2, 2);
+            surface.dispose();
+        });
+    }
+
+    /** A painter that throws its own surface away, or changes it under itself, is told no. */
+    @Test
+    void itsOwnPainterMayOnlyDrawOnTheCanvasItIsGiven() {
+        frame(f -> {
+            CanvasSurface surface = create(W, H);
+            CanvasSurface other = create(8, 8);
+            ByteBuffer pixels = ByteBuffer.allocateDirect(W * H * 4);
+            List<Runnable> refused = List.of(
+                    () -> surface.paint(1, c -> { }),
+                    () -> surface.repaint(1, (c, age) -> { }),
+                    () -> surface.readPixels(pixels),
+                    () -> surface.readPixels(pixels, 0, 0, 1, 1),
+                    () -> surface.writePixels(pixels),
+                    () -> surface.writePixels(pixels, 0, 0, 1, 1),
+                    () -> surface.resize(W / 2, H),
+                    surface::dispose);
+            int[] told = {0};
+            for (int round = 0; round < 2; round++) { // with no picture yet, and over one
+                surface.paint(1, c -> {
+                    c.fillRect(0, 0, W, H, Color.WHITE);
+                    for (Runnable use : refused) {
+                        IllegalStateException no = assertThrows(IllegalStateException.class, use::run);
+                        assertTrue(no.getMessage().contains("being painted"), no.getMessage());
+                        told[0]++;
+                    }
+                    // Through another surface's painter it is the same surface still.
+                    other.paint(1, d -> assertThrows(IllegalStateException.class, surface::dispose));
+                });
+            }
+            assertEquals(2 * refused.size(), told[0]);
+            assertEquals(W, surface.widthPx());
+            byte[] whole = read(surface);
+            assertEquals(0xFF, whole[0] & 0xff, "the picture is the painter's, whole");
+            assertEquals(0xFF, whole[whole.length - 1] & 0xff);
+            int[] age = {-1};
+            surface.repaint(1, (c, a) -> age[0] = a);
+            assertEquals(1, age[0], "and the next repaint draws over it");
+            surface.dispose(); // and outside the painter all of it works again
+            other.dispose();
+        });
+    }
+
+    /** Sampling the texture being drawn into is undefined: some devices scroll it and others tear it. */
+    @Test
+    void itIsNotDrawnIntoItself() {
+        frame(f -> {
+            CanvasSurface surface = create(W, H);
+            surface.paint(1, SCENE);
+            byte[] before = read(surface);
+            surface.repaint(1, (c, age) -> c.drawSurface(surface, 7, 0, W, H));
+            assertArrayEquals(before, read(surface), "nothing was drawn");
+            surface.paint(1, c -> c.drawSurface(surface, 0, 0, W, H));
+            assertEquals(0, read(surface)[3], "nor over nothing");
+            surface.dispose();
+        });
+    }
+
+    /** The calls of the profile in use, {@code instead} answering those it wants to before the device does. */
+    private static void withGl(java.util.function.BiFunction<String, Object[], Object> instead, Runnable body) {
+        GlApi real = Gl.api();
+        Gl.use((GlApi) java.lang.reflect.Proxy.newProxyInstance(GlApi.class.getClassLoader(),
+                new Class<?>[] {GlApi.class}, (proxy, method, args) -> {
+                    Object answer = instead.apply(method.getName(), args);
+                    if (answer != null) {
+                        return answer == SKIPPED ? null : answer;
+                    }
+                    try {
+                        return method.invoke(real, args);
+                    } catch (java.lang.reflect.InvocationTargetException thrown) {
+                        throw thrown.getCause();
+                    }
+                }));
+        try {
+            body.run();
+        } finally {
+            Gl.use(real);
+        }
+    }
+
+    /** A {@link #withGl} call that is not made and answers nothing. */
+    private static final Object SKIPPED = new Object();
+
+    private static int glError() {
+        int last = 0;
+        for (int i = 0; i < 16; i++) {
+            int error = Gl.glGetError();
+            if (error == 0) {
+                break;
+            }
+            last = error;
+        }
+        return last;
+    }
+
+    /** No memory for the buffer a path fill needs: the paint says so, and the surface goes on working. */
+    @Test
+    void aRefusedDepthBufferIsNotKept() {
+        for (boolean pack : new boolean[] {true, false}) {
+            PackBufferRead.forced = pack;
+            try {
+                frame(f -> {
+                    CanvasSurface surface = create(W, H);
+                    ByteBuffer pixels = ByteBuffer.allocateDirect(W * H * 4);
+                    pixels.put(0, new byte[] {11, 11, 11, 11});
+                    surface.writePixels(pixels);
+                    assertEquals(11, read(surface)[0]);
+
+                    withGl((call, args) -> call.equals("glRenderbufferStorage") ? SKIPPED : null,
+                            () -> assertThrows(IllegalStateException.class, () -> surface.paint(1, c -> { })));
+                    glError();
+
+                    pixels.put(0, new byte[] {99, 99, 99, 99});
+                    surface.writePixels(pixels);
+                    assertEquals(99, read(surface)[0], "the new pixels and not the read before's, pack " + pack);
+                    surface.paint(1, c -> c.fillRect(0, 0, W, H, Color.WHITE));
+                    assertEquals(0xFF, read(surface)[0] & 0xff, "and a paint with memory again draws, pack " + pack);
+                    assertEquals(0, glError());
+                    surface.dispose();
+                });
+            } finally {
+                PackBufferRead.forced = null;
+            }
+        }
+    }
+
+    /** The device will not map the pack buffer: the read goes the other way and gives the picture. */
+    @Test
+    void aRefusedPackBufferLeavesADirectRead() {
+        frame(f -> {
+            CanvasSurface surface = create(W, H);
+            surface.paint(1, SCENE);
+            try {
+                PackBufferRead.forced = false;
+                byte[] direct = read(surface);
+                long without = ((GlCanvasSurface) surface).stats().textureBytes();
+                PackBufferRead.forced = true;
+                withGl((call, args) -> call.equals("nglMapBufferRange") ? 0L : null,
+                        () -> assertArrayEquals(direct, read(surface)));
+                assertArrayEquals(direct, read(surface), "and the next one too");
+                assertEquals(without, ((GlCanvasSurface) surface).stats().textureBytes(), "with no buffer kept");
+            } finally {
+                PackBufferRead.forced = null;
+                surface.dispose();
+            }
+        });
+    }
+
+    /** A size past the device's limit is refused where it is asked for, and costs no picture. */
+    @Test
+    void aSizeTheDeviceCannotHoldIsRefusedAtOnce() {
+        int largest = Math.min(Gl.glGetInteger(GL33C.GL_MAX_TEXTURE_SIZE),
+                Gl.glGetInteger(GL33C.GL_MAX_RENDERBUFFER_SIZE));
+        frame(f -> {
+            int surfaces = window.surfaceHome().count();
+            assertThrows(IllegalArgumentException.class, () -> create(largest + 1, 1));
+            assertEquals(surfaces, window.surfaceHome().count(), "and none is kept");
+            CanvasSurface surface = create(W, H);
+            surface.paint(1, c -> c.fillRect(0, 0, W, H, Color.WHITE));
+            assertThrows(IllegalArgumentException.class, () -> surface.resize(1, largest + 1));
+            assertTrue(surface.hasPicture(), "the picture stays");
+            assertEquals(W, surface.widthPx());
+            assertEquals(0xFF, read(surface)[0] & 0xff);
+            surface.resize(largest, 1);
+            assertEquals(largest, surface.widthPx());
+            surface.dispose();
+        });
+    }
+
+    /** Half of a first picture is no picture, to {@code hasPicture} and to a read alike. */
+    @Test
+    void aFirstPainterThatThrowsLeavesNothingBehind() {
+        frame(f -> {
+            CanvasSurface surface = create(W, H);
+            assertThrows(ArithmeticException.class, () -> surface.paint(1, c -> {
+                c.fillRect(0, 0, W, H, Color.WHITE);
+                throw new ArithmeticException();
+            }));
+            assertFalse(surface.hasPicture());
+            assertEquals(0, read(surface)[3], "reads transparent");
+            surface.paint(1, c -> c.fillRect(0, 0, W, H, Color.WHITE)); // its painter is over, thrown or not
+            assertEquals(0xFF, read(surface)[3] & 0xff);
+            surface.dispose();
+        });
+    }
+
+    /** A face that lands while a surface inside is painted was missing from the one outside too. */
+    @Test
+    void aFaceThatLandsInAPictureInsideHealsTheOneOutside() {
+        frame(f -> {
+            CanvasSurface outer = create(W, H);
+            CanvasSurface inner = create(W, H);
+            Consumer<Canvas> text = c -> c.drawText("\u65E5", 10, 30, limn.graphics.Font.of(20), Color.BLACK);
+            int[] drawings = {0};
+            outer.paint(1, c -> {
+                drawings[0]++;
+                text.accept(c);
+                inner.paint(1, d -> d.fillRect(0, 0, 4, 4, Color.WHITE));
+            });
+            byte[] first = read(outer);
+            assertEquals(2, drawings[0]);
+            outer.paint(1, text);
+            assertArrayEquals(read(outer), first, "no box is left in it");
+            outer.dispose();
+            inner.dispose();
+        });
+    }
+
+    /** A canvas that drew a surface since deleted binds that name no more. */
+    @Test
+    void aCanvasForgetsTheSurfaceItDrewLast() {
+        OffscreenContext own = new OffscreenContext(fonts, false);
+        try {
+            CanvasSurface drawn = own.surfaces().create(16, 16);
+            CanvasSurface over = own.surfaces().create(32, 32);
+            drawn.paint(1, c -> c.fillRect(0, 0, 16, 16, Color.WHITE));
+            over.paint(1, c -> c.drawSurface(drawn, 0, 0, 16, 16));
+            glError();
+            drawn.dispose();
+            over.paint(1, c -> c.fillCircle(16, 16, 8, Color.BLACK));
+            assertEquals(0, glError());
+        } finally {
+            own.dispose();
+            HeadlessGl.restoreCurrent();
+        }
+    }
+
+    /** The window's canvas losing its context takes the surfaces' pictures; letting it go takes them all. */
+    @Test
+    void theSurfacesGoWithTheirCanvas() {
+        GlCanvas other = new GlCanvas(fonts);
+        CanvasSurface[] made = new CanvasSurface[1];
+        Runnable paint = () -> {
+            Gl.glBindFramebuffer(GL33C.GL_FRAMEBUFFER, frameFbo);
+            other.beginFrame(W, H, 1);
+            try {
+                if (made[0] == null) {
+                    made[0] = create(8, 8);
+                }
+                made[0].paint(1, c -> c.fillRect(0, 0, 8, 8, Color.WHITE));
+            } finally {
+                other.endFrame();
+            }
+        };
+        paint.run();
+        int texture = ((GlCanvasSurface) made[0]).texture();
+        other.contextLost();
+        assertFalse(made[0].hasPicture(), "its device memory is gone");
+        Gl.glDeleteTextures(texture); // the test's context is not
+        paint.run();
+        assertTrue(made[0].hasPicture(), "and the same surface is painted again");
+        other.dispose();
+        assertFalse(made[0].hasPicture());
+        assertEquals(0, made[0].widthPx(), "disposed with the canvas");
+    }
+
+    /** A surface of the backend's own context is no use inside a window's frame. */
+    @Test
+    void aSurfaceOfTheOwnContextIsNotUsedInAWindowsFrame() {
+        OffscreenContext own = new OffscreenContext(fonts, false);
+        try {
+            CanvasSurface surface = own.surfaces().create(8, 8);
+            surface.paint(1, c -> c.fillRect(0, 0, 8, 8, Color.WHITE));
+            HeadlessGl.restoreCurrent();
+            frame(f -> {
+                assertThrows(IllegalStateException.class, () -> surface.paint(1, c -> { }));
+                f.drawSurface(surface, 0, 0, W, H); // logged, and nothing drawn
+            });
+            for (byte b : framePixels()) {
+                assertEquals(0, b, "another context's texture name is not sampled here");
+            }
+            own.forgetLost(true);
+            assertFalse(surface.hasPicture(), "its context was let go of");
+        } finally {
+            own.dispose();
+            HeadlessGl.restoreCurrent();
+        }
+    }
+
     @Test
     void aLostContextDropsThePictureAndTheNextPaintMakesItAgain() {
         frame(f -> {

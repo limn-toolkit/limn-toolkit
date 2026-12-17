@@ -52,6 +52,11 @@ import java.util.function.Consumer;
  * <p>A method called where its surface's context is not current throws, rather than drawing into
  * whatever texture of the same number another context keeps. UI thread throughout.
  *
+ * <p>While a surface's painter runs, the surface is the painter's canvas and nothing else: every method
+ * here that touches the device throws, and drawing the surface, into itself or through a picture
+ * painted meanwhile, draws nothing. Other surfaces may be painted and drawn from inside it. To move
+ * what a surface shows, paint it again or keep two and draw one into the other.
+ *
  * <p>A lost graphics context takes the picture with it: {@link #hasPicture()} answers
  * false and drawing the surface draws nothing until the next {@link #paint} or
  * {@link #writePixels(ByteBuffer)}, which make the device memory again at the same size.
@@ -79,8 +84,8 @@ public interface CanvasSurface extends GpuSurface {
      *                gives
      * @throws IllegalArgumentException if {@code scale} is not a finite number above 0
      * @throws IllegalStateException    off the UI thread, where this surface's context is not the
-     *                                  one current (see the type's description), or after
-     *                                  {@link #dispose()}
+     *                                  one current (see the type's description), from inside this
+     *                                  surface's own painter, or after {@link #dispose()}
      */
     void paint(float scale, Consumer<Canvas> painter);
 
@@ -144,11 +149,11 @@ public interface CanvasSurface extends GpuSurface {
      * device to finish what was drawn, so the whole picture is in {@code target} when this
      * returns, and another process told about it afterwards never sees half of one.
      *
-     * <p>A surface with no picture yet reads as transparent.
+     * <p>A surface with no picture yet reads as transparent, one whose first painter threw included.
      *
-     * @param target a direct buffer, a mapped file's included, with at least {@link #byteSize()}
-     *               bytes remaining
-     * @throws IllegalArgumentException if {@code target} is not direct or is too small
+     * @param target a direct buffer that can be written to, a file's mapped for writing included,
+     *               with at least {@link #byteSize()} bytes remaining
+     * @throws IllegalArgumentException if {@code target} is not direct, is read-only or is too small
      * @throws IllegalStateException    as {@link #paint} throws it
      */
     void readPixels(ByteBuffer target);
@@ -164,14 +169,14 @@ public interface CanvasSurface extends GpuSurface {
      * canvas counts, so a rectangle in the canvas's units is multiplied by the scale it was painted
      * with and nothing is turned over.
      *
-     * @param target a direct buffer, with at least {@code width * height * 4} bytes remaining; they
-     *               go in from its position on, which does not move
+     * @param target a direct buffer that can be written to, with at least {@code width * height * 4}
+     *               bytes remaining; they go in from its position on, which does not move
      * @param x      the rectangle's left edge
      * @param y      its top edge
      * @param width  its width, above 0
      * @param height its height, above 0
-     * @throws IllegalArgumentException if {@code target} is not direct or is too small, or the
-     *                                  rectangle is empty or reaches outside the picture
+     * @throws IllegalArgumentException if {@code target} is not direct, is read-only or is too small,
+     *                                  or the rectangle is empty or reaches outside the picture
      * @throws IllegalStateException    as {@link #paint} throws it
      */
     void readPixels(ByteBuffer target, int x, int y, int width, int height);
@@ -202,6 +207,9 @@ public interface CanvasSurface extends GpuSurface {
      * are packed one after another: those go into their place in a whole picture first. The bytes
      * outside the rectangle are not looked at, so whether they are the surface's own is the
      * caller's to know; where a picture in between was never written, write the whole one.
+     *
+     * <p>It is for the small change of a large picture. A rectangle of a large part of it can cost as
+     * much as the whole, or more: some drivers have a faster way for a whole picture.
      *
      * <p>The rectangle is in device pixels, counted from the picture's <b>top</b> left corner, as
      * {@code readPixels} counts it.
@@ -235,7 +243,9 @@ public interface CanvasSurface extends GpuSurface {
      * until the next {@link #paint} or {@link #writePixels(ByteBuffer)}); a call with the size it
      * has does nothing. Runs where the other methods run.
      *
-     * @throws IllegalArgumentException if either size is not above 0, or the device refuses it
+     * @throws IllegalArgumentException if either size is not above 0, or the device refuses it; the
+     *                                  surface keeps its size and its picture
+     * @throws IllegalStateException    as {@link #paint} throws it
      */
     @Override
     void resize(int widthPx, int heightPx);
@@ -244,8 +254,11 @@ public interface CanvasSurface extends GpuSurface {
      * Releases the device memory. Where the other methods run, which for a surface of a window
      * means from inside one of its frames: a widget letting go of one as it is detached hands it
      * to {@link limn.scene.Scene#disposeLater} instead. Idempotent; afterwards
-     * {@link #hasPicture()} answers false, drawing the surface draws nothing, and every other
-     * method throws.
+     * {@link #hasPicture()} answers false, {@link #widthPx()}, {@link #heightPx()} and
+     * {@link #byteSize()} answer 0, drawing the surface draws nothing, and every other method throws.
+     *
+     * @throws IllegalStateException from inside this surface's own painter, and where its context is
+     *                               not the one current
      */
     @Override
     void dispose();

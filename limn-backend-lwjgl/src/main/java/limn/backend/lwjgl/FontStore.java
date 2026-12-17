@@ -536,9 +536,20 @@ final class FontStore implements AutoCloseable {
         if (!installHeavyFallbacks(loaded)) {
             return false;
         }
+        landings++;
         catalogChanged.run();
         LOG.log(Level.INFO, "fallback fonts installed (background load, on first need)");
         return true;
+    }
+
+    private int landings;
+
+    /**
+     * @return how many times fallback faces have been folded in: a picture whose drawing this changed
+     *         across, whoever settled them, may hold {@code .notdef} boxes and is to be drawn again
+     */
+    int landings() {
+        return landings;
     }
 
     /**

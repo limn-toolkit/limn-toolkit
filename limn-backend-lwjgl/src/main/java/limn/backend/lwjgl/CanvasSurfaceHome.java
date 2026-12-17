@@ -92,6 +92,7 @@ abstract class CanvasSurfaceHome {
     GlCanvasSurface create(int width, int height) {
         enter();
         GlCanvasSurface surface = new GlCanvasSurface(this, width, height);
+        GlCanvasSurface.checkDevice(width, height);
         surfaces.add(surface);
         return surface;
     }
