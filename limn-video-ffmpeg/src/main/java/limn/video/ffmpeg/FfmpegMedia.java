@@ -404,6 +404,61 @@ public final class FfmpegMedia implements AutoCloseable {
     }
 
     /**
+     * How a file is opened, for what {@link #open(Path)} decides by itself. Start from
+     * {@link #DEFAULTS} and say only what differs:
+     *
+     * <pre>{@code
+     * FfmpegMedia.open(file, FfmpegMedia.Options.DEFAULTS.withoutAudio());
+     * }</pre>
+     *
+     * @param audio    whether the file's sound is opened with its pictures
+     * @param slots    pictures in flight at once, in {@code [1..16]}
+     * @param hardware whether to attach a platform accelerator; see {@link Hardware}
+     */
+    public record Options(boolean audio, int slots, Hardware hardware) {
+
+        /** Sound and pictures, {@link #DEFAULT_SLOTS} pictures in flight, an accelerator where there is one. */
+        public static final Options DEFAULTS = new Options(true, DEFAULT_SLOTS, Hardware.PREFER);
+
+        /**
+         * @throws IllegalArgumentException if {@code slots} is outside {@code [1..16]}
+         * @throws NullPointerException     if {@code hardware} is null
+         */
+        public Options {
+            Objects.requireNonNull(hardware, "hardware");
+            Checks.inRange(slots, 1, 16, "slots");
+        }
+
+        /** @return these options with the file's sound left unopened */
+        public Options withoutAudio() {
+            return new Options(false, slots, hardware);
+        }
+
+        /** @return these options with {@code newSlots} pictures in flight at once */
+        public Options withSlots(int newSlots) {
+            return new Options(audio, newSlots, hardware);
+        }
+
+        /** @return these options with {@code newHardware} deciding about a platform accelerator */
+        public Options withHardware(Hardware newHardware) {
+            return new Options(audio, slots, newHardware);
+        }
+    }
+
+    /**
+     * Opens {@code file} as {@code options} say.
+     *
+     * <p>Blocks exactly as {@link #open(Path)} does, and must not be called on the UI thread for
+     * the same reason.
+     *
+     * @throws NullPointerException if either is null
+     */
+    public static FfmpegMedia open(Path file, Options options) {
+        Objects.requireNonNull(options, "options");
+        return open(file, options.audio(), options.slots(), options.hardware());
+    }
+
+    /**
      * <p>Blocks exactly as {@link #open(Path)} does, and must not be called on the UI thread for
      * the same reason.
      *

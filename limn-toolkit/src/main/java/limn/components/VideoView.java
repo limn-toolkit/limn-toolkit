@@ -453,8 +453,11 @@ public final class VideoView extends Widget<VideoView> {
         return letterbox;
     }
 
+    /** Hands a dimension back to its default, for {@link #setPreferredSize}. */
+    public static final float UNSET = -1;
+
     /**
-     * The size to ask the layout for, in logical points, or {@code -1, -1} (the default) to ask for
+     * The size to ask the layout for, in logical points, or {@link #UNSET} twice (the default) to ask for
      * the stream's own size at one point per pixel. Set it whenever the stream's size is not the size
      * wanted on screen (a 1920×1080 stream asks for 1920×1080 points otherwise) or to reserve the
      * box before a stream has been opened at all.

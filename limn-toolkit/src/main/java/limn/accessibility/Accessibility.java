@@ -1040,10 +1040,16 @@ public final class Accessibility {
         s.tableColumnCount = columnCount;
     }
 
+    /** The row of a cell that is in the header row of its table, for {@link #cell}. */
+    public static final int HEADER_ROW = -1;
+
+    /** The row of a cell that is in the summary row under the rows of its table, for {@link #cell}. */
+    public static final int SUMMARY_ROW = -2;
+
     /**
      * Declares that this node is one cell of a table, at a row and a column as shown.
      *
-     * @param row    the row as shown, from zero, or {@code -1} for a cell of the header row
+     * @param row    the row as shown, from zero, or {@link #HEADER_ROW} or {@link #SUMMARY_ROW}
      * @param column the column as shown, from zero
      */
     public void cell(int row, int column) {
@@ -1061,7 +1067,7 @@ public final class Accessibility {
      * localized phrase a header also puts in its description is not this, and neither replaces the
      * other.
      *
-     * @param row    the row as shown, from zero, or {@code -1} for a cell of the header row
+     * @param row    the row as shown, from zero, or {@link #HEADER_ROW} or {@link #SUMMARY_ROW}
      * @param column the column as shown, from zero
      * @param sort   which way this column's rows run; never {@code null}
      */

@@ -262,7 +262,7 @@ public final class LayoutExample {
 
         Row tools = new Row();
         tools.gap(10).crossAlignment(Flex.CrossAlignment.CENTER);
-        tools.add(new SizedBox(190, SizedBox.UNSET, search));
+        tools.add(SizedBox.ofWidth(190, search));
         tools.add(view);
 
         List<Widget<?>> tiles = new ArrayList<>();

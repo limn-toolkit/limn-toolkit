@@ -59,6 +59,9 @@ public final class StyledLayout {
     /** No limit on the width: each paragraph is one line. */
     public static final float UNBOUNDED = Float.POSITIVE_INFINITY;
 
+    /** A number of lines that cuts none: what {@code maxLines} takes for no limit. */
+    public static final int ANY_LINES = Integer.MAX_VALUE;
+
     /**
      * Starts laying {@code text} out. Everything but the text, the font and the ink has a default:
      * no width limit, no line limit, an ellipsis on a cut line, paragraphs aligned to their start
@@ -82,7 +85,7 @@ public final class StyledLayout {
         private ParagraphStyle.Alignment alignment = ParagraphStyle.Alignment.START;
         private ShapedText.Direction direction = ShapedText.Direction.LTR;
         private float maxWidth = UNBOUNDED;
-        private int maxLines = Integer.MAX_VALUE;
+        private int maxLines = ANY_LINES;
         private boolean ellipsis = true;
 
         private Builder(StyledText text, Font font, Ink ink) {
@@ -130,7 +133,7 @@ public final class StyledLayout {
         }
 
         /**
-         * @param lines the most lines, 1 or more; {@code Integer.MAX_VALUE}, the default, for no limit
+         * @param lines the most lines, 1 or more; {@link #ANY_LINES}, the default, for no limit
          * @return this builder
          * @throws IllegalArgumentException when {@code lines} is below 1
          */
@@ -237,7 +240,7 @@ public final class StyledLayout {
      * @param base     the font, ink, alignment and direction it is laid out over
      * @param maxWidth the width lines break at, in logical points; {@link #UNBOUNDED} breaks none,
      *                 and 0 breaks after every cluster
-     * @param maxLines the most lines, 1 or more; {@code Integer.MAX_VALUE} for no limit
+     * @param maxLines the most lines, 1 or more; {@link #ANY_LINES} for no limit
      * @param ellipsis whether a cut last line, or a line wider than {@code maxWidth}, ends with an
      *                 ellipsis; otherwise it is left whole for a clip to cut
      * @param ruler    the ruler that shapes it
@@ -300,7 +303,7 @@ public final class StyledLayout {
      * resized, lays out with this. A ruler that has moved since ({@link #isCurrent}) shapes anew.
      *
      * @param maxWidth the width lines break at, in logical points; {@link #UNBOUNDED} breaks none
-     * @param maxLines the most lines, 1 or more; {@code Integer.MAX_VALUE} for no limit
+     * @param maxLines the most lines, 1 or more; {@link #ANY_LINES} for no limit
      * @param ellipsis whether a cut last line ends with an ellipsis
      * @param ruler    the ruler that shapes it
      * @return the layout

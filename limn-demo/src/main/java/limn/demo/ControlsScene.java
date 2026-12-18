@@ -88,7 +88,7 @@ final class ControlsScene {
 
     /** A slider under its caption, its value read out at its end and following every move. */
     private static Widget<?> slider(I18nString caption, Slider slider, Supplier<String> value) {
-        Label readout = new Label("");
+        Label readout = new Label();
         Page.followLanguage(() -> readout.setText(value.get()));
         slider.observeChanges((source, change) -> {
             if (change.aspect() == Change.Aspect.VALUE) {
@@ -96,12 +96,12 @@ final class ControlsScene {
             }
         });
         return new Field(caption, slider,
-                Page.row(16, Expanded.of(slider, 1), new SizedBox(READOUT, SizedBox.UNSET, readout)));
+                Page.row(16, Expanded.of(slider, 1), SizedBox.ofWidth(READOUT, readout)));
     }
 
     /** The same for a range slider, whose readout follows both of its values. */
     private static Widget<?> range(I18nString caption, RangeSlider slider, Supplier<String> value) {
-        Label readout = new Label("");
+        Label readout = new Label();
         Page.followLanguage(() -> readout.setText(value.get()));
         slider.observeChanges((source, change) -> {
             if (change.aspect() == Change.Aspect.VALUE) {
@@ -109,7 +109,7 @@ final class ControlsScene {
             }
         });
         return new Field(caption, slider,
-                Page.row(16, Expanded.of(slider, 1), new SizedBox(READOUT, SizedBox.UNSET, readout)));
+                Page.row(16, Expanded.of(slider, 1), SizedBox.ofWidth(READOUT, readout)));
     }
 
     /** A spinner at its own width under its caption. */

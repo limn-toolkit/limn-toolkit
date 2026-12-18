@@ -169,7 +169,7 @@ public final class FormExample {
      */
     // #region guide:form-scroll
     public static Widget<?> scrolling(Widget<?> form) {
-        ScrollView scroll = new ScrollView(new Padding(Insets.all(16), form), false, true);
+        ScrollView scroll = new ScrollView(new Padding(Insets.all(16), form));
         scroll.setBarLayout(ScrollGutters.Layout.RESERVED);
         return scroll;
     }
@@ -255,7 +255,7 @@ public final class FormExample {
         Row centred = new Row();
         centred.mainAlignment(Flex.MainAlignment.CENTER)
                 .crossAlignment(Flex.CrossAlignment.CENTER);
-        centred.add(new SizedBox(420, SizedBox.UNSET, form()));
+        centred.add(SizedBox.ofWidth(420, form()));
         Scene scene = new Scene(new Padding(Insets.all(32), centred));
         return scene;
     }

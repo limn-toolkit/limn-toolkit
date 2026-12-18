@@ -78,9 +78,9 @@ final class FormsScene {
     private static Widget<?> floorComparison() {
         Row slots = new Row();
         slots.gap(8).crossAlignment(Flex.CrossAlignment.CENTER);
-        slots.add(new SizedBox(SLOT_WIDTH, SizedBox.UNSET,
+        slots.add(SizedBox.ofWidth(SLOT_WIDTH,
                 flexRow("Quantity on hand", new Spinner(0, 999, 1).setValue(250), 0)));
-        slots.add(new SizedBox(SLOT_WIDTH, SizedBox.UNSET,
+        slots.add(SizedBox.ofWidth(SLOT_WIDTH,
                 flexRow("Quantity on hand", new Spinner(0, 999, 1).setValue(250), STEPPER_FLOOR)));
         return slots;
     }
@@ -132,8 +132,8 @@ final class FormsScene {
         form.add(new Label("Favorite theme (the popup is a translucent window)").setMuted(true));
         form.add(combo);
         form.add(new Label("Notes").setMuted(true));
-        form.add(new SizedBox(SizedBox.UNSET, 150, notes));
-        form.add(new SizedBox(SizedBox.UNSET, 18, status));
+        form.add(SizedBox.ofHeight(150, notes));
+        form.add(SizedBox.ofHeight(18, status));
 
         form.add(new Label("Flex floors").setFont(Theme.current().title()));
         form.add(new Label("Same caption, same stepper, same 200pt slot, caption outweighing "
@@ -145,7 +145,7 @@ final class FormsScene {
 
         Column page = new Column();
         page.crossAlignment(Flex.CrossAlignment.START);
-        page.add(new SizedBox(520, SizedBox.UNSET, form));
+        page.add(SizedBox.ofWidth(520, form));
 
         Scene scene = new Scene(Padding.all(20, page));
         return new Built(scene, combo);

@@ -171,7 +171,7 @@ final class PickerScene {
 
     /** A list or an outline on a surface, so it reads as one; short enough to see the page whole. */
     private static Widget<?> framed(Widget<?> body) {
-        return new SizedBox(SizedBox.UNSET, 200, new Panel(new Padding(Insets.all(6), body)));
+        return SizedBox.ofHeight(200, new Panel(new Padding(Insets.all(6), body)));
     }
 
     /**

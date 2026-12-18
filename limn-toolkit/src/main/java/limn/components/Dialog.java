@@ -330,6 +330,24 @@ public final class Dialog {
     private float dragOffsetY;
 
     /**
+     * A dialog with a title and no message, for one whose content says it all.
+     *
+     * @param title the title, drawn on the card and read as the dialog's name; never null
+     */
+    public Dialog(String title) {
+        this(title, "");
+    }
+
+    /**
+     * A dialog with a title that follows the UI language and no message.
+     *
+     * @param title the title, drawn on the card and read as the dialog's name; never null
+     */
+    public Dialog(I18nString title) {
+        this(title, I18nString.EMPTY);
+    }
+
+    /**
      * A dialog with fixed text; see the {@link I18nString} constructor for localized text.
      *
      * @param title   the title, drawn on the card and read as the dialog's name; never null
@@ -381,7 +399,7 @@ public final class Dialog {
         // right; the width is capped by dialogMaxWidth instead, which cannot hide anything.
         // And since nothing scrolls sideways, the body is not clipped sideways at the viewport:
         // the column below lets it paint into the card's padding on both sides.
-        bodyScroll = new ScrollView(body, false, true);
+        bodyScroll = new ScrollView(body);
 
         cardPadding = new TokenPadding(Tokens.Role.LARGE, new CardColumn(bodyScroll, buttonRow));
         panel = new DialogPanel(cardPadding);
@@ -1093,7 +1111,7 @@ public final class Dialog {
         // window in its own right, and an in-scene modal over the owner must lock it the way a
         // native modal would. Owning it as a popup is what let a non-modal dialog stay clickable
         // under a modal. Centred over the owner, in the owner's points.
-        modalWindow = backend.createWindow(WindowConfig.styled(title.get(), w, h, style, alwaysOnTop, true)
+        modalWindow = backend.createWindow(WindowConfig.styled(title.get(), w, h, style).floating(alwaysOnTop)
                 .ownedBy(window).atInOwner((window.logicalWidth() - w) / 2f, (window.logicalHeight() - h) / 2f));
         modalScene.bind(modalWindow);
         // The system closing this window is the user cancelling the dialog, asked as Escape is. An
@@ -1230,7 +1248,7 @@ public final class Dialog {
             window.setCloseRequestHandler(null);
             WindowPeer.of(window).setFrameCallback((renderer, frame) -> { });
             WindowPeer.of(window).setInput(new ClosingOnly(SceneAccess.input(leaving)));
-            leaving.fadeWindow(0f, 0, null); // out of sight at once, though still up
+            leaving.fadeWindow(0f, 0); // out of sight at once, though still up
         }
 
         void goOnceFocused(Scene owner, NativeWindow host) {
@@ -1487,7 +1505,7 @@ public final class Dialog {
         // for, and this arrival is what removes the overlay and completes the result.
         double seconds = hostScene == null || hostScene.window() == null
                 ? 0 : limn.animation.Motion.duration(asked);
-        slidingCard().slideTo(0, (1 - target) * SLIDE_DISTANCE, seconds, null);
+        slidingCard().slideTo(0, (1 - target) * SLIDE_DISTANCE, seconds);
         cardMoving = true;
         fadingCard().fadeTo(target, seconds, () -> {
             cardMoving = false;

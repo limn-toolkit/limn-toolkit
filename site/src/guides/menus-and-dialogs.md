@@ -368,7 +368,7 @@ reader's dismiss. The handler answers now or later, so the question opens over t
 stays open until it is answered:
 
 ```java
-Dialog edit = new Dialog("Edit customer", "")
+Dialog edit = new Dialog("Edit customer")
         .setContent(form)
         .addButton("Cancel", "cancel")
         .addPrimaryButton("Save", "save")
@@ -418,7 +418,9 @@ NativeWindow tools = backend.createWindow(WindowConfig.of("Tools", 240, 420)
         .floating(true)                  // stays above the application's other windows
         .resizable(false));
 NativeWindow splash = backend.createWindow(WindowConfig.styled("Starting", 480, 300,
-        WindowStyle.UNDECORATED_TRANSLUCENT, true, false));
+                WindowStyle.UNDECORATED_TRANSLUCENT)
+        .floating(true)
+        .focusOnShow(false));           // the keyboard stays where it was
 ```
 
 `decorated(false)` leaves out the system's frame; `transparent(true)` gives the window a

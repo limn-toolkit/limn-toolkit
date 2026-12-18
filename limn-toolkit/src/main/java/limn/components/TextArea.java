@@ -379,10 +379,14 @@ public final class TextArea extends Widget<TextArea> {
         return validation;
     }
 
+    /** Hands a dimension back to its default, for {@link #setPreferredSize}. */
+    public static final float UNSET = -1;
+
     /**
-     * Overrides the step's {@code areaWidth}/{@code areaHeight}. A negative value on either
-     * axis restores that axis's token, so {@code setPreferredSize(-1, 150)} pins the height
-     * and lets the width follow the step.
+     * Overrides the step's {@code areaWidth}/{@code areaHeight}. {@link #UNSET} on either axis
+     * (any negative is taken as it) restores that axis's token, so
+     * {@code setPreferredSize(TextArea.UNSET, 150)} pins the height and lets the width follow the
+     * step.
      */
     public TextArea setPreferredSize(float width, float height) {
         Ui.checkUiThread();

@@ -524,7 +524,7 @@ public final class AnchoredPopup {
             owner.pushPopup(layer);
         }
         if (animate) {
-            fading.fadeTo(1f, Theme.of(host.anchor()).animWindow, null); // a close supersedes it
+            fading.fadeTo(1f, Theme.of(host.anchor()).animWindow); // a close supersedes it
         }
         host.presented(card, null);
     }

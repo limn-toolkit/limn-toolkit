@@ -181,8 +181,8 @@ final class AnimationsScene {
         Checkbox repeat = new Checkbox(Checkbox.Variant.SWITCH, Text.REPEAT).setChecked(true);
         repeat.onChange(track::setRepeat);
         track.setRepeat(true);
-        Row controls = Page.row(12, new SizedBox(170, SizedBox.UNSET, easing),
-                new SizedBox(130, SizedBox.UNSET, timing), animate, repeat);
+        Row controls = Page.row(12, SizedBox.ofWidth(170, easing),
+                SizedBox.ofWidth(130, timing), animate, repeat);
         controls.add(Expanded.spacer(1));
         column.add(controls);
 
@@ -253,7 +253,7 @@ final class AnimationsScene {
 
     private static Unfold orderRow(Column rows, Order order, boolean open) {
         Row line = Page.row(12,
-                new SizedBox(84, SizedBox.UNSET, new Label(order.number()).setStrong(true)),
+                SizedBox.ofWidth(84, new Label(order.number()).setStrong(true)),
                 Expanded.of(new Label(order.customer()), 1),
                 Page.label(() -> DOLLARS.apply(order.amount())));
         Button archive = new Button(Text.ARCHIVE).setStyle(Button.Style.SECONDARY).setIcon(TablerDocument.ARCHIVE.icon());
@@ -284,14 +284,14 @@ final class AnimationsScene {
             double amount = Double.parseDouble(item[2]);
             total += amount;
             lines.add(Page.row(12, Expanded.of(new Label(item[0]), 1),
-                    new SizedBox(40, SizedBox.UNSET, new Label("× " + item[1]).setMuted(true)),
-                    new SizedBox(110, SizedBox.UNSET, Page.label(() -> DOLLARS.apply(amount))
+                    SizedBox.ofWidth(40, new Label("× " + item[1]).setMuted(true)),
+                    SizedBox.ofWidth(110, Page.label(() -> DOLLARS.apply(amount))
                             .setAlign(Label.HAlign.END, Label.VAlign.CENTER))));
         }
         double sum = total;
         lines.add(limn.components.Separator.horizontal());
         lines.add(Page.row(12, Expanded.of(new Label(Text.TOTAL).setStrong(true), 1),
-                new SizedBox(110, SizedBox.UNSET, Page.label(() -> DOLLARS.apply(sum)).setStrong(true)
+                SizedBox.ofWidth(110, Page.label(() -> DOLLARS.apply(sum)).setStrong(true)
                         .setAlign(Label.HAlign.END, Label.VAlign.CENTER))));
         Unfold body = new Unfold(lines, false);
 
@@ -399,7 +399,7 @@ final class AnimationsScene {
         scene.setBackground(Color.TRANSPARENT);
         // Owned by the host, so it closes when the host closes, and centred over it.
         NativeWindow win = parent.backend().createWindow(WindowConfig.styled(
-                Text.REMINDER.get(), w, h, WindowStyle.UNDECORATED_TRANSLUCENT, true, true)
+                Text.REMINDER.get(), w, h, WindowStyle.UNDECORATED_TRANSLUCENT).floating(true)
                 .ownedBy(parent).atInOwner((parent.logicalWidth() - w) / 2f, (parent.logicalHeight() - h) / 2f));
         scene.bind(win);
 
@@ -589,7 +589,7 @@ final class AnimationsScene {
         private static final double HOLD_SECONDS = 2.5;
         static final String CUSTOMER = "Meadowbrook Clinic";
         private final Widget<?> content;
-        private final Label message = new Label("");
+        private final Label message = new Label();
         private final Widget<?> toast;
         private final Transition slide = new Transition(this).duration(0.28).easing(Easing.EASE_OUT)
                 .sceneTime(true);

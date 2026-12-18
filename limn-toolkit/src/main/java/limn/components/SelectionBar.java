@@ -64,7 +64,7 @@ public final class SelectionBar extends Widget<SelectionBar> {
     private final Button selectAllButton = new Button(ComponentStrings.SELECTION_ALL);
     private final Separator divider = Separator.vertical();
     private final ToolBar bar = new ToolBar();
-    private final Label countLabel = new Label("");
+    private final Label countLabel = new Label();
     private final Button clearButton = new Button(I18nString.literal(""));
     private @Nullable Widget<?> idle;
     /** The count the face shows, or -1 before the first read. */

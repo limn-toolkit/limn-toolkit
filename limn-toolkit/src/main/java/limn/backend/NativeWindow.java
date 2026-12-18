@@ -70,6 +70,17 @@ public sealed interface NativeWindow extends AutoCloseable permits WindowPeer {
     }
 
     /**
+     * Constrains user resizing to {@code limits}, as the four numbers do, with the open bounds
+     * said by name: {@code window.setSizeLimits(SizeLimits.atLeast(480, 360))}, and
+     * {@link SizeLimits#NONE} to lift them. UI thread only.
+     *
+     * @param limits the bounds, in logical points
+     */
+    default void setSizeLimits(SizeLimits limits) {
+        setSizeLimits(limits.minWidth(), limits.minHeight(), limits.maxWidth(), limits.maxHeight());
+    }
+
+    /**
      * @return the bounds the user may resize this window within, as its configuration or the last
      *         {@link #setSizeLimits} set them; {@link SizeLimits#NONE} where the implementation
      *         keeps none (headless, embedding)

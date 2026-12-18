@@ -94,7 +94,7 @@ final class PrintScene {
         limn.scene.layout.Column holder = new limn.scene.layout.Column();
         holder.crossAlignment(Flex.CrossAlignment.STRETCH);
         SegmentedControl zoomChoice = new SegmentedControl(Text.FIT_WIDTH, Text.FIT_PAGE, Text.CUSTOM_ZOOM);
-        Label zoomShown = new Label("");
+        Label zoomShown = new Label();
         // A zoom the user made in the preview (the wheel with Command or Control, or the keys) is
         // the custom one, and its size is shown beside the choice.
         java.util.function.UnaryOperator<PrintPreview> watched = preview -> {
@@ -155,7 +155,7 @@ final class PrintScene {
         toolbar.add(paperChoice);
         toolbar.add(zoomChoice);
         toolbar.add(zoomShown);
-        toolbar.add(Expanded.of(new Label(""), 1));
+        toolbar.add(Expanded.of(new Label(), 1));
         toolbar.add(save);
         toolbar.add(print);
         page.add(toolbar);

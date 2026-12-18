@@ -252,7 +252,7 @@ final class DialogsScene {
             form.add(new Field(Text.CURRENCY, currency));
             form.add(tax);
             form.add(reopen);
-            Dialog dialog = new Dialog(Text.PREFERENCES_TITLE, I18nString.EMPTY)
+            Dialog dialog = new Dialog(Text.PREFERENCES_TITLE)
                     .setContent(form)
                     .addPrimaryButton(ShowcaseStrings.ACTION_CLOSE, "close")
                     .setCancelResult("close")
@@ -279,8 +279,8 @@ final class DialogsScene {
             form.gap(Page.GAP).crossAlignment(Flex.CrossAlignment.STRETCH);
             form.add(new Field(Text.NAME, nameField));
             form.add(new Field(Text.EMAIL, emailField));
-            Dialog lower = look.dress(new Dialog(Text.CUSTOMER_TITLE, I18nString.EMPTY))
-                    .setContent(new SizedBox(320, SizedBox.UNSET, form))
+            Dialog lower = look.dress(new Dialog(Text.CUSTOMER_TITLE))
+                    .setContent(SizedBox.ofWidth(320, form))
                     .addButton(ShowcaseStrings.ACTION_CANCEL, "cancel")
                     .addPrimaryButton(ShowcaseStrings.ACTION_SAVE, "save")
                     .setCancelResult("cancel");
@@ -376,7 +376,7 @@ final class DialogsScene {
         content.gap(14).crossAlignment(Flex.CrossAlignment.START);
         content.add(new Mark(Tabler.outline(icon), tint));
         content.add(Expanded.of(new Label(body).setWrap(true), 1));
-        return new Dialog(title, I18nString.EMPTY).setContent(new SizedBox(360, SizedBox.UNSET, content));
+        return new Dialog(title).setContent(SizedBox.ofWidth(360, content));
     }
 
     /** An icon drawn large and in a colour of its own: the kind of an alert. */
@@ -430,7 +430,7 @@ final class DialogsScene {
             }
             wired = true;
             window.setIcon(appIcon(32), appIcon(16));
-            window.setSizeLimits(480, 360, 0, 0);
+            window.setSizeLimits(limn.backend.SizeLimits.atLeast(480, 360));
             // Asked on the close button and when the application ends; answered from the
             // dialog, later. A second click while it is open asks nothing new.
             window.setCloseRequestHandler(request -> {
@@ -440,7 +440,7 @@ final class DialogsScene {
                     request.allow();
                     return;
                 }
-                new Dialog(Text.CLOSE_TITLE, I18nString.EMPTY)
+                new Dialog(Text.CLOSE_TITLE)
                         .setDisplayMode(DisplayMode.IN_SCENE)
                         .addButton(Text.KEEP_OPEN, "stay")
                         .addPrimaryButton(ShowcaseStrings.ACTION_CLOSE, "close")
@@ -616,7 +616,7 @@ final class DialogsScene {
         Column page = Page.column();
         page.add(Page.firstSection(Text.FILES));
         page.add(wrapRow(actions, modal));
-        page.add(Page.narrow(640, new Card(new SizedBox(SizedBox.UNSET, 7 * 34 + 8, folder))));
+        page.add(Page.narrow(640, new Card(SizedBox.ofHeight(7 * 34 + 8, folder))));
         page.add(Page.hint(Text.FILES_HINT));
         return page;
     }
@@ -645,11 +645,11 @@ final class DialogsScene {
             Row row = new Row();
             row.gap(16).crossAlignment(Flex.CrossAlignment.CENTER);
             row.add(Expanded.of(new Label(file.name()).setIcon(Tabler.outline(file.icon())), 1));
-            row.add(new SizedBox(130, SizedBox.UNSET, new Label(file.kind()).setMuted(true)));
+            row.add(SizedBox.ofWidth(130, new Label(file.kind()).setMuted(true)));
             // Written as the tree writes a size, and written again after a change of language,
             // since a size carries the language's decimal separator and a row can outlive it.
             Label size = Page.label(() -> Formats.size(file.kilobytes() * 1024L));
-            row.add(new SizedBox(70, SizedBox.UNSET,
+            row.add(SizedBox.ofWidth(70,
                     size.setMuted(true).setAlign(Label.HAlign.END, Label.VAlign.CENTER)));
             return row;
         }

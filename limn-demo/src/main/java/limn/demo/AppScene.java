@@ -488,7 +488,7 @@ final class AppScene {
         page.add(Separator.horizontal());
         page.add(Expanded.of(body, 1));
         page.add(Separator.horizontal());
-        page.add(new Padding(Insets.symmetric(6, 12), new SizedBox(SizedBox.UNSET, 18, statusRow)));
+        page.add(new Padding(Insets.symmetric(6, 12), SizedBox.ofHeight(18, statusRow)));
         page.add(performanceStrip);
 
         Scene scene = new Scene(page);
@@ -1122,7 +1122,7 @@ final class AppScene {
             // end of each row, named by its order for whoever hears the row instead of seeing it.
             Drawer[] panel = new Drawer[1];
             Column<Order> open = Column.<Order>widget(I18nString.EMPTY, order -> {
-                Button edit = new Button("").setStyle(Button.Style.SECONDARY)
+                Button edit = new Button().setStyle(Button.Style.SECONDARY)
                         .setIcon(limn.icons.tabler.TablerDesign.PENCIL.icon());
                 edit.setControlSize(ControlSize.SMALL);
                 edit.setAccessibleName(ShowcaseStrings.ORDERS_HEADING.format(String.valueOf(order.number)));
@@ -1155,7 +1155,7 @@ final class AppScene {
             statuses.setSelectionMode(SelectionMode.MULTI);
             statuses.setPlaceholder(ShowcaseStrings.ORDERS_ANY_STATUS);
             statuses.setAccessibleName(ShowcaseStrings.ORDERS_STATUS);
-            Label count = new Label("").setMuted(true);
+            Label count = new Label().setMuted(true);
             Runnable counted = () -> count.setText(ShowcaseStrings.ORDERS_COUNT.withArguments(
                     shown.size(), all.size()));
 
@@ -1226,7 +1226,7 @@ final class AppScene {
             tools.add(new Label(ShowcaseStrings.NAV_ORDERS).setRole(Label.Role.TITLE));
             tools.add(Expanded.spacer(1));
             tools.add(count);
-            tools.add(new SizedBox(196, SizedBox.UNSET, search));
+            tools.add(SizedBox.ofWidth(196, search));
             // The statuses in a popover from a Filter button: a panel of choices that opens from
             // the tool bar, takes the keyboard, and closes when the user is done with it.
             Button filterButton = new Button(Text.FILTER).setStyle(Button.Style.SECONDARY)
@@ -1238,7 +1238,7 @@ final class AppScene {
             });
             limn.scene.layout.Column filterPanel = new limn.scene.layout.Column();
             filterPanel.gap(12).crossAlignment(Flex.CrossAlignment.START);
-            filterPanel.add(new SizedBox(220, SizedBox.UNSET,
+            filterPanel.add(SizedBox.ofWidth(220,
                     new limn.components.Field(ShowcaseStrings.ORDERS_STATUS, statuses)));
             filterPanel.add(clearStatuses);
             new limn.components.Popover(filterPanel).setAccessibleName(Text.FILTER).attachTo(filterButton);
@@ -1247,7 +1247,7 @@ final class AppScene {
             tools.add(new Button(ShowcaseStrings.MENU_NEW_ORDER).onAction(this::openNewOrder));
 
             // ---- the order the cursor is on, in a form that never moves
-            Label heading = new Label("").setStrong(true);
+            Label heading = new Label().setStrong(true);
             TextField customerField = new TextField();
             ComboBox<I18nString> statusField = ComboBox.localized(Status.labels());
             DatePicker placedField = new DatePicker();
@@ -1312,7 +1312,7 @@ final class AppScene {
 
             limn.scene.layout.Column form = new limn.scene.layout.Column();
             form.gap(10).crossAlignment(Flex.CrossAlignment.STRETCH);
-            Button close = new Button("").setStyle(Button.Style.SECONDARY).setIcon(limn.icons.tabler.TablerSystem.X.icon());
+            Button close = new Button().setStyle(Button.Style.SECONDARY).setIcon(limn.icons.tabler.TablerSystem.X.icon());
             close.setControlSize(ControlSize.SMALL);
             close.setAccessibleName(ShowcaseStrings.ACTION_CLOSE);
             close.setTooltip(ShowcaseStrings.ACTION_CLOSE);
@@ -1327,7 +1327,7 @@ final class AppScene {
             fields.add(new Field(ShowcaseStrings.ORDERS_STATUS, statusField));
             fields.add(new Field(ShowcaseStrings.ORDERS_PLACED, placedField));
             fields.add(new Field(ShowcaseStrings.ORDERS_DUE, dueField));
-            fields.add(new Field(ShowcaseStrings.ORDERS_NOTES, notes, new SizedBox(SizedBox.UNSET, 84, notes)));
+            fields.add(new Field(ShowcaseStrings.ORDERS_NOTES, notes, SizedBox.ofHeight(84, notes)));
             Row buttons = new Row();
             buttons.gap(8).mainAlignment(Flex.MainAlignment.END);
             buttons.add(revert);
@@ -1371,8 +1371,8 @@ final class AppScene {
             fields.gap(10).crossAlignment(Flex.CrossAlignment.STRETCH);
             fields.add(new Field(ShowcaseStrings.ORDERS_CUSTOMER, customer));
             fields.add(new Field(ShowcaseStrings.ORDERS_STATUS, state));
-            Dialog dialog = new Dialog(ShowcaseStrings.NEW_ORDER_TITLE, I18nString.EMPTY)
-                    .setContent(new SizedBox(320, SizedBox.UNSET, fields))
+            Dialog dialog = new Dialog(ShowcaseStrings.NEW_ORDER_TITLE)
+                    .setContent(SizedBox.ofWidth(320, fields))
                     .addButton(ShowcaseStrings.ACTION_CANCEL, "cancel")
                     .addPrimaryButton(ShowcaseStrings.ORDERS_CREATE, "create")
                     .setCancelResult("cancel");

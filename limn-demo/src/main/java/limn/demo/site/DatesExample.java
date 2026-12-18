@@ -125,7 +125,7 @@ public final class DatesExample {
         left.gap(14).crossAlignment(Flex.CrossAlignment.STRETCH);
         left.add(shapes());
         left.add(period());
-        row.add(new SizedBox(300, SizedBox.UNSET, left));
+        row.add(SizedBox.ofWidth(300, left));
         row.add(new Field("Available days", rules()));
         Row centred = new Row();
         centred.mainAlignment(Flex.MainAlignment.CENTER)

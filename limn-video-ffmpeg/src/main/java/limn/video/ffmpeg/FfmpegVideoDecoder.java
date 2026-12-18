@@ -109,7 +109,7 @@ public final class FfmpegVideoDecoder implements VideoDecoder {
      */
     @Override
     public VideoStreamSource openStream(Path file) {
-        return FfmpegMedia.open(file, false, FfmpegMedia.DEFAULT_SLOTS).video();
+        return FfmpegMedia.open(file, FfmpegMedia.Options.DEFAULTS.withoutAudio()).video();
     }
 
     /**

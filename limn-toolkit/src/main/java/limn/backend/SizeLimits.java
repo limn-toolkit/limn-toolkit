@@ -2,8 +2,8 @@ package limn.backend;
 
 /**
  * The bounds a window's size is kept within while the user resizes it, in logical points. A bound
- * of {@code 0} is open: {@link #NONE} lets the window be any size, and {@code new SizeLimits(480,
- * 360, 0, 0)} only stops it shrinking below 480&times;360.
+ * of {@code 0} is open: {@link #NONE} lets the window be any size, and {@code
+ * SizeLimits.atLeast(480, 360)} only stops it shrinking below 480&times;360.
  *
  * <p>A negative bound is taken as open, as {@link NativeWindow#setSizeLimits} has always taken it.
  * A maximum below its minimum is refused: the desktop would have to break one of the two.
@@ -17,6 +17,24 @@ public record SizeLimits(int minWidth, int minHeight, int maxWidth, int maxHeigh
 
     /** No bound on either axis. */
     public static final SizeLimits NONE = new SizeLimits(0, 0, 0, 0);
+
+    /**
+     * @param minWidth  the narrowest the user may make the window
+     * @param minHeight the shortest
+     * @return limits that stop the window shrinking below that size and let it grow freely
+     */
+    public static SizeLimits atLeast(int minWidth, int minHeight) {
+        return new SizeLimits(minWidth, minHeight, 0, 0);
+    }
+
+    /**
+     * @param maxWidth  the widest the user may make the window
+     * @param maxHeight the tallest
+     * @return limits that stop the window growing past that size and let it shrink freely
+     */
+    public static SizeLimits atMost(int maxWidth, int maxHeight) {
+        return new SizeLimits(0, 0, maxWidth, maxHeight);
+    }
 
     /**
      * @throws IllegalArgumentException when a maximum is set below the minimum on its axis

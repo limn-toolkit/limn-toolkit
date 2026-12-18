@@ -7928,7 +7928,11 @@ public final class Scene {
     }
 
     /**
-     * Renders a frame into a canvas that may hold an earlier one, saying how old that one is.
+     * Renders a frame into a canvas that may hold an earlier one, saying how old that one is. It is
+     * the call for a canvas of the application's own, with nothing a window's backend would have to
+     * say: a {@link limn.graphics.CanvasSurface}'s {@code repaint} hands its painter the canvas and
+     * the age in this order, so {@code surface.repaint(scale, scene::renderFrame)} draws there what
+     * changed.
      *
      * <p>May be called from inside a paint of another scene, by a widget that shows this one through
      * a {@link limn.graphics.CanvasSurface}: this frame ticks and lays out as any does, and what it
@@ -7943,15 +7947,13 @@ public final class Scene {
      * protected void onPaint(Canvas canvas) {
      *     if (wanted || !surface.hasPicture()) {
      *         wanted = false;
-     *         surface.repaint(scale, (c, age) -> shown.renderFrame(c, false, Float.NaN, age));
+     *         surface.repaint(scale, shown::renderFrame);
      *     }
      *     canvas.drawSurface(surface, 0, 0, width(), height());
      * }
      * }</pre>
      *
-     * @param gpuFrameMs backend-measured GPU time of a recently completed frame
-     *                   in ms ({@link Float#NaN} = no new sample); recorded into
-     *                   {@link #metrics()} alongside this frame's CPU numbers
+     * @param canvas    the canvas to draw on
      * @param bufferAge how many presents old the canvas's contents are ({@link
      *                  limn.backend.spi.FrameInfo#bufferAge}): 0 repaints the whole frame, 1 what changed
      *                  since the last frame, 2 that plus the frame before, and so on. The overloads
@@ -7959,6 +7961,26 @@ public final class Scene {
      *                  canvas of one's own has always been treated as
      * @throws IllegalStateException if this scene is being painted: a widget may show another scene
      *                  and not, at any depth, the one it is in
+     */
+    public void renderFrame(Canvas canvas, int bufferAge) {
+        renderFrame(canvas, false, Float.NaN, bufferAge);
+    }
+
+    /**
+     * Renders a frame with what a window's backend says about it, each given apart. It is the
+     * backend's call. A frame callback forwards its {@link limn.backend.spi.FrameInfo} whole through
+     * {@link #renderFrame(Canvas, limn.backend.spi.FrameInfo)}, and a canvas of the application's
+     * own, which has no flag and no sample to give, takes {@link #renderFrame(Canvas, int)}.
+     *
+     * @param rePresent  {@code true} when the frame is the last one drawn again to bring the other
+     *                   buffer level, as in {@link #renderFrame(Canvas, boolean)}
+     * @param gpuFrameMs backend-measured GPU time of a recently completed frame
+     *                   in ms ({@link Float#NaN} = no new sample); recorded into
+     *                   {@link #metrics()} alongside this frame's CPU numbers
+     * @param bufferAge  how many presents old the canvas's contents are, as in
+     *                   {@link #renderFrame(Canvas, int)}
+     * @throws IllegalStateException if this scene is being painted, as in
+     *                   {@link #renderFrame(Canvas, int)}
      */
     public void renderFrame(Canvas canvas, boolean rePresent, float gpuFrameMs, int bufferAge) {
         refuseItsOwnPaint();
@@ -8793,8 +8815,8 @@ public final class Scene {
      * transparent when it first maps.
      */
     public void fadeWindowIn(double seconds) {
-        fadeWindow(0f, 0, null);
-        fadeWindow(1f, seconds, null);
+        fadeWindow(0f, 0);
+        fadeWindow(1f, seconds);
     }
 
     /**
@@ -8804,6 +8826,17 @@ public final class Scene {
      */
     public void fadeWindowOut(double seconds, @Nullable Runnable onGone) {
         fadeWindow(0f, seconds, onGone);
+    }
+
+    /**
+     * Fades the window in {@code seconds}, with nothing to run when it arrives; the rest is as
+     * {@link #fadeWindow(float, double, Runnable)} says.
+     *
+     * @param target  the opacity to arrive at, from 0 to 1
+     * @param seconds how long it takes
+     */
+    public void fadeWindow(float target, double seconds) {
+        fadeWindow(target, seconds, null);
     }
 
     /**

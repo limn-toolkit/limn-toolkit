@@ -93,7 +93,7 @@ final class BasicsScene {
 
         Row row = Page.row(12, bar);
         row.add(Expanded.spacer(1));
-        row.add(new SizedBox(260, SizedBox.UNSET, search));
+        row.add(SizedBox.ofWidth(260, search));
         return row;
     }
 
@@ -173,7 +173,7 @@ final class BasicsScene {
     }
 
     private static Button tool(String icon, I18nString name) {
-        Button button = new Button("").setStyle(Button.Style.SECONDARY).setIcon(Tabler.outline(icon));
+        Button button = new Button().setStyle(Button.Style.SECONDARY).setIcon(Tabler.outline(icon));
         button.setAccessibleName(name);
         button.setTooltip(name);
         button.onAction(() -> Page.report(name.get()));
@@ -250,14 +250,14 @@ final class BasicsScene {
         wrap.onChange(notes::setSoftWrap);
         Column notesBox = new Column();
         notesBox.gap(8).crossAlignment(Flex.CrossAlignment.STRETCH);
-        notesBox.add(new SizedBox(SizedBox.UNSET, 104, notes));
+        notesBox.add(SizedBox.ofHeight(104, notes));
         notesBox.add(Page.row(0, wrap));
 
         TextArea instructions = new TextArea().setSoftWrap(true);
         instructions.setText("Leave the boxes with the security desk if the loading dock is closed, "
                 + "and call the number on the order so somebody comes down to sign for them.");
         Field instructionsField = new Field(Text.INSTRUCTIONS, instructions,
-                new SizedBox(SizedBox.UNSET, 104, instructions));
+                SizedBox.ofHeight(104, instructions));
         Runnable checkInstructions = () -> {
             if (instructions.text().length() > INSTRUCTIONS_LIMIT) {
                 instructionsField.setValidation(Validation.ERROR,
@@ -311,7 +311,7 @@ final class BasicsScene {
         amount.setAccessibleName(TransferScene.Text.AMOUNT);
         ComboBox<String> currency = new ComboBox<>(List.of("BRL", "EUR", "USD")).setSelectedIndex(1);
         currency.setAccessibleName(DialogsScene.Text.CURRENCY);
-        Row limit = Page.row(8, Expanded.of(amount, 1), new SizedBox(96, SizedBox.UNSET, currency));
+        Row limit = Page.row(8, Expanded.of(amount, 1), SizedBox.ofWidth(96, currency));
 
         Column form = new Column();
         form.gap(16).crossAlignment(Flex.CrossAlignment.STRETCH);

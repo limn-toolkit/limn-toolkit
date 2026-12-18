@@ -218,7 +218,7 @@ public final class AnimationExample {
 
     /** A drawer laid out at the end edge of a page, in the container that moves its picture; hidden to start with. */
     static Transform drawerOf(Widget<?> panel) {
-        return new Transform(new SizedBox(DRAWER_WIDTH, SizedBox.UNSET, panel)).setVisible(false);
+        return new Transform(SizedBox.ofWidth(DRAWER_WIDTH, panel)).setVisible(false);
     }
 
     /** Slides the drawer in from the end edge: the right in a left-to-right window, the left in a right-to-left one. */

@@ -288,7 +288,7 @@ final class Viewport3DScene {
         Row toolbar = Page.row(12, picker);
         toolbar.add(Expanded.spacer(1));
         toolbar.add(scaleLabel);
-        toolbar.add(new SizedBox(100, SizedBox.UNSET, renderScale));
+        toolbar.add(SizedBox.ofWidth(100, renderScale));
 
         Column col = Page.column();
         col.add(toolbar);
@@ -1261,9 +1261,9 @@ final class Viewport3DScene {
     private static Widget<?> bloomSliderRow(String caption, Slider slider, Label value) {
         Row row = new Row();
         row.gap(12).crossAlignment(Flex.CrossAlignment.CENTER);
-        row.add(new SizedBox(280, SizedBox.UNSET, new Label(caption).setMuted(true)));
+        row.add(SizedBox.ofWidth(280, new Label(caption).setMuted(true)));
         row.add(Expanded.of(slider, 1));
-        row.add(new SizedBox(44, SizedBox.UNSET, value));
+        row.add(SizedBox.ofWidth(44, value));
         return row;
     }
 

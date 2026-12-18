@@ -278,6 +278,11 @@ public final class Label extends Widget<Label> {
     // height(), and height() can only change through layoutBox, which always calls onLayout.
     private float iconOverhang;
 
+    /** A label with no text yet, for one that {@link #setText} fills in later. */
+    public Label() {
+        this(I18nString.EMPTY);
+    }
+
     /** A label showing a fixed string; see the {@link I18nString} constructor for localized text. */
     public Label(String text) {
         this(I18nString.literal(Objects.requireNonNull(text, "text")));

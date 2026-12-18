@@ -101,6 +101,22 @@ public final class Button extends Widget<Button> {
     private boolean keyArmed; // Space/Enter held: separate from the mouse so a
                               // key-up whose key-down never reached us can't fire
 
+    /** A button with no caption yet, for one whose caption or icon is set later. */
+    public Button() {
+        this(I18nString.EMPTY);
+    }
+
+    /**
+     * A button that shows an icon and no caption. With no caption it has no name of its own to an
+     * assistive technology: give it one, as any control that shows no text has to be given.
+     *
+     * @param icon the icon; never {@code null}
+     */
+    public Button(Icon icon) {
+        this(I18nString.EMPTY);
+        setIcon(Objects.requireNonNull(icon, "icon"));
+    }
+
     /** A button with a fixed caption; see the {@link I18nString} constructor for localized text. */
     public Button(String text) {
         this(I18nString.literal(Objects.requireNonNull(text, "text")));

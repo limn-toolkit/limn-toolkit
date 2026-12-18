@@ -46,7 +46,7 @@ final class ComponentsScene {
         content.add(ellipsisBlock);
 
         // Wrapped paragraph in a fixed-width box.
-        content.add(new SizedBox(420, SizedBox.UNSET, new Label(
+        content.add(SizedBox.ofWidth(420, new Label(
                 "With wrap enabled, the paragraph breaks on words using the font's "
                         + "real measurement; words that are too wide break mid-word.")
                 .setWrap(true).setMuted(true)));

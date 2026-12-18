@@ -43,6 +43,14 @@ public record FrameInfo(int framebufferWidth, int framebufferHeight, float conte
         this(framebufferWidth, framebufferHeight, contentScale, rePresent, gpuFrameMs, 0);
     }
 
+    /**
+     * A frame for content into a buffer of a known age, with no GPU-time sample: what a backend
+     * that times nothing passes for every frame it does not draw twice.
+     */
+    public FrameInfo(int framebufferWidth, int framebufferHeight, float contentScale, int bufferAge) {
+        this(framebufferWidth, framebufferHeight, contentScale, false, Float.NaN, bufferAge);
+    }
+
     /** Without a GPU-time sample. */
     public FrameInfo(int framebufferWidth, int framebufferHeight, float contentScale, boolean rePresent) {
         this(framebufferWidth, framebufferHeight, contentScale, rePresent, Float.NaN);

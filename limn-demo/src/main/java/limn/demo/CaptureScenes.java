@@ -251,7 +251,7 @@ final class CaptureScenes {
         for (int i = 1; i <= 14; i++) {
             tabs.addTab("Tab " + i, body("Contents of tab " + i));
         }
-        col.add(new SizedBox(SizedBox.UNSET, 120, tabs));
+        col.add(SizedBox.ofHeight(120, tabs));
         // Select a far tab after layout: it scrolls into view (offset > 0), so both
         // chevrons become enabled (scrollable to either side).
         return new Built(scene(col), () -> tabs.setSelectedIndex(11));
@@ -262,7 +262,7 @@ final class CaptureScenes {
         tabs.addTab("One", body(label + ": tab One"));
         tabs.addTab("Two", body("tab Two"));
         tabs.addTab("Three", body("tab Three"));
-        return new SizedBox(SizedBox.UNSET, 96, tabs);
+        return SizedBox.ofHeight(96, tabs);
     }
 
     private static Widget<?> body(String text) {

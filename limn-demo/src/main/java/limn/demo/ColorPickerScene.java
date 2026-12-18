@@ -110,7 +110,7 @@ final class ColorPickerScene {
 
         Row brand = new Row();
         brand.gap(24).crossAlignment(Flex.CrossAlignment.STRETCH);
-        brand.add(new Field(Text.TAG, tag, new SizedBox(PICKER_WIDTH, SizedBox.UNSET, tag)));
+        brand.add(new Field(Text.TAG, tag, SizedBox.ofWidth(PICKER_WIDTH, tag)));
         brand.add(Separator.vertical());
         brand.add(form);
         page.add(Page.narrow(PICKER_WIDTH + 24 + 1 + 24 + 280, brand));

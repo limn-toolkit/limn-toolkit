@@ -190,7 +190,7 @@ final class SectionsScene {
         Label shortcuts = Page.hint(I18nString.EMPTY);
         Page.followLanguage(() -> shortcuts.setText(Text.SHORTCUTS.format(command)));
         page.add(Page.row(12, add, shortcuts));
-        page.add(new SizedBox(SizedBox.UNSET, 200, documents));
+        page.add(SizedBox.ofHeight(200, documents));
     }
 
     /** A preferences card whose tabs sit in the middle of its strip. */
@@ -204,7 +204,7 @@ final class SectionsScene {
         tabs.addTab(Text.NOTIFICATIONS, Tabler.outline("bell"), options(
                 new Checkbox(Text.NOTIFY_ORDERS).setChecked(true),
                 new Checkbox(Text.NOTIFY_PAYMENTS)));
-        page.add(Page.narrow(NARROW, new Card(new SizedBox(SizedBox.UNSET, 130, tabs))));
+        page.add(Page.narrow(NARROW, new Card(SizedBox.ofHeight(130, tabs))));
     }
 
     /** An expander of filters, and a card of questions that keeps one answer open. */

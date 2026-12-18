@@ -87,14 +87,14 @@ final class FilesScene {
         // Open one file: a document attached to the order.
         TextField attachment = pathField(Text.NONE_CHOSEN);
         Button browse = chooser(Text.BROWSE, "paperclip");
-        browse.onAction(() -> dialogs(browse).ifPresent(d -> d.openFile(Text.OPEN_TITLE.get(), null,
+        browse.onAction(() -> dialogs(browse).ifPresent(d -> d.openFile(Text.OPEN_TITLE.get(),
                 FileDialogs.Filter.of(Text.DOCUMENTS.get(), "*.pdf", "*.png", "*.jpg", "*.jpeg"))
                 .thenAccept(picked -> show(attachment, picked))));
 
         // Open several: photos of the delivery.
         TextField photos = pathField(Text.NONE_CHOSEN);
         Button add = chooser(Text.ADD, "photo-up");
-        add.onAction(() -> dialogs(add).ifPresent(d -> d.openFiles(Text.PHOTOS_TITLE.get(), null,
+        add.onAction(() -> dialogs(add).ifPresent(d -> d.openFiles(Text.PHOTOS_TITLE.get(),
                 FileDialogs.Filter.of(Text.PICTURES.get(), "*.png", "*.jpg", "*.jpeg", "*.heic"))
                 .thenAccept(picked -> {
                     if (picked.isEmpty()) {
@@ -116,7 +116,7 @@ final class FilesScene {
         // A folder.
         TextField folder = pathField(Text.NO_FOLDER);
         Button choose = chooser(Text.CHOOSE, "folder-search");
-        choose.onAction(() -> dialogs(choose).ifPresent(d -> d.chooseFolder(Text.FOLDER_TITLE.get(), null)
+        choose.onAction(() -> dialogs(choose).ifPresent(d -> d.chooseFolder(Text.FOLDER_TITLE.get())
                 .thenAccept(picked -> show(folder, picked))));
 
         // Opened on a folder of samples, filtered to a type no installed program registers.
@@ -161,7 +161,7 @@ final class FilesScene {
         row.gap(8).crossAlignment(Flex.CrossAlignment.CENTER);
         row.add(Expanded.of(field, 1));
         // One width for every button, so the fields end in one line.
-        row.add(new SizedBox(140, SizedBox.UNSET, button));
+        row.add(SizedBox.ofWidth(140, button));
         return new Field(caption, field, row);
     }
 
