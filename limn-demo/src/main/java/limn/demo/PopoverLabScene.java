@@ -43,7 +43,7 @@ final class PopoverLabScene {
         clear.onAction(() -> customer.setText(""));
         Column panel = new Column();
         panel.gap(12).crossAlignment(Flex.CrossAlignment.STRETCH);
-        panel.add(new SizedBox(240, SizedBox.UNSET, new Field("Customer contains", customer)));
+        panel.add(SizedBox.ofWidth(240, new Field("Customer contains", customer)));
         panel.add(new Field("Status", status));
         panel.add(new Row() {
             {
@@ -60,7 +60,7 @@ final class PopoverLabScene {
         search.onChange(text -> System.out.println("owner field: [" + text + "]"));
         Row tools = new Row();
         tools.gap(12).crossAlignment(Flex.CrossAlignment.CENTER);
-        tools.add(new SizedBox(220, SizedBox.UNSET, search));
+        tools.add(SizedBox.ofWidth(220, search));
         tools.add(filter);
         Column page = new Column();
         page.gap(16);

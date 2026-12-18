@@ -86,7 +86,35 @@ public final class ScrollView extends Widget<ScrollView> implements Scrollable {
         this(child, false, true);
     }
 
-    /** Wraps {@code child}, scrolling only on the axes enabled here. */
+    /**
+     * Wraps {@code child}, scrolling sideways only: a line of code too long for its box, a strip of
+     * pictures.
+     *
+     * @param child the content
+     * @return the view
+     */
+    public static ScrollView horizontal(Widget<?> child) {
+        return new ScrollView(child, true, false);
+    }
+
+    /**
+     * Wraps {@code child}, scrolling on both axes: a drawing, a sheet larger than its window.
+     *
+     * @param child the content
+     * @return the view
+     */
+    public static ScrollView both(Widget<?> child) {
+        return new ScrollView(child, true, true);
+    }
+
+    /**
+     * Wraps {@code child}, scrolling only on the axes enabled here. {@link #ScrollView(Widget)},
+     * {@link #horizontal} and {@link #both} say the same without the two flags.
+     *
+     * @param child      the content
+     * @param horizontal whether it scrolls sideways
+     * @param vertical   whether it scrolls up and down
+     */
     public ScrollView(Widget<?> child, boolean horizontal, boolean vertical) {
         this.child = child;
         this.horizontal = horizontal;

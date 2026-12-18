@@ -169,10 +169,10 @@ final class MenuBarLabScene {
                 .setDisplayMode(DisplayMode.IN_SCENE)
                 .addPrimaryButton("Close", "close").setCancelResult("close").show(sceneOf[0])
                 .thenAccept(result -> say(status, "the dialog in the scene closed")));
-        steps.put("panel", () -> window.fileDialogs().saveFile("Save", null, null)
+        steps.put("panel", () -> window.fileDialogs().saveFile("Save")
                 .thenAccept(path -> say(status, "the panel answered " + path.isPresent())));
         steps.put("fsmonitor", () -> window.enterFullscreen(1280, 720, 0));
-        steps.put("fsnative", () -> window.enterFullscreen(0, 0, 0));
+        steps.put("fsnative", () -> window.enterFullscreen());
         steps.put("fsexit", window::exitFullscreen);
         steps.put("hide", () -> {
             window.hide();

@@ -341,8 +341,8 @@ final class LampConfigurator {
         Transition change = new Transition(viewport, 1f).duration(BLEND_SECONDS).easing(Easing.EASE_OUT);
         Transition light = new Transition(viewport, 1f).duration(BLEND_SECONDS).easing(Easing.EASE_OUT);
 
-        Label popoverName = new Label("").setStrong(true);
-        Label popoverPrice = new Label("");
+        Label popoverName = new Label().setStrong(true);
+        Label popoverPrice = new Label();
         Column popoverBody = new Column();
         popoverBody.gap(4).crossAlignment(Flex.CrossAlignment.START);
         popoverBody.add(popoverName);
@@ -356,7 +356,7 @@ final class LampConfigurator {
         Row body = new Row();
         body.gap(24).crossAlignment(Flex.CrossAlignment.START);
         body.add(Expanded.of(Page.aspect(4f / 3f, pinned), 1));
-        body.add(new SizedBox(260, SizedBox.UNSET, controls.panel));
+        body.add(SizedBox.ofWidth(260, controls.panel));
         Built built = new Built(body, viewport, choice, popover, popoverName, popoverPrice, change);
         popover.onClose(origin -> {
             built.picked = null;
@@ -522,12 +522,12 @@ final class LampConfigurator {
 
             List<Runnable> writes = new ArrayList<>();
             for (Part part : Part.values()) {
-                Label amount = new Label("");
+                Label amount = new Label();
                 writes.add(() -> amount.setText(DOLLARS.apply(choice.price(part))));
                 panel.add(Page.row(8, Expanded.of(new Label(part.name).setMuted(true), 1), amount));
             }
             panel.add(Separator.horizontal());
-            Label total = new Label("").setStrong(true);
+            Label total = new Label().setStrong(true);
             writes.add(() -> total.setText(DOLLARS.apply(choice.total())));
             panel.add(Page.row(8, Expanded.of(new Label(Text.TOTAL).setStrong(true), 1), total));
             prices = () -> writes.forEach(Runnable::run);

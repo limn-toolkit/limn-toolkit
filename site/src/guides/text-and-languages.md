@@ -353,8 +353,8 @@ on inside a parent that sets no width limit, so the label breaks only where a pa
 the parent scrolls what is wider than the window:
 
 ```java
-Label code = new Label("").setText(lines).setWrap(true); // one paragraph per line of code
-ScrollView scroller = new ScrollView(code, true, false);  // sideways only
+Label code = new Label().setText(lines).setWrap(true); // one paragraph per line of code
+ScrollView scroller = ScrollView.horizontal(code);
 scroller.setBarLayout(ScrollGutters.Layout.RESERVED);     // the bar does not cover the last line
 scroller.setLayoutDirection(LayoutDirection.LTR);         // starts at the start of the line in RTL
 ```

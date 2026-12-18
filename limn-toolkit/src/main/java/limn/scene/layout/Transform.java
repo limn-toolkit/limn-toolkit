@@ -364,6 +364,9 @@ public final class Transform extends Widget<Transform> {
         return values.rotation3D();
     }
 
+    /** The distance {@link #setPerspective} takes for no perspective: an eye infinitely far. */
+    public static final float NO_PERSPECTIVE = Float.POSITIVE_INFINITY;
+
     /**
      * Looks at the child from {@code distance} points in front of the {@link #setOrigin origin}, at
      * once: a turned child's near edge is drawn larger than its far one, as a card held up and
@@ -373,10 +376,10 @@ public final class Transform extends Widget<Transform> {
      * nothing of a child whose plane faces the viewer squarely: only a turn in depth, a flip or a
      * matrix that gives the plane depth is seen through it.
      *
-     * <p>{@link Float#POSITIVE_INFINITY}, the default, is no perspective. A part of the child that a
+     * <p>{@link #NO_PERSPECTIVE}, the default, is none. A part of the child that a
      * turn brings past the eye is not drawn, and the rest is.
      *
-     * @param distance how far the eye is, in points, above 0; infinite for none
+     * @param distance how far the eye is, in points, above 0; {@link #NO_PERSPECTIVE} for none
      * @return this
      * @throws IllegalArgumentException if it is not above 0, or is {@code NaN}
      * @throws IllegalStateException    off the UI thread, or from inside a paint
@@ -454,6 +457,19 @@ public final class Transform extends Widget<Transform> {
     }
 
     /**
+     * Slides the child in {@code seconds}, with nothing to run when it arrives; the rest is as
+     * {@link #slideTo(float, float, double, Runnable)} says.
+     *
+     * @param x       toward the end, in points
+     * @param y       down, in points
+     * @param seconds how long it takes, when the system does not ask for less motion
+     * @return this
+     */
+    public Transform slideTo(float x, float y, double seconds) {
+        return slideTo(x, y, seconds, null);
+    }
+
+    /**
      * Moves the {@link #setTranslation translation} to {@code (x, y)} over {@code seconds}, eased as
      * the toolkit eases a fade, one step a frame on the scene's wall-time ticker, which ticks only
      * while something moves and which pausing the scene does not freeze. One ticker per container,
@@ -522,6 +538,19 @@ public final class Transform extends Widget<Transform> {
     }
 
     /**
+     * Scales the child in {@code seconds}, with nothing to run when it arrives; the rest is as
+     * {@link #scaleTo(float, float, double, Runnable)} says.
+     *
+     * @param sx      the factor along x to arrive at
+     * @param sy      the factor along y to arrive at
+     * @param seconds how long it takes, when the system does not ask for less motion
+     * @return this
+     */
+    public Transform scaleTo(float sx, float sy, double seconds) {
+        return scaleTo(sx, sy, seconds, null);
+    }
+
+    /**
      * Moves the {@link #setScale(float, float) scale} to {@code (sx, sy)} over {@code seconds},
      * by the rules {@link #slideTo(float, float, double, Runnable) slideTo} states: eased, on the
      * one ticker, straight there under less motion with {@code onArrive} after its seconds and never
@@ -567,6 +596,18 @@ public final class Transform extends Widget<Transform> {
     }
 
     /**
+     * Turns the child in {@code seconds}, with nothing to run when it arrives; the rest is as
+     * {@link #rotateTo(float, double, Runnable)} says.
+     *
+     * @param degrees the rotation to arrive at, clockwise on the screen
+     * @param seconds how long it takes, when the system does not ask for less motion
+     * @return this
+     */
+    public Transform rotateTo(float degrees, double seconds) {
+        return rotateTo(degrees, seconds, null);
+    }
+
+    /**
      * Moves the {@link #setRotation rotation} to {@code degrees} over {@code seconds}, by the rules
      * {@link #slideTo(float, float, double, Runnable) slideTo} states: eased, on the one ticker
      * beside a slide and a scale, straight there under less motion with {@code onArrive} after its
@@ -603,6 +644,19 @@ public final class Transform extends Widget<Transform> {
      */
     public Transform flipTo(Flip direction, Runnable atEdge) {
         return flipTo(direction, WindowAnimation.of(this), atEdge, null);
+    }
+
+    /**
+     * Flips the child in {@code seconds}, with nothing to run when it arrives; the rest is as
+     * {@link #flipTo(Flip, double, Runnable, Runnable)} says.
+     *
+     * @param direction which way it turns
+     * @param seconds   how long it takes, when the system does not ask for less motion
+     * @param atEdge    run when the child is edge-on, to change what it shows
+     * @return this
+     */
+    public Transform flipTo(Flip direction, double seconds, Runnable atEdge) {
+        return flipTo(direction, seconds, atEdge, null);
     }
 
     /**

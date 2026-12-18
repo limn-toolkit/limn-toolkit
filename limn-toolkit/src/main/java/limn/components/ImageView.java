@@ -435,7 +435,10 @@ public final class ImageView extends Widget<ImageView> {
         return this;
     }
 
-    /** Fixed preferred size in logical points ({@code -1} = natural image size). */
+    /** Hands a dimension back to its default, for {@link #setPreferredSize}. */
+    public static final float UNSET = -1;
+
+    /** Fixed preferred size in logical points; {@link #UNSET} on an axis is the image's natural size. */
     public ImageView setPreferredSize(float width, float height) {
         Ui.checkUiThread();
         this.preferredWidth = width;

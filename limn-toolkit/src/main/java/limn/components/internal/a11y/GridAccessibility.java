@@ -72,7 +72,7 @@ public final class GridAccessibility {
     public static void describeHeaderCell(Accessibility a, int column, boolean sortable,
                                           CellFacet.Sort sort) {
         a.role(Accessible.Role.COLUMN_HEADER);
-        a.cell(-1, column, sort);
+        a.cell(Accessibility.HEADER_ROW, column, sort);
         if (sortable) {
             a.action(Action.PRESS);
         }
@@ -109,7 +109,7 @@ public final class GridAccessibility {
      */
     public static void describeSummaryCell(Accessibility a, int column) {
         a.role(Accessible.Role.CELL);
-        a.cell(-2, column);
+        a.cell(Accessibility.SUMMARY_ROW, column);
     }
 
     /**

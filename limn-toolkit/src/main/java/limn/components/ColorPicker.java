@@ -194,7 +194,7 @@ public final class ColorPicker extends Widget<ColorPicker> {
         // so the ramp's box declares the same reach, which covers it at every step.
         rampsRow.crossAlignment(Flex.CrossAlignment.STRETCH);
         rampsRow.add(Expanded.of(field, 1).paintOverflow(CURSOR_REACH));
-        rampsRow.add(new TokenBox(SizeTokens::colorRampW, null, hueRamp).paintOverflow(CURSOR_REACH));
+        rampsRow.add(TokenBox.ofWidth(SizeTokens::colorRampW, hueRamp).paintOverflow(CURSOR_REACH));
 
         // "#" as a label rather than part of the text: the field then holds only
         // digits, so its length is the colour's, nothing has to defend against a
@@ -214,7 +214,7 @@ public final class ColorPicker extends Widget<ColorPicker> {
         // The swatch first, above the field: the before and after stay in sight while a drag
         // or a channel changes the colour, where below the field a short window scrolled it out.
         root.add(identityRow);
-        root.add(new TokenBox(null, SizeTokens::colorFieldH, rampsRow).paintOverflow(CURSOR_REACH));
+        root.add(TokenBox.ofHeight(SizeTokens::colorFieldH, rampsRow).paintOverflow(CURSOR_REACH));
 
         for (Format each : Format.values()) {
             ChannelGroup group = new ChannelGroup(each);
@@ -267,7 +267,7 @@ public final class ColorPicker extends Widget<ColorPicker> {
         Label alphaLetter = new Label(ColorPickerStrings.CHANNEL_ALPHA).setMuted(true);
         alphaLetter.setLabelFor(alphaRail);
         alphaField.setAccessibleLabelledBy(alphaLetter);
-        alphaRow.add(new TokenBox(SizeTokens::fieldIcon, null, alphaLetter));
+        alphaRow.add(TokenBox.ofWidth(SizeTokens::fieldIcon, alphaLetter));
         alphaRow.add(Expanded.of(alphaRail, 1));
         alphaRow.add(alphaField);
         channels.add(alphaRow);
@@ -783,7 +783,7 @@ public final class ColorPicker extends Widget<ColorPicker> {
                 Label letter = new Label(labels[i]).setMuted(true);
                 letter.setLabelFor(track);
                 spinner.setAccessibleLabelledBy(letter);
-                line.add(new TokenBox(SizeTokens::fieldIcon, null, letter));
+                line.add(TokenBox.ofWidth(SizeTokens::fieldIcon, letter));
                 line.add(Expanded.of(track, 1));
                 line.add(spinner);
                 lines.add(line);

@@ -100,6 +100,83 @@ public final class SceneDriver implements WindowInput {
     }
 
     /**
+     * A right click at a point: what opens a context menu.
+     *
+     * @param x logical x in the scene
+     * @param y logical y in the scene
+     * @return this driver
+     */
+    public SceneDriver rightClick(float x, float y) {
+        input.mouseMoved(x, y);
+        input.mouseButton(Keys.MOUSE_RIGHT, true, 0, x, y);
+        input.mouseButton(Keys.MOUSE_RIGHT, false, 0, x, y);
+        input.inputBatchEnded();
+        return this;
+    }
+
+    /**
+     * A double click with the left button at a point: two clicks, the second counted as the second.
+     *
+     * @param x logical x in the scene
+     * @param y logical y in the scene
+     * @return this driver
+     */
+    public SceneDriver doubleClick(float x, float y) {
+        input.mouseMoved(x, y);
+        input.mouseButton(Keys.MOUSE_LEFT, true, 0, x, y, 1);
+        input.mouseButton(Keys.MOUSE_LEFT, false, 0, x, y, 1);
+        input.mouseButton(Keys.MOUSE_LEFT, true, 0, x, y, 2);
+        input.mouseButton(Keys.MOUSE_LEFT, false, 0, x, y, 2);
+        input.inputBatchEnded();
+        return this;
+    }
+
+    /**
+     * The left button going down at a point and staying down: the first half of a press held, or of
+     * a drag whose steps the test takes itself, with {@link #moveTo} between this and
+     * {@link #mouseUp}.
+     *
+     * @param x logical x in the scene
+     * @param y logical y in the scene
+     * @return this driver
+     */
+    public SceneDriver mouseDown(float x, float y) {
+        input.mouseMoved(x, y);
+        input.mouseButton(Keys.MOUSE_LEFT, true, 0, x, y);
+        input.inputBatchEnded();
+        return this;
+    }
+
+    /**
+     * The left button coming up at a point, after {@link #mouseDown}.
+     *
+     * @param x logical x in the scene
+     * @param y logical y in the scene
+     * @return this driver
+     */
+    public SceneDriver mouseUp(float x, float y) {
+        input.mouseMoved(x, y);
+        input.mouseButton(Keys.MOUSE_LEFT, false, 0, x, y);
+        input.inputBatchEnded();
+        return this;
+    }
+
+    /**
+     * A drag with the left button: down at one point, across to another, and up there. A widget
+     * that waits for the pointer to travel before it takes a press for a drag sees it travel the
+     * whole way in one move.
+     *
+     * @param fromX logical x where the button goes down
+     * @param fromY logical y where the button goes down
+     * @param toX   logical x where it comes up
+     * @param toY   logical y where it comes up
+     * @return this driver
+     */
+    public SceneDriver drag(float fromX, float fromY, float toX, float toY) {
+        return mouseDown(fromX, fromY).moveTo(toX, toY).mouseUp(toX, toY);
+    }
+
+    /**
      * Moves the pointer and ends the batch: a hover.
      *
      * @param x logical x in the scene
@@ -154,6 +231,33 @@ public final class SceneDriver implements WindowInput {
      */
     public SceneDriver press(int key, int modifiers) {
         input.keyEvent(key, true, false, modifiers);
+        input.keyEvent(key, false, false, modifiers);
+        input.inputBatchEnded();
+        return this;
+    }
+
+    /**
+     * A key going down and staying down, with modifiers held: the first half of {@link #press},
+     * for what happens while a key is held. {@link #keyUp} releases it.
+     *
+     * @param key       the key code, from {@link Keys}
+     * @param modifiers the {@code Keys.MOD_*} bits held
+     * @return this driver
+     */
+    public SceneDriver keyDown(int key, int modifiers) {
+        input.keyEvent(key, true, false, modifiers);
+        input.inputBatchEnded();
+        return this;
+    }
+
+    /**
+     * A key coming up, after {@link #keyDown}.
+     *
+     * @param key       the key code, from {@link Keys}
+     * @param modifiers the {@code Keys.MOD_*} bits held
+     * @return this driver
+     */
+    public SceneDriver keyUp(int key, int modifiers) {
         input.keyEvent(key, false, false, modifiers);
         input.inputBatchEnded();
         return this;

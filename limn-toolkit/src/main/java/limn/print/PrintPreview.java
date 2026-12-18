@@ -91,7 +91,7 @@ public final class PrintPreview extends Widget<PrintPreview> {
      * Both ways: a sheet zoomed past the view's width scrolls sideways too, or the point a zoom
      * keeps under the pointer could not be kept and the sheet stayed against the left edge.
      */
-    private final ScrollView scroller = new ScrollView(sheets, true, true);
+    private final ScrollView scroller = ScrollView.both(sheets);
     private List<Recording> pages = List.of();
     private Zoom zoom = Zoom.FIT_WIDTH;
     private float percent = 100;

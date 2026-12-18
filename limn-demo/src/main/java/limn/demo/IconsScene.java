@@ -218,7 +218,7 @@ final class IconsScene {
         body.gap(16).crossAlignment(Flex.CrossAlignment.STRETCH);
         body.add(Expanded.of(grid, 1));
         body.add(Separator.vertical());
-        body.add(new SizedBox(DETAIL_WIDTH, SizedBox.UNSET, detail.panel));
+        body.add(SizedBox.ofWidth(DETAIL_WIDTH, detail.panel));
 
         Column page = Page.column();
         page.add(tools);
@@ -255,7 +255,7 @@ final class IconsScene {
         private final Catalogue catalogue;
         private final Detail detail;
         private final IconView glyph = new IconView();
-        private final Label name = new Label("")
+        private final Label name = new Label()
                 .setOverflow(Label.Overflow.ELLIPSIS)
                 .setAlign(Label.HAlign.CENTER, Label.VAlign.TOP);
         private final Column column = new Column();
@@ -427,11 +427,11 @@ final class IconsScene {
         final Column panel = new Column();
         @Nullable ListView<?> grid;
         private final IconView large = new IconView();
-        private final Label name = new Label("").setStrong(true).setOverflow(Label.Overflow.ELLIPSIS);
-        private final Label call = new Label("").setOverflow(Label.Overflow.ELLIPSIS);
+        private final Label name = new Label().setStrong(true).setOverflow(Label.Overflow.ELLIPSIS);
+        private final Label call = new Label().setOverflow(Label.Overflow.ELLIPSIS);
         private final IconView twin = new IconView();
         private final Label noTwin = new Label(Text.NO_FILLED).setMuted(true);
-        private final Button inButton = new Button("").setStyle(Button.Style.SECONDARY);
+        private final Button inButton = new Button().setStyle(Button.Style.SECONDARY);
 
         Detail(Catalogue catalogue) {
             this.catalogue = catalogue;
@@ -461,7 +461,7 @@ final class IconsScene {
             code.gap(6).crossAlignment(Flex.CrossAlignment.START);
             code.add(call);
             code.add(copy);
-            panel.add(new SizedBox(DETAIL_WIDTH, SizedBox.UNSET, code));
+            panel.add(SizedBox.ofWidth(DETAIL_WIDTH, code));
             panel.add(Page.section(Text.FILLED_TWIN));
             panel.add(twin);
             panel.add(noTwin);

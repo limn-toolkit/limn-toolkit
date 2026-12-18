@@ -60,7 +60,10 @@ public class Grid extends Container<Grid> {
     private float rowGap;
     private Flex.CrossAlignment crossAlignment = Flex.CrossAlignment.BASELINE;
     private final Flex.CrossAlignment[] columnAlignments;
-    private int expandedColumn = -1;
+    /** What {@link #expandedColumn(int)} takes for no column: the grid is as wide as its columns. */
+    public static final int NO_COLUMN = -1;
+
+    private int expandedColumn = NO_COLUMN;
 
     /**
      * An empty grid of {@code columns} columns, with no gap on either axis, no expanded column,
@@ -183,8 +186,8 @@ public class Grid extends Container<Grid> {
      * {@code STRETCH}. There is at most one; the default is none, and the grid is then as wide as
      * its columns. UI thread only.
      *
-     * @param column the column that takes the leftover, in {@code [0, columns)}, or {@code -1} for
-     *               none
+     * @param column the column that takes the leftover, in {@code [0, columns)}, or
+     *               {@link #NO_COLUMN} for none
      * @return this grid
      * @throws IndexOutOfBoundsException when {@code column} is neither a column of this grid nor
      *                                   {@code -1}

@@ -125,11 +125,11 @@ public final class Field extends Widget<Field> {
                     + " it, and " + placed.getClass().getName() + " does not hold the "
                     + control.getClass().getName() + " it would name");
         }
-        caption = new Label(I18nString.EMPTY).setRole(Label.Role.LABEL).setMuted(true);
+        caption = new Label().setRole(Label.Role.LABEL).setMuted(true);
         // Drawn and never read: the state says "required" on every system, in its own words, and
         // the control's name stays the caption's words alone.
         mark = new Label("*").setRole(Label.Role.LABEL).setTone(Tone.DANGER).setAccessibleIgnored(true);
-        line = new Label(I18nString.EMPTY).setRole(Label.Role.LABEL).setWrap(true);
+        line = new Label().setRole(Label.Role.LABEL).setWrap(true);
         add(caption);
         add(mark);
         add(placed);

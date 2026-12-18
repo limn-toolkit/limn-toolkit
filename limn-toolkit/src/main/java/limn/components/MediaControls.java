@@ -107,10 +107,10 @@ public final class MediaControls extends Widget<MediaControls> {
     private final PlayPause playPause = new PlayPause();
     private final MuteButton mute = new MuteButton();
     private final Slider volume = new Slider(0, 100);
-    private final Widget<?> volumeBox = new SizedBox(72, SizedBox.UNSET, volume);
+    private final Widget<?> volumeBox = SizedBox.ofWidth(72, volume);
     private final Slider bar = new Slider(0, 1000);
     private final Widget<?> scrub = Expanded.of(bar);
-    private final Label position = new Label("").setMuted(true);
+    private final Label position = new Label().setMuted(true);
     private final Row row = new Row();
     private final List<Widget<?>> leading = new ArrayList<>();
     private final List<Widget<?>> trailing = new ArrayList<>();

@@ -89,6 +89,41 @@ class SceneWithoutAWindowTest extends ComponentTestBase {
     }
 
     @Test
+    void aFrameDrawnByItsAgeAloneIsOneForContentWithNoGpuTime() {
+        Label label = new Label("Channel 12");
+        Column column = new Column();
+        column.add(new Button("Watch"));
+        column.add(new SizedBox(200, 20, label));
+        Scene scene = scene(column);
+        settle(scene);
+        int frames = scene.metrics().frameTime().count();
+
+        label.setText("Channel 13");
+        assertTrue(scene.isFrameRequested());
+        nanos.addAndGet(16_000_000L);
+        canvas.reset();
+        scene.renderFrame(canvas, 1);
+
+        assertFalse(canvas.cleared, "age 1: drawn over the frame the canvas holds");
+        assertTrue(canvas.paints > 0, "and the label was painted");
+        FrameDamage changed = scene.lastFrameDamage();
+        assertEquals(1, changed.rects().size(), changed.toString());
+        assertFalse(scene.isFrameRequested(), "it is the frame that was owed, not one drawn again");
+        assertEquals(frames + 1, scene.metrics().frameTime().count(), "and it counts as a frame of content");
+        assertEquals(0, scene.metrics().gpuTime().count(), "with no time of a device nobody measured");
+
+        label.setText("Channel 14");
+        nanos.addAndGet(16_000_000L);
+        canvas.reset();
+        scene.renderFrame(canvas, 0);
+
+        assertTrue(canvas.cleared, "age 0: the canvas holds nothing, so everything is drawn");
+        assertEquals(changed, scene.lastFrameDamage(), "though what changed is the label again");
+        assertEquals(frames + 2, scene.metrics().frameTime().count());
+        assertEquals(0, scene.metrics().gpuTime().count());
+    }
+
+    @Test
     void aSceneWhereNothingMovesAsksForNoFrame() {
         Column column = new Column();
         column.add(new Label("Channel 12"));

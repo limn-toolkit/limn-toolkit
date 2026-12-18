@@ -57,7 +57,7 @@ final class MenuScene {
         page.gap(14).crossAlignment(Flex.CrossAlignment.STRETCH);
         page.add(bar);
         page.add(Expanded.of(area, 1));
-        page.add(new SizedBox(SizedBox.UNSET, 18, status));
+        page.add(SizedBox.ofHeight(18, status));
 
         Scene scene = new Scene(new Padding(Insets.all(20), page));
 

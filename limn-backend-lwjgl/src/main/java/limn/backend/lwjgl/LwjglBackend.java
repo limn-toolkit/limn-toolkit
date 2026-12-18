@@ -478,9 +478,15 @@ public final class LwjglBackend implements BackendPeer {
         imageDecoder = new StbImageDecoder();
         glyphOutlines = new FontOutlines(fontStore);
         // Every service at once, through the one call the SPI names (ADR 046 §5).
-        new limn.backend.spi.BackendServices(uiRuntime, textRuler, fontCatalog, fontLoader, imageDecoder,
-                svgRenderer, graphics3d, videoSurfaces, audio, audioDecoder, glyphOutlines,
-                offscreenPainter, canvasSurfaces).install();
+        limn.backend.spi.BackendServices.of(uiRuntime, textRuler, fontCatalog, fontLoader, imageDecoder,
+                        svgRenderer)
+                .graphics3d(graphics3d)
+                .videoSurfaces(videoSurfaces)
+                .audio(audio, audioDecoder)
+                .glyphOutlines(glyphOutlines)
+                .offscreenPainter(offscreenPainter)
+                .canvasSurfaces(canvasSurfaces)
+                .install();
         // Same shape as the font store's background loads: pay the file-dialog
         // library's extract-and-link on a worker now, not on the click that
         // wants a chooser. It buys back milliseconds, not the panel's real

@@ -133,7 +133,7 @@ public final class SurfaceExample {
         }
 
         private void draw() {
-            surface.repaint(scale, (canvas, age) -> scene.renderFrame(canvas, false, Float.NaN, age));
+            surface.repaint(scale, scene::renderFrame);    // the canvas, and how old its picture is
             List<Part> parts = Part.of(scene.lastFrameDamage(), scale, surface.widthPx(), surface.heightPx());
             parts.forEach(this::copy);
             if (!parts.isEmpty()) {             // the last frame of an animation can change nothing
@@ -241,7 +241,7 @@ public final class SurfaceExample {
             // rectangle of its frame, and by the second the scene may want its next one.
             if (wanted || !surface.hasPicture()) {
                 wanted = false;
-                surface.repaint(2, (inner, age) -> shown.renderFrame(inner, false, Float.NaN, age));
+                surface.repaint(2, shown::renderFrame);
             }
             canvas.drawSurface(surface, 0, 0, width(), height());
         }

@@ -49,7 +49,7 @@ public final class ListExample {
         private final Label name;
 
         PersonRow() {
-            this(new Label(""));
+            this(new Label());
         }
 
         private PersonRow(Label name) {
@@ -81,7 +81,7 @@ public final class ListExample {
         private Person person;
 
         RemovableRow(Consumer<Person> remove) {
-            this(new Label(""), new Button("Remove"), remove);
+            this(new Label(), new Button("Remove"), remove);
         }
 
         private RemovableRow(Label name, Button button, Consumer<Person> remove) {

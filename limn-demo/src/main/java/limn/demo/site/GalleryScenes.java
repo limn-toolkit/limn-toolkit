@@ -349,7 +349,7 @@ final class GalleryScenes {
         form.add(email);
         form.add(phone);
         form.add(user);
-        return scene(new SizedBox(300, SizedBox.UNSET, form));
+        return scene(SizedBox.ofWidth(300, form));
     }
     // #endregion
 
@@ -398,7 +398,7 @@ final class GalleryScenes {
                 "Carpathians", "Caucasus", "Himalayas", "Pyrenees", "Rockies", "Urals"))
                 .setSelectionMode(SelectionMode.MULTI);
         combo.setSelectedItems(List.of("Andes", "Atlas", "Caucasus", "Himalayas", "Pyrenees", "Urals"));
-        return scene(new SizedBox(300, SizedBox.UNSET, combo));
+        return scene(SizedBox.ofWidth(300, combo));
     }
     // #endregion
 
@@ -406,7 +406,7 @@ final class GalleryScenes {
     static Built slider() {
         Slider slider = new Slider(0, 100);
         slider.setValue(65);
-        return scene(new SizedBox(280, SizedBox.UNSET, slider));
+        return scene(SizedBox.ofWidth(280, slider));
     }
     // #endregion
 
@@ -416,7 +416,7 @@ final class GalleryScenes {
         RangeSlider price = new RangeSlider(0, 500);
         price.setStep(10);
         price.setValues(120, 340);
-        return scene(new SizedBox(280, SizedBox.UNSET, price));
+        return scene(SizedBox.ofWidth(280, price));
     }
     // #endregion
 
@@ -434,7 +434,7 @@ final class GalleryScenes {
             sections.add(section);
         }
         group.setExpandedIndex(0);
-        return scene(new SizedBox(320, SizedBox.UNSET, sections));
+        return scene(SizedBox.ofWidth(320, sections));
     }
     // #endregion
 
@@ -520,7 +520,7 @@ final class GalleryScenes {
         cards.gap(12).crossAlignment(Flex.CrossAlignment.STRETCH);
         cards.add(customer);
         cards.add(invoice);
-        return scene(new SizedBox(340, SizedBox.UNSET, cards));
+        return scene(SizedBox.ofWidth(340, cards));
     }
     // #endregion
 
@@ -627,7 +627,7 @@ final class GalleryScenes {
         Column player = new Column();
         player.gap(4).crossAlignment(Flex.CrossAlignment.CENTER);
         player.add(view);
-        player.add(new SizedBox(320, SizedBox.UNSET, transport()));
+        player.add(SizedBox.ofWidth(320, transport()));
         return scene(player);
     }
 
@@ -647,7 +647,7 @@ final class GalleryScenes {
         row.add(new Button("Pause").setStyle(Button.Style.SECONDARY));
         row.add(limn.scene.layout.Expanded.of(scrub));
         row.add(new Label("0:24 / 1:03").setMuted(true));
-        row.add(new SizedBox(52, SizedBox.UNSET, volume));
+        row.add(SizedBox.ofWidth(52, volume));
 
         Padding bar = new Padding(limn.scene.Insets.symmetric(10, 2), row);
         bar.setControlSize(limn.scene.ControlSize.SMALL);
@@ -684,7 +684,7 @@ final class GalleryScenes {
         Column player = new Column();
         player.gap(6).crossAlignment(Flex.CrossAlignment.CENTER);
         player.add(view);
-        player.add(new SizedBox(320, SizedBox.UNSET, new MediaControls(view)));
+        player.add(SizedBox.ofWidth(320, new MediaControls(view)));
         return scene(player);
     }
     // #endregion
@@ -697,7 +697,7 @@ final class GalleryScenes {
         column.add(new Label("Muted text").setMuted(true));
         Label clipped = new Label("A long line that does not fit, measured and ellipsised");
         clipped.setOverflow(Label.Overflow.ELLIPSIS);
-        column.add(new SizedBox(260, SizedBox.UNSET, clipped));
+        column.add(SizedBox.ofWidth(260, clipped));
         return scene(column);
     }
     // #endregion
@@ -728,8 +728,8 @@ final class GalleryScenes {
                         .background(() -> Theme.current().surfaceRaised()))
                 .append(", in the monospace family.")
                 .build();
-        Label label = new Label("").setText(notice).setWrap(true);
-        return scene(new SizedBox(340, SizedBox.UNSET, label));
+        Label label = new Label().setText(notice).setWrap(true);
+        return scene(SizedBox.ofWidth(340, label));
     }
     // #endregion
 
@@ -738,7 +738,7 @@ final class GalleryScenes {
         Column column = new Column();
         column.gap(14);
         column.add(new Label("Above"));
-        column.add(new SizedBox(260, SizedBox.UNSET, Separator.horizontal()));
+        column.add(SizedBox.ofWidth(260, Separator.horizontal()));
         column.add(new Label("Below").setMuted(true));
         return scene(column);
     }
@@ -759,7 +759,7 @@ final class GalleryScenes {
         Column column = new Column();
         column.gap(16);
         column.add(bar);
-        column.add(new SizedBox(210, SizedBox.UNSET, narrow));
+        column.add(SizedBox.ofWidth(210, narrow));
         return scene(column);
     }
     // #endregion
@@ -778,8 +778,8 @@ final class GalleryScenes {
         Column column = new Column();
         column.gap(8).crossAlignment(Flex.CrossAlignment.STRETCH);
         column.add(bar);
-        column.add(new SizedBox(SizedBox.UNSET, 150, files));
-        return scene(new SizedBox(420, SizedBox.UNSET, column));
+        column.add(SizedBox.ofHeight(150, files));
+        return scene(SizedBox.ofWidth(420, column));
     }
     // #endregion
 
@@ -792,7 +792,7 @@ final class GalleryScenes {
         Column column = new Column();
         column.gap(16);
         column.add(whole);
-        column.add(new SizedBox(250, SizedBox.UNSET, narrow));
+        column.add(SizedBox.ofWidth(250, narrow));
         return scene(column);
     }
     // #endregion
@@ -810,7 +810,7 @@ final class GalleryScenes {
         bar.addMenu("File", file);
         bar.addMenu("Edit", new Menu());
         bar.addMenu("View", new Menu());
-        return scene(new SizedBox(300, SizedBox.UNSET, bar));
+        return scene(SizedBox.ofWidth(300, bar));
     }
     // #endregion
 
@@ -1004,7 +1004,7 @@ final class GalleryScenes {
         // Given no width to work with, each channel rail measures to an icon's width and
         // the sliders read as ticks. The box is what bounds it, and every rail then gets
         // the room left over on its line.
-        return scene(new SizedBox(380, SizedBox.UNSET, picker));
+        return scene(SizedBox.ofWidth(380, picker));
     }
     // #endregion
 

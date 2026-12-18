@@ -47,6 +47,24 @@ class WindowFadeTest extends SceneTestBase {
     }
 
     @Test
+    void aFadeWithNothingToRunArrivesAsOneWithNullDoes() {
+        RecordingWindow win = new RecordingWindow();
+        Scene scene = sceneOn(win);
+        scene.fadeWindow(1f, 0);
+        scene.tickAnimations();
+        assertEquals(1f, win.opacity, 1e-3f, "at once, as with zero seconds and null");
+
+        scene.fadeWindow(0f, 0.1);
+        scene.tickAnimations(); // dt == 0
+        advance(60);
+        scene.tickAnimations();
+        assertTrue(win.opacity > 0.05f && win.opacity < 0.95f, "mid-fade, got " + win.opacity);
+        advance(60);
+        scene.tickAnimations();
+        assertEquals(0f, win.opacity, 1e-3f, "and there in its seconds");
+    }
+
+    @Test
     void fadesOutThenRunsTheCallbackOnce() {
         RecordingWindow win = new RecordingWindow();
         Scene scene = sceneOn(win);

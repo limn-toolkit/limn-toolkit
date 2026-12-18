@@ -124,7 +124,7 @@ final class ChartsScene {
         BarChart warehouses = warehouseChart();
         LineChart customers = customerChart();
 
-        Label total = new Label("").setStrong(true);
+        Label total = new Label().setStrong(true);
         Runnable writeTotal = () -> total.setText(wholeDollars().apply(sum(channels.series().get(0))));
         Page.followLanguage(writeTotal);
         channels.setCenter(donutCentre(total));
@@ -160,7 +160,7 @@ final class ChartsScene {
         row.gap(Page.GAP).crossAlignment(Flex.CrossAlignment.STRETCH);
         row.add(Expanded.of(wide, 3));
         row.add(Expanded.of(narrow, 2));
-        return new SizedBox(SizedBox.UNSET, ROW_HEIGHT, row);
+        return SizedBox.ofHeight(ROW_HEIGHT, row);
     }
 
     /** Grouped bars in money: two years side by side, the axis in whole dollars. */
@@ -224,7 +224,7 @@ final class ChartsScene {
 
     /** The response chart's footnote: the hours the slowest series has no samples for. */
     private static Label gapFootnote() {
-        Label note = new Label("").setMuted(true).setOverflow(Label.Overflow.ELLIPSIS);
+        Label note = new Label().setMuted(true).setOverflow(Label.Overflow.ELLIPSIS);
         Page.followLanguage(() -> note.setText(Text.NO_SAMPLES.format(
                 clock(FIRST_HOUR + GAP_FROM), clock(FIRST_HOUR + GAP_TO))));
         return note;

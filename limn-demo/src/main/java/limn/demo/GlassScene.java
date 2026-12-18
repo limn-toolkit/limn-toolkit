@@ -102,7 +102,7 @@ final class GlassScene {
         tools.add(new Button(Text.NEW_ALBUM));
         BackdropPanel bar = BackdropPanel.frosted(Insets.symmetric(8, 12), tools);
         Widget<?> library = limn.demo.site.GlassExample.barOver(shelf(), bar);
-        column.add(new SizedBox(SizedBox.UNSET, 280, library));
+        column.add(SizedBox.ofHeight(280, library));
         // Opened a little way down, so that the first thing seen is content under the glass: set
         // before the first layout, it is where the first frame shows it.
         if (library.children().get(0) instanceof ScrollView shelfScroll) {
@@ -116,7 +116,7 @@ final class GlassScene {
         titles.add(Page.label(() -> Text.ALBUM_OF.format(4, 12)).setMuted(true));
         Slider position = new Slider(0, 100).setValue(35);
         position.setAccessibleName(Text.POSITION);
-        Row playing = Page.row(12, titles, new SizedBox(180, SizedBox.UNSET, position),
+        Row playing = Page.row(12, titles, SizedBox.ofWidth(180, position),
                 new Button(Text.OPEN).setStyle(Button.Style.SECONDARY));
         // Leaning toward a colour of the application's by a fifth, and covering less than glass
         // does by itself, since it is over a picture chosen for it; the bar above is the theme's
@@ -142,7 +142,7 @@ final class GlassScene {
         });
         Row tintRow = Page.row(12, new Label(Text.TINT).setMuted(true).setLabelFor(tint), tint,
                 new Label(Text.TINT_AMOUNT).setMuted(true).setLabelFor(strength),
-                new SizedBox(160, SizedBox.UNSET, strength), percent);
+                SizedBox.ofWidth(160, strength), percent);
         tintRow.add(Expanded.spacer(1));
         column.add(tintRow);
         // Coverage, not opacity: how much of its tone the glass lays over the picture; at none it only blurs, at all it
@@ -157,7 +157,7 @@ final class GlassScene {
             floating.setCover(value / 100f);
         });
         Row coverRow = Page.row(12, new Label(Text.COVER).setMuted(true).setLabelFor(cover),
-                new SizedBox(160, SizedBox.UNSET, cover), coverPercent);
+                SizedBox.ofWidth(160, cover), coverPercent);
         coverRow.add(Expanded.spacer(1));
         column.add(coverRow);
         // Opacity is the whole panel's, through a container round it: the glass, its tone and the
@@ -174,12 +174,12 @@ final class GlassScene {
             faded.setOpacity(value / 100f);
         });
         Button fade = new Button(Text.FADE).setStyle(Button.Style.SECONDARY).onAction(() -> faded.fadeTo(0f, 0.6,
-                () -> faded.fadeTo(opacity.value() / 100f, 0.6, null)));
+                () -> faded.fadeTo(opacity.value() / 100f, 0.6)));
         Row opacityRow = Page.row(12, new Label(Text.OPACITY).setMuted(true).setLabelFor(opacity),
-                new SizedBox(160, SizedBox.UNSET, opacity), opacityPercent, fade);
+                SizedBox.ofWidth(160, opacity), opacityPercent, fade);
         opacityRow.add(Expanded.spacer(1));
         column.add(opacityRow);
-        column.add(new SizedBox(SizedBox.UNSET, 240, limn.demo.site.GlassExample.floatingOver(
+        column.add(SizedBox.ofHeight(240, limn.demo.site.GlassExample.floatingOver(
                 new ImageView(dusk()).setFit(ImageView.Fit.COVER), faded)));
 
         // ---- the effects themselves, one beside the other

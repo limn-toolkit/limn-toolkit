@@ -629,11 +629,11 @@ final class TreeScene {
 
             // ---- what is selected, on the end side
             Glyph bigIcon = new Glyph(40);
-            Label title = new Label("").setRole(Label.Role.TITLE).setWrap(true);
-            Label kind = new Label("").setMuted(true);
-            Label sizeValue = new Label("");
-            Label modifiedValue = new Label("");
-            Label locationValue = new Label("").setWrap(true);
+            Label title = new Label().setRole(Label.Role.TITLE).setWrap(true);
+            Label kind = new Label().setMuted(true);
+            Label sizeValue = new Label();
+            Label modifiedValue = new Label();
+            Label locationValue = new Label().setWrap(true);
             limn.scene.layout.Grid facts = new limn.scene.layout.Grid(2);
             facts.gap(16).rowGap(10);
             facts.expandedColumn(1);
@@ -643,7 +643,7 @@ final class TreeScene {
             facts.add(modifiedValue);
             facts.add(new Label(Text.LOCATION).setMuted(true));
             facts.add(locationValue);
-            Label names = new Label("").setMuted(true).setWrap(true);
+            Label names = new Label().setMuted(true).setWrap(true);
 
             Button open = new Button(Text.OPEN);
             Button share = new Button(Text.SHARE).setStyle(Button.Style.SECONDARY);
@@ -714,7 +714,7 @@ final class TreeScene {
 
             limn.scene.layout.Row panes = new limn.scene.layout.Row();
             panes.gap(16).crossAlignment(Flex.CrossAlignment.STRETCH);
-            panes.add(new SizedBox(380, SizedBox.UNSET, new HairlineFrame(tree)));
+            panes.add(SizedBox.ofWidth(380, new HairlineFrame(tree)));
             // The card as tall as what it says, at the top of its side.
             Column side = new Column();
             side.crossAlignment(Flex.CrossAlignment.STRETCH);

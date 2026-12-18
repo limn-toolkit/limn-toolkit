@@ -117,8 +117,8 @@ final class WidgetsScene {
 
         Column content = new Column();
         content.gap(14).crossAlignment(Flex.CrossAlignment.STRETCH);
-        content.add(new SizedBox(SizedBox.UNSET, 64, header));
-        content.add(new SizedBox(SizedBox.UNSET, 96, stack));
+        content.add(SizedBox.ofHeight(64, header));
+        content.add(SizedBox.ofHeight(96, stack));
         content.add(Expanded.of(new ScrollView(feed), 1));
 
         return new Scene(Padding.all(16, content));

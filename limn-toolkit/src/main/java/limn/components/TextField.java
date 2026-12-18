@@ -574,7 +574,10 @@ public sealed class TextField extends Widget<TextField> permits PasswordField, S
         return this;
     }
 
-    /** Overrides the step's {@code fieldWidth}; a negative value restores it. */
+    /** Hands a dimension back to its default, for {@link #setPreferredWidth}. */
+    public static final float UNSET = -1;
+
+    /** Overrides the step's {@code fieldWidth}; {@link #UNSET}, as any negative, restores it. */
     public TextField setPreferredWidth(float width) {
         Ui.checkUiThread();
         this.preferredWidth = width;

@@ -100,6 +100,16 @@ public final class AccessibleHarness {
     }
 
     /**
+     * Moves scene time forward with nothing damaged for it: timers fall due and what animates by
+     * itself advances, a frame for each step, as {@link #advanceTime(long, Widget)} says.
+     *
+     * @param millis how far to move
+     */
+    public void advanceTime(long millis) {
+        advanceTime(millis, null);
+    }
+
+    /**
      * Moves scene time forward in steps no longer than the scene's own tick, damaging
      * {@code damage} before each frame so that an animation on it advances: one turn of the loop,
      * the queue drained and a frame rendered ({@link #frame()}), for each step. The runtime's delayed

@@ -30,6 +30,37 @@ Maven Central say which number that was.
   draws over the last picture instead of from nothing and tells its painter whether there is one, so
   a scene draws only what changed: with no GPU, a label changing on a full 1080p screen takes 0.4 ms
   where the whole scene took 46.
+- `Scene.renderFrame(canvas, bufferAge)` draws a scene on a canvas of your own with the age of what
+  the canvas holds and nothing else, so `surface.repaint(scale, scene::renderFrame)` is the whole
+  call. The four-argument form asked an application for a re-present flag and a GPU-time sample
+  that only a window's backend has; it stays, for backends.
+- Shorter calls where the longer one asked for a value that meant "none" or "as usual". Each is the
+  longer call with that value filled in, and the longer ones stay:
+  - `SizedBox.ofWidth(120, field)` and `ofHeight`, for `new SizedBox(120, SizedBox.UNSET, field)`;
+    `TokenBox.ofWidth` and `ofHeight`, for a `null` extent.
+  - `new Label()` and `new Button()` for text set later, `new Button(icon)` for a button that shows
+    an icon alone, and `new Dialog(title)` for a dialog with no message, each in place of `""`.
+  - `ScrollView.horizontal(child)` and `ScrollView.both(child)`, for the two flags.
+  - `WindowConfig.styled(title, width, height, style)`, with `floating` and `focusOnShow` chained
+    like everything else about a window.
+  - `window.setSizeLimits(SizeLimits.atLeast(480, 360))`, with `SizeLimits.atMost` beside it, for
+    four numbers of which two were `0`.
+  - `openFile(title)`, `openFile(title, filter)` and the same for `openFiles`, `saveFile` and
+    `chooseFolder`, for a file dialog that starts where the platform chooses.
+  - `slideTo`, `scaleTo`, `rotateTo`, `flipTo` and `fadeTo` with a duration and nothing to run on
+    arrival, and `Scene.fadeWindow(target, seconds)`.
+- Names for numbers that were written bare: `Accessibility.HEADER_ROW` and `SUMMARY_ROW`,
+  `Grid.NO_COLUMN`, `Transform.NO_PERSPECTIVE`, `StyledLayout.ANY_LINES`, and `UNSET` on `TextArea`,
+  `TextField`, `ImageView` and `VideoView` for a preferred size handed back to its default.
+- For a backend: `BackendServices.of(...)` takes the six services nothing draws without, and each
+  optional one is added by a method of its name, so the next service to come adds a method and no
+  constructor; `new FrameInfo(width, height, scale, bufferAge)` is a frame for content with no
+  GPU-time sample.
+- For tests: `SceneDriver` has `rightClick`, `doubleClick`, `drag`, and the halves `mouseDown`,
+  `mouseUp`, `keyDown` and `keyUp`, so a test no longer forwards raw window input for them, and
+  `AccessibleHarness.advanceTime(millis)` moves time with nothing damaged.
+- `FfmpegMedia.open(file, FfmpegMedia.Options.DEFAULTS.withoutAudio())` opens a file by what
+  differs from the usual, in place of a flag and a slot count passed to reach the flag.
 - `CanvasSurface.writePixels(source, x, y, width, height)` sends the device one rectangle of a whole
   picture and keeps the rest of the surface as it is, for frames made in another process that change
   in a small part: 64 by 64 pixels take under 0.02 ms on a Mac where the whole picture took 0.5 to

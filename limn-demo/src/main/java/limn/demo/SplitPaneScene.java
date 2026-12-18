@@ -245,9 +245,9 @@ final class SplitPaneScene {
     /** The reading pane: the message's subject, who sent it to whom and when, and its text. */
     private static final class Reading {
 
-        private final Label subject = new Label("").setRole(Label.Role.TITLE).setWrap(true);
-        private final Label from = new Label("").setStrong(true).setOverflow(Label.Overflow.ELLIPSIS);
-        private final Label address = new Label("").setMuted(true).setOverflow(Label.Overflow.ELLIPSIS);
+        private final Label subject = new Label().setRole(Label.Role.TITLE).setWrap(true);
+        private final Label from = new Label().setStrong(true).setOverflow(Label.Overflow.ELLIPSIS);
+        private final Label address = new Label().setMuted(true).setOverflow(Label.Overflow.ELLIPSIS);
         private final Column body = new Column();
         private final Label empty = new Label(Text.NO_MESSAGES).setMuted(true)
                 .setAlign(Label.HAlign.CENTER, Label.VAlign.CENTER);

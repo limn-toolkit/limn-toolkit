@@ -1,5 +1,6 @@
 package limn.scene.layout;
 
+import java.util.Objects;
 import limn.concurrent.Ui;
 import limn.internal.lang.Checks;
 import limn.scene.Constraints;
@@ -36,7 +37,8 @@ public final class SizedBox extends Widget<SizedBox> {
     private float paintOverflow = FROM_THEME;
 
     /**
-     * Forces {@code child} to an exact size; {@link #UNSET} on an axis leaves it free.
+     * Forces {@code child} to an exact size; {@link #UNSET} on an axis leaves it free, which
+     * {@link #ofWidth} and {@link #ofHeight} say for you.
      *
      * @param width  the width in points, or {@link #UNSET}
      * @param height the height in points, or {@link #UNSET}
@@ -61,6 +63,31 @@ public final class SizedBox extends Widget<SizedBox> {
      */
     public SizedBox(float width, float height) {
         this(width, height, null);
+    }
+
+    /**
+     * A box that fixes the width alone and leaves the height to {@code child}: a field 120 points
+     * wide is {@code SizedBox.ofWidth(120, field)}.
+     *
+     * @param width the width in points
+     * @param child what the box holds
+     * @return the box
+     * @throws IllegalArgumentException when {@code width} is {@code NaN} or infinite
+     */
+    public static SizedBox ofWidth(float width, Widget<?> child) {
+        return new SizedBox(width, UNSET, Objects.requireNonNull(child, "child"));
+    }
+
+    /**
+     * A box that fixes the height alone and leaves the width to {@code child}.
+     *
+     * @param height the height in points
+     * @param child  what the box holds
+     * @return the box
+     * @throws IllegalArgumentException when {@code height} is {@code NaN} or infinite
+     */
+    public static SizedBox ofHeight(float height, Widget<?> child) {
+        return new SizedBox(UNSET, height, Objects.requireNonNull(child, "child"));
     }
 
     /** A dimension as given, once it is a number of points: finite, or negative for free. */

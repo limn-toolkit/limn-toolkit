@@ -71,7 +71,7 @@ public final class DataExample {
         Row below = new Row();
         below.gap(28).crossAlignment(Flex.CrossAlignment.STRETCH);
         below.add(Expanded.of(table));
-        below.add(new SizedBox(360, SizedBox.UNSET, tree));
+        below.add(SizedBox.ofWidth(360, tree));
 
         Column column = new Column();
         column.gap(24).crossAlignment(Flex.CrossAlignment.STRETCH);
@@ -91,6 +91,6 @@ public final class DataExample {
 
     /** A field at the width a date wants, as a form lays one out. */
     private static Widget<?> field(String caption, Widget<?> control) {
-        return new SizedBox(220, SizedBox.UNSET, new Field(caption, control));
+        return SizedBox.ofWidth(220, new Field(caption, control));
     }
 }

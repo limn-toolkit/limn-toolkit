@@ -138,7 +138,7 @@ public final class ThemeEditor extends Widget<ThemeEditor> {
     /** A level's five fields: the key layer's offset, blur and opacity, the ambient's blur and opacity. */
     private final Map<Elevation, Spinner[]> shadowFields = new EnumMap<>(Elevation.class);
     private boolean syncingShadows;
-    private final Label cornerReadout = new Label("");
+    private final Label cornerReadout = new Label();
     /**
      * The font picker's row, rebuilt in place when the catalog grows. A {@link ComboBox}'s items
      * are fixed at construction, so a growable list is a new control each time; the row is what
@@ -146,7 +146,7 @@ public final class ThemeEditor extends Widget<ThemeEditor> {
      */
     private final TokenRow fontRow = new TokenRow(Tokens.Role.MEDIUM);
     private ComboBox<I18nString> fontChoice;
-    private final Label fontNote = new Label("");
+    private final Label fontNote = new Label();
     /**
      * The families the picker is currently offering, parallel to {@link #fontChoice}'s items,
      * with {@link Font#DEFAULT_FAMILY} at index 0. Held rather than re-read from {@code Fonts}
@@ -167,7 +167,7 @@ public final class ThemeEditor extends Widget<ThemeEditor> {
     private DisplayMode pickerDisplayMode = DisplayMode.NATIVE_WINDOW;
     private final ThemePreview preview;
     private final TokenColumn report = new TokenColumn(Tokens.Role.SMALL);
-    private final Label status = new Label("");
+    private final Label status = new Label();
 
     private Theme.Builder builder;
     /** What {@link #revert()} goes back to, and what the editor opened on. */
@@ -658,7 +658,7 @@ public final class ThemeEditor extends Widget<ThemeEditor> {
         // do: a strip keeps the bar off the trailing edge, but the clip is still the
         // viewport's own, so a control focused at the top or bottom of the run loses the
         // ring it paints outside its box. Only pixels inside the content put room there.
-        row.add(Expanded.of(new ScrollView(new TokenPadding(tokenColumn()), false, true)
+        row.add(Expanded.of(new ScrollView(new TokenPadding(tokenColumn()))
                 .setBarLayout(ScrollGutters.Layout.RESERVED), 3));
         row.add(Expanded.of(sidePanel(), 2));
         return row;
@@ -945,7 +945,7 @@ public final class ThemeEditor extends Widget<ThemeEditor> {
         // RESERVED for the same reason, one category over: the report is a table of
         // findings whose text wraps to the full width, so an overlay bar lands on the last
         // word of every line it crosses rather than on margin.
-        column.add(Expanded.of(new ScrollView(new TokenPadding(report), false, true)
+        column.add(Expanded.of(new ScrollView(new TokenPadding(report))
                 .setBarLayout(ScrollGutters.Layout.RESERVED), 1));
         return column;
     }

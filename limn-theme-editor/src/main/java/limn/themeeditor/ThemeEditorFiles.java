@@ -67,7 +67,7 @@ public final class ThemeEditorFiles {
         if (dialogs == null) {
             return;
         }
-        dialogs.openFile(ThemeEditorStrings.OPEN.get(), null, filter())
+        dialogs.openFile(ThemeEditorStrings.OPEN.get(), filter())
                 .thenAccept(chosen -> chosen.ifPresent(path -> load(editor, path)));
     }
 

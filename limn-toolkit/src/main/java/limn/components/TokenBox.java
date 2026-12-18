@@ -22,7 +22,7 @@ import java.util.Objects;
  *
  * <pre>{@code
  * // the colour picker, as wide as the step says a picker in a dialog should be
- * new TokenBox(SizeTokens::colorDialogW, null, picker)
+ * TokenBox.ofWidth(SizeTokens::colorDialogW, picker)
  * }</pre>
  *
  * <p>{@code null} means "unset" on either axis, exactly as {@link SizedBox#UNSET} does:
@@ -75,6 +75,28 @@ public final class TokenBox extends Widget<TokenBox> {
         this.fixedHeight = fixedHeight;
         this.child = Objects.requireNonNull(child, "child");
         add(child);
+    }
+
+    /**
+     * A box that imposes a width read off the step and takes the child's height.
+     *
+     * @param width the width to impose
+     * @param child the widget to size
+     * @return the box
+     */
+    public static TokenBox ofWidth(Extent width, Widget<?> child) {
+        return new TokenBox(Objects.requireNonNull(width, "width"), null, child);
+    }
+
+    /**
+     * A box that imposes a height read off the step and takes the child's width.
+     *
+     * @param height the height to impose
+     * @param child  the widget to size
+     * @return the box
+     */
+    public static TokenBox ofHeight(Extent height, Widget<?> child) {
+        return new TokenBox(null, Objects.requireNonNull(height, "height"), child);
     }
 
     /**

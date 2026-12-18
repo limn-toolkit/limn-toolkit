@@ -57,7 +57,7 @@ final class ExportScene {
         Image chart = chart();
         ImageView source = new ImageView(chart).setFit(ImageView.Fit.CONTAIN);
         ImageView decoded = new ImageView(chart).setFit(ImageView.Fit.CONTAIN);
-        Label status = new Label("").setMuted(true).setWrap(true);
+        Label status = new Label().setMuted(true).setWrap(true);
 
         Row pair = new Row();
         pair.gap(16).crossAlignment(Flex.CrossAlignment.START);

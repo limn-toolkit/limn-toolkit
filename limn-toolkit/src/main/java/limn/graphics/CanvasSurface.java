@@ -74,7 +74,7 @@ public interface CanvasSurface extends GpuSurface {
      * a picture of the same size allocates nothing on the device.
      *
      * <p>A {@link limn.scene.Scene} is drawn here whole, with a {@code bufferAge} of 0
-     * ({@code scene.renderFrame(canvas, false, Float.NaN, 0)}): the canvas starts transparent, and a
+     * ({@code scene.renderFrame(canvas, 0)}): the canvas starts transparent, and a
      * frame told it holds an earlier picture repaints only what changed on top of nothing. To draw
      * only what changed, see {@link #repaint}.
      *
@@ -98,7 +98,7 @@ public interface CanvasSurface extends GpuSurface {
          * @param bufferAge 1 when the canvas holds the picture the last {@link CanvasSurface#repaint}
          *                  or {@link CanvasSurface#paint} left, to be changed where it changed; 0
          *                  when it starts transparent and everything is to be drawn. What
-         *                  {@link limn.scene.Scene#renderFrame(Canvas, boolean, float, int)} takes
+         *                  {@link limn.scene.Scene#renderFrame(Canvas, int)} takes
          *                  under the same name
          */
         void paint(Canvas canvas, int bufferAge);
@@ -110,7 +110,7 @@ public interface CanvasSurface extends GpuSurface {
      * changed, as it does in a window:
      *
      * <pre>{@code
-     * surface.repaint(scale, (canvas, age) -> scene.renderFrame(canvas, false, Float.NaN, age));
+     * surface.repaint(scale, scene::renderFrame);
      * }</pre>
      *
      * <p>{@code painter} is told whether there is a picture to draw over, and has to heed it: there

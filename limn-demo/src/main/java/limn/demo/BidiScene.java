@@ -330,7 +330,7 @@ final class BidiScene {
         Column block = new Column();
         block.gap(4).crossAlignment(Flex.CrossAlignment.STRETCH);
         block.add(new Label(script).setMuted(true));
-        Label notice = new Label("").setText(text).setWrap(true);
+        Label notice = new Label().setText(text).setWrap(true);
         notice.setLocale(locale);
         notice.setLayoutDirection(LayoutDirection.forLocale(locale));
         block.add(notice);

@@ -108,7 +108,24 @@ public final class WindowConfig {
     }
 
     /**
-     * A styled window created hidden (position, then {@link NativeWindow#show()}).
+     * A styled window created hidden (position, then {@link NativeWindow#show()}), of a fixed size,
+     * that takes the keyboard when shown and is not kept above the others. What else it should be
+     * is chained: {@code styled("Starting", 480, 300, style).floating(true).focusOnShow(false)}.
+     *
+     * @param title  title bar text
+     * @param width  initial width in logical points
+     * @param height initial height in logical points
+     * @param style  decoration/translucency (see {@link WindowStyle})
+     * @return the configuration
+     */
+    public static WindowConfig styled(String title, int width, int height, WindowStyle style) {
+        return styled(title, width, height, style, false, true);
+    }
+
+    /**
+     * A styled window created hidden (position, then {@link NativeWindow#show()}). The call that
+     * leaves out the two flags, with {@link #floating} and {@link #focusOnShow} chained, reads
+     * better where it is written.
      *
      * @param style       decoration/translucency (see {@link WindowStyle})
      * @param floating    always-on-top

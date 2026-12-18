@@ -149,7 +149,7 @@ final class AudioScene {
                                 Widget<?> more) {
         Label label = new Label(caption).setMuted(true).setLabelFor(slider);
         Row row = Page.row(12, captions.box(label),
-                new SizedBox(SLIDER_WIDTH, SizedBox.UNSET, slider));
+                SizedBox.ofWidth(SLIDER_WIDTH, slider));
         if (value != null) {
             row.add(value);
         }
@@ -173,7 +173,7 @@ final class AudioScene {
         });
         mute.onChange(on -> apply.accept(on ? 0f : slider.value() / 100f));
         mute.setAccessibleDescription(caption);
-        return levelRow(captions, caption, slider, new SizedBox(48, SizedBox.UNSET, value), mute);
+        return levelRow(captions, caption, slider, SizedBox.ofWidth(48, value), mute);
     }
 
     private static String percent(float level) {

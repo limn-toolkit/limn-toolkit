@@ -264,7 +264,7 @@ final class Page {
     static Widget<?> narrow(float width, Widget<?> content) {
         Row row = new Row();
         row.crossAlignment(Flex.CrossAlignment.START);
-        row.add(new SizedBox(width, SizedBox.UNSET, content));
+        row.add(SizedBox.ofWidth(width, content));
         row.add(Expanded.spacer(1));
         return row;
     }

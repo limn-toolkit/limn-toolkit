@@ -117,6 +117,18 @@ public final class Opacity extends Widget<Opacity> {
     }
 
     /**
+     * Fades the child in {@code seconds}, with nothing to run when it arrives; the rest is as
+     * {@link #fadeTo(float, double, Runnable)} says.
+     *
+     * @param target  the opacity to arrive at; clamped to 0..1
+     * @param seconds how long it takes, when the system does not ask for less motion
+     * @return this
+     */
+    public Opacity fadeTo(float target, double seconds) {
+        return fadeTo(target, seconds, null);
+    }
+
+    /**
      * Moves the {@link #opacity()} to {@code target} over {@code seconds}, eased as the toolkit
      * eases a window's fade, one step a frame on the scene's wall-time ticker, which ticks only
      * while the fade moves and which pausing the scene does not freeze (an {@code onArrive} often

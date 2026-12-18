@@ -228,10 +228,11 @@ wider window, put it in a `Stack` aligned to the centre.
 When a widget genuinely has a fixed size (a thumbnail, a fixed-width sidebar), wrap it:
 
 ```java
-new SizedBox(280, SizedBox.UNSET, textArea)
+SizedBox.ofWidth(280, textArea)
 ```
 
-`UNSET` on an axis means "leave that one alone". Use it sparingly: a layout built out of
+`ofWidth` fixes the width and leaves the height to the child, `ofHeight` the other way round, and
+`new SizedBox(280, 160, textArea)` fixes both. Use them sparingly: a layout built out of
 fixed sizes is a layout that breaks at the first long translation, where a maximum lets the
 text reflow.
 
@@ -248,8 +249,8 @@ backend.createWindow(WindowConfig.of("Invoices", 900, 640)
         .maxSize(1600, 1200));
 ```
 
-The limits bound what the user can do with the window's edges; `window.setSizeLimits(…)` changes
-them later, and `window.sizeLimits()` reads them. A size set from code is not clamped. The rest of
+The limits bound what the user can do with the window's edges; `window.setSizeLimits(SizeLimits.atLeast(480, 360))`
+changes them later, and `window.sizeLimits()` reads them. A size set from code is not clamped. The rest of
 what a `WindowConfig` says, a window with no frame, a translucent one or one that stays above the
 others, and the window's icon, is in
 [Menus and dialogs](/docs/menus-and-dialogs/#a-windows-frame-and-its-icon).

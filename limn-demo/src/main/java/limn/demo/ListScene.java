@@ -226,7 +226,7 @@ final class ListScene {
             multiHint.setVisible(index == 1);
         });
 
-        Row tools = Page.row(12, new SizedBox(260, SizedBox.UNSET, search), mode);
+        Row tools = Page.row(12, SizedBox.ofWidth(260, search), mode);
 
         // ---- the calls of the day: a log, read and not chosen from
         Call.Kind[] kinds = Call.Kind.values();
@@ -263,7 +263,7 @@ final class ListScene {
 
     /** A letter over the contacts it heads. */
     private static final class LetterCell extends Widget<LetterCell> {
-        private final Label label = new Label("").setStrong(true).setMuted(true);
+        private final Label label = new Label().setStrong(true).setMuted(true);
         private final Widget<?> content = new Padding(new Insets(10, 16, 4, 16), label);
 
         LetterCell() {
@@ -298,10 +298,10 @@ final class ListScene {
         // Taken out of the tree: the row beside it says the name, and an image named by it would
         // say it twice.
         private final Avatar avatar = new Avatar("").setAccessibleIgnored(true);
-        private final Label name = new Label("");
-        private final Label works = new Label("").setMuted(true);
-        private final Label phone = new Label("").setMuted(true);
-        private final Button star = new Button("").setStyle(Button.Style.SECONDARY);
+        private final Label name = new Label();
+        private final Label works = new Label().setMuted(true);
+        private final Label phone = new Label().setMuted(true);
+        private final Button star = new Button().setStyle(Button.Style.SECONDARY);
         private final Widget<?> content;
         private Contact contact;
 
@@ -329,7 +329,7 @@ final class ListScene {
             row.gap(14).crossAlignment(Flex.CrossAlignment.CENTER);
             row.add(avatar);
             row.add(Expanded.of(texts, 1));
-            row.add(new SizedBox(130, SizedBox.UNSET, phone));
+            row.add(SizedBox.ofWidth(130, phone));
             row.add(star);
             content = new Padding(new Insets(8, 16, 8, 16), row);
             add(content);
@@ -367,9 +367,9 @@ final class ListScene {
     /** A call: which way it went, with whom, and when. */
     private static final class CallCell extends Widget<CallCell> {
         private final Glyph glyph = new Glyph(20);
-        private final Label name = new Label("");
-        private final Label company = new Label("").setMuted(true);
-        private final Label time = new Label("").setMuted(true);
+        private final Label name = new Label();
+        private final Label company = new Label().setMuted(true);
+        private final Label time = new Label().setMuted(true);
         private final Widget<?> content;
 
         CallCell() {
@@ -378,7 +378,7 @@ final class ListScene {
             Row row = new Row();
             row.gap(12).crossAlignment(Flex.CrossAlignment.CENTER);
             row.add(glyph);
-            row.add(new SizedBox(170, SizedBox.UNSET, name));
+            row.add(SizedBox.ofWidth(170, name));
             row.add(Expanded.of(company, 1));
             row.add(time);
             content = new Padding(new Insets(8, 16, 8, 16), row);

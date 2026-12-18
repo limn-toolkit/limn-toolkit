@@ -64,7 +64,75 @@ public interface FileDialogs {
     CompletionStage<Optional<Path>> openFile(String title, @Nullable Path initial, @Nullable Filter filter);
 
     /**
-     * Like {@link #openFile} allowing several files.
+     * Asks for one existing file of any kind, starting where the platform chooses.
+     *
+     * @param title dialog title
+     * @return the chosen file, or empty if cancelled, on the UI thread
+     */
+    default CompletionStage<Optional<Path>> openFile(String title) {
+        return openFile(title, null, null);
+    }
+
+    /**
+     * Asks for one existing file among those {@code filter} shows, starting where the platform
+     * chooses.
+     *
+     * @param title  dialog title
+     * @param filter name filter
+     * @return the chosen file, or empty if cancelled, on the UI thread
+     */
+    default CompletionStage<Optional<Path>> openFile(String title, Filter filter) {
+        return openFile(title, null, Objects.requireNonNull(filter, "filter"));
+    }
+
+    /**
+     * Like {@link #openFile(String)} allowing several files.
+     *
+     * @return the chosen files, or an empty list if cancelled, on the UI thread
+     */
+    default CompletionStage<List<Path>> openFiles(String title) {
+        return openFiles(title, null, null);
+    }
+
+    /**
+     * Like {@link #openFile(String, Filter)} allowing several files.
+     *
+     * @return the chosen files, or an empty list if cancelled, on the UI thread
+     */
+    default CompletionStage<List<Path>> openFiles(String title, Filter filter) {
+        return openFiles(title, null, Objects.requireNonNull(filter, "filter"));
+    }
+
+    /**
+     * Asks for a destination file of any kind, starting where the platform chooses.
+     *
+     * @return the chosen destination, or empty if cancelled, on the UI thread
+     */
+    default CompletionStage<Optional<Path>> saveFile(String title) {
+        return saveFile(title, null, null);
+    }
+
+    /**
+     * Asks for a destination file among those {@code filter} shows, starting where the platform
+     * chooses.
+     *
+     * @return the chosen destination, or empty if cancelled, on the UI thread
+     */
+    default CompletionStage<Optional<Path>> saveFile(String title, Filter filter) {
+        return saveFile(title, null, Objects.requireNonNull(filter, "filter"));
+    }
+
+    /**
+     * Asks for an existing folder, starting where the platform chooses.
+     *
+     * @return the chosen folder, or empty if cancelled, on the UI thread
+     */
+    default CompletionStage<Optional<Path>> chooseFolder(String title) {
+        return chooseFolder(title, null);
+    }
+
+    /**
+     * Like {@link #openFile(String, Path, Filter)} allowing several files.
      *
      * @return the chosen files, or an empty list if cancelled, on the UI thread
      */

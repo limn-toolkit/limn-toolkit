@@ -156,7 +156,7 @@ public final class CustomWidgetExample {
         @Override
         protected void onAccessibility(Accessibility a) {
             a.role(Accessible.Role.SLIDER);
-            a.value(value, 0, MAX, 1, false);
+            a.value(value, 0, MAX, 1);
             a.action(Accessible.Action.INCREMENT, Accessible.Action.DECREMENT);
         }
 

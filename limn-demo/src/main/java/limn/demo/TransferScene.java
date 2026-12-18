@@ -88,10 +88,10 @@ final class TransferScene {
 
         Row line = new Row();
         line.gap(12).crossAlignment(Flex.CrossAlignment.END);
-        line.add(new SizedBox(90, SizedBox.UNSET, new Field(Text.INVOICE, invoice)));
+        line.add(SizedBox.ofWidth(90, new Field(Text.INVOICE, invoice)));
         line.add(Expanded.of(new Field(Text.CUSTOMER, customer), 1));
-        line.add(new SizedBox(120, SizedBox.UNSET, new Field(Text.AMOUNT, amount)));
-        line.add(new SizedBox(120, SizedBox.UNSET, new Field(Text.DUE, due)));
+        line.add(SizedBox.ofWidth(120, new Field(Text.AMOUNT, amount)));
+        line.add(SizedBox.ofWidth(120, new Field(Text.DUE, due)));
 
         Column formats = new Column();
         formats.gap(6).crossAlignment(Flex.CrossAlignment.START);

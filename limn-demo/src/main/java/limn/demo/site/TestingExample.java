@@ -25,7 +25,7 @@ public final class TestingExample {
     static final class NameForm {
         final TextField name = new TextField();
         final Button save = new Button("Save");
-        final Label status = new Label("");
+        final Label status = new Label();
         final Column root = new Column();
 
         NameForm() {

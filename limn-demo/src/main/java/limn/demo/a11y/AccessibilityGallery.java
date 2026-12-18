@@ -836,7 +836,7 @@ public final class AccessibilityGallery {
         page.add(new Button("Save"));
         page.add(new Button("Discard").setStyle(Button.Style.SECONDARY));
         // Icon only: the tooltip is what a reader hears, so an icon-only button always has one.
-        Button iconOnly = new Button("").setIcon(BLANK_ICON);
+        Button iconOnly = new Button().setIcon(BLANK_ICON);
         iconOnly.setTooltip("Refresh");
         page.add(iconOnly);
         Button disabled = new Button("Publish");
@@ -886,7 +886,7 @@ public final class AccessibilityGallery {
         SegmentedControl wide = new SegmentedControl(List.of(
                 "January", "February", "March", "April", "May", "June"));
         Row slot = new Row();
-        slot.add(new SizedBox(160, SizedBox.UNSET, wide));
+        slot.add(SizedBox.ofWidth(160, wide));
         page.add(new Field(I18nString.literal("Month, overflowing its slot"), wide, slot));
         return new Built(page);
     }
@@ -1017,7 +1017,7 @@ public final class AccessibilityGallery {
         nothing.add(noMatch);
         nothing.add(new Button(GalleryStrings.CLEAR_FILTER).setStyle(Button.Style.SECONDARY));
         table.setEmptyContent(nothing, noMatch);
-        page.add(new Field(GalleryStrings.ORDERS, table, new SizedBox(SizedBox.UNSET, 240, table)));
+        page.add(new Field(GalleryStrings.ORDERS, table, SizedBox.ofHeight(240, table)));
         return Built.focusing(page, table);
     }
 
@@ -1173,7 +1173,7 @@ public final class AccessibilityGallery {
                 Line six.
                 Line seven.
                 Line eight.""");
-        page.add(new Field(I18nString.literal("Notes"), notes, new SizedBox(SizedBox.UNSET, 120, notes)));
+        page.add(new Field(I18nString.literal("Notes"), notes, SizedBox.ofHeight(120, notes)));
         return new Built(page);
     }
 
@@ -1232,7 +1232,7 @@ public final class AccessibilityGallery {
                 "Alps", "Andes", "Atlas", "Carpathians", "Caucasus", "Himalayas", "Pyrenees",
                 "Rockies", "Urals", "Zagros");
         list.setSelectedIndex(2);
-        page.add(new Field(I18nString.literal("Mountain ranges"), list, new SizedBox(SizedBox.UNSET, 160, list)));
+        page.add(new Field(I18nString.literal("Mountain ranges"), list, SizedBox.ofHeight(160, list)));
         return new Built(page);
     }
 
@@ -1250,7 +1250,7 @@ public final class AccessibilityGallery {
         list.setSelectionMode(SelectionMode.MULTI);
         list.setSelectedIndex(2);
         page.add(new Field(GalleryStrings.MOUNTAIN_RANGES, list,
-                new SizedBox(SizedBox.UNSET, 300, list)));
+                SizedBox.ofHeight(300, list)));
         return Built.focusing(page, list);
     }
 
@@ -1287,7 +1287,7 @@ public final class AccessibilityGallery {
         tree.expand(roots.get(0));
         tree.setSelected(roots.get(0).kids().get(0));
         page.add(new Field(I18nString.literal("Mountains by region"), tree,
-                new SizedBox(SizedBox.UNSET, 180, tree)));
+                SizedBox.ofHeight(180, tree)));
         return new Built(page);
     }
 
@@ -1375,7 +1375,7 @@ public final class AccessibilityGallery {
         tree.expand(documents);
         tree.expand(documents.kids().get(0));
         page.add(new Field(GalleryStrings.FILES, tree,
-                new SizedBox(SizedBox.UNSET, 320, tree)));
+                SizedBox.ofHeight(320, tree)));
         return Built.focusing(page, tree);
     }
 
@@ -1413,7 +1413,7 @@ public final class AccessibilityGallery {
         table.setSelectionMode(SelectionMode.MULTI);
         table.setSelectedRows(0, 2, 3); // the lead in view, so nothing scrolls before it is read
         page.add(new Field(GalleryStrings.MOUNTAIN_RANGES, table,
-                new SizedBox(SizedBox.UNSET, 240, table)));
+                SizedBox.ofHeight(240, table)));
         return Built.focusing(page, table);
     }
 
@@ -1550,14 +1550,14 @@ public final class AccessibilityGallery {
         privacy.add(new Checkbox(Checkbox.Variant.BOX, "Share usage statistics"));
         tabs.addTab("Privacy", privacy);
         tabs.addTab("About", new Label("Version 1.0").setWrap(true));
-        page.add(new SizedBox(SizedBox.UNSET, 200, tabs));
+        page.add(SizedBox.ofHeight(200, tabs));
         // Closable, and moved with command+Shift+Page Up and Page Down: each tab carries its close
         // button, and a move is said aloud.
         TabbedPane documents = new TabbedPane().setTabsClosable(true);
         for (String name : List.of("Report.txt", "Notes.txt", "Budget.txt")) {
             documents.addTab(name, new Label("The text of " + name).setWrap(true));
         }
-        page.add(new SizedBox(SizedBox.UNSET, 160, documents));
+        page.add(SizedBox.ofHeight(160, documents));
         return new Built(page);
     }
 
@@ -1704,7 +1704,7 @@ public final class AccessibilityGallery {
         }
         ScrollView scroll = new ScrollView(tall);
         scroll.setAccessibleName("Chapters");
-        page.add(new SizedBox(SizedBox.UNSET, 180, scroll));
+        page.add(SizedBox.ofHeight(180, scroll));
         return new Built(page);
     }
 
@@ -1720,7 +1720,7 @@ public final class AccessibilityGallery {
         right.add(new Button("Reply"));
         SplitPane split = SplitPane.horizontal(pad(left), pad(right)).setRatio(0.35f)
                 .setDividerFocusable(true);
-        page.add(new SizedBox(SizedBox.UNSET, 200, split));
+        page.add(SizedBox.ofHeight(200, split));
         return new Built(page);
     }
 
@@ -1734,7 +1734,7 @@ public final class AccessibilityGallery {
         row.add(new Label("Left"));
         row.add(Separator.vertical());
         row.add(new Label("Right"));
-        page.add(new SizedBox(SizedBox.UNSET, 32, row));
+        page.add(SizedBox.ofHeight(32, row));
         return new Built(page);
     }
 
@@ -1820,18 +1820,18 @@ public final class AccessibilityGallery {
         bars.setLabels("Q1", "Q2", "Q3", "Q4");
         bars.addSeries(ChartSeries.of("Direct", 120, 145, 132, 168));
         bars.addSeries(ChartSeries.of("Partner", 80, 92, 105, 99));
-        page.add(new SizedBox(SizedBox.UNSET, 160, bars));
+        page.add(SizedBox.ofHeight(160, bars));
         LineChart lines = new LineChart();
         lines.setTitle("Latency");
         lines.setLabels("00", "06", "12", "18");
         lines.addSeries(ChartSeries.of("p50", 24, 26, 30, 27));
         lines.addSeries(ChartSeries.of("p99", 62, 71, 88, 74));
-        page.add(new SizedBox(SizedBox.UNSET, 160, lines));
+        page.add(SizedBox.ofHeight(160, lines));
         DonutChart donut = new DonutChart();
         donut.setTitle("Traffic sources");
         donut.setLabels("Direct", "Search", "Social");
         donut.addSeries(ChartSeries.of("Sessions", 42, 31, 27));
-        page.add(new SizedBox(SizedBox.UNSET, 160, donut));
+        page.add(SizedBox.ofHeight(160, donut));
         return new Built(page);
     }
 
@@ -1851,7 +1851,7 @@ public final class AccessibilityGallery {
 
     /** An icon-only button, named by its tooltip, which is what an icon-only button always has. */
     private static Button iconButton(String name) {
-        Button button = new Button("").setIcon(BLANK_ICON).setStyle(Button.Style.SECONDARY);
+        Button button = new Button().setIcon(BLANK_ICON).setStyle(Button.Style.SECONDARY);
         button.setTooltip(name);
         return button;
     }
@@ -1931,7 +1931,7 @@ public final class AccessibilityGallery {
             picker.setAccessibleName("Entries");
             Row root = new Row();
             root.crossAlignment(Flex.CrossAlignment.STRETCH);
-            root.add(new SizedBox(PICKER_WIDTH, SizedBox.UNSET, picker));
+            root.add(SizedBox.ofWidth(PICKER_WIDTH, picker));
             root.add(Expanded.of(new ScrollView(pad(holder)), 1));
 
             Scene scene = new Scene(root);

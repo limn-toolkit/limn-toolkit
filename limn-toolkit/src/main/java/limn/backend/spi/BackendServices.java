@@ -73,6 +73,75 @@ public record BackendServices(UiRuntime ui, TextRuler textRuler, FontCatalog fon
     }
 
     /**
+     * The services nothing draws without, and none of the optional ones: each of those is added by
+     * the method of its name, so a backend names what it has and passes no {@code null} for what it
+     * has not.
+     *
+     * <pre>{@code
+     * BackendServices.of(ui, ruler, catalog, loader, images, svg)
+     *         .audio(engine, decoder)
+     *         .canvasSurfaces(surfaces)
+     *         .install();
+     * }</pre>
+     *
+     * @return the services, with every optional one absent
+     * @throws NullPointerException if any of the six is {@code null}
+     */
+    public static BackendServices of(UiRuntime ui, TextRuler textRuler, FontCatalog fontCatalog,
+                                     FontLoader fontLoader, ImageDecoder imageDecoder,
+                                     SvgRenderer svgRenderer) {
+        return new BackendServices(ui, textRuler, fontCatalog, fontLoader, imageDecoder, svgRenderer,
+                null, null, null, null, null, null, null);
+    }
+
+    /** @return these services with {@code provider} as the 3D viewport's renderer */
+    public BackendServices graphics3d(Graphics3D.Provider provider) {
+        return new BackendServices(ui, textRuler, fontCatalog, fontLoader, imageDecoder, svgRenderer,
+                Objects.requireNonNull(provider, "provider"), videoSurfaces, audioEngine, audioDecoder,
+                glyphOutlines, offscreenPainter, canvasSurfaces);
+    }
+
+    /** @return these services with {@code provider} making the GPU surfaces a video view composites */
+    public BackendServices videoSurfaces(VideoSurfaces.Provider provider) {
+        return new BackendServices(ui, textRuler, fontCatalog, fontLoader, imageDecoder, svgRenderer,
+                graphics3d, Objects.requireNonNull(provider, "provider"), audioEngine, audioDecoder,
+                glyphOutlines, offscreenPainter, canvasSurfaces);
+    }
+
+    /**
+     * @param engine  plays sound, or {@code null} on a machine with no audio device, where the
+     *                decoder can still read a file's length
+     * @param decoder decodes sound files
+     * @return these services with sound
+     */
+    public BackendServices audio(@Nullable AudioEngine engine, AudioDecoder decoder) {
+        return new BackendServices(ui, textRuler, fontCatalog, fontLoader, imageDecoder, svgRenderer,
+                graphics3d, videoSurfaces, engine, Objects.requireNonNull(decoder, "decoder"),
+                glyphOutlines, offscreenPainter, canvasSurfaces);
+    }
+
+    /** @return these services with {@code outlines} giving the outlines of the glyphs the ruler shapes */
+    public BackendServices glyphOutlines(GlyphOutlines outlines) {
+        return new BackendServices(ui, textRuler, fontCatalog, fontLoader, imageDecoder, svgRenderer,
+                graphics3d, videoSurfaces, audioEngine, audioDecoder,
+                Objects.requireNonNull(outlines, "outlines"), offscreenPainter, canvasSurfaces);
+    }
+
+    /** @return these services with {@code painter} drawing into a picture off any window */
+    public BackendServices offscreenPainter(OffscreenPainter painter) {
+        return new BackendServices(ui, textRuler, fontCatalog, fontLoader, imageDecoder, svgRenderer,
+                graphics3d, videoSurfaces, audioEngine, audioDecoder, glyphOutlines,
+                Objects.requireNonNull(painter, "painter"), canvasSurfaces);
+    }
+
+    /** @return these services with {@code provider} making the pictures kept on the device */
+    public BackendServices canvasSurfaces(CanvasSurfaces.Provider provider) {
+        return new BackendServices(ui, textRuler, fontCatalog, fontLoader, imageDecoder, svgRenderer,
+                graphics3d, videoSurfaces, audioEngine, audioDecoder, glyphOutlines, offscreenPainter,
+                Objects.requireNonNull(provider, "provider"));
+    }
+
+    /**
      * The services of a backend that keeps no canvas surface, as the record stood before canvas
      * surfaces were added.
      */

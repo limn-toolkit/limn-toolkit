@@ -389,7 +389,7 @@ final class VideoScene {
             say.accept(Text.NO_WINDOW.get());
             return java.util.concurrent.CompletableFuture.completedFuture(java.util.Optional.empty());
         }
-        return scene.window().fileDialogs().openFile(Text.CHOOSER_TITLE.get(), null, playable());
+        return scene.window().fileDialogs().openFile(Text.CHOOSER_TITLE.get(), playable());
     }
 
     /**
@@ -480,7 +480,7 @@ final class VideoScene {
                 .ownedBy(parent) /* never outlives the application window */);
         // A picture has an aspect ratio but no minimum; this one is the transport's, below which
         // the bar and the button overlap each other rather than the window refusing to shrink.
-        window.setSizeLimits(240, 135, -1, -1);
+        window.setSizeLimits(limn.backend.SizeLimits.atLeast(240, 135));
         scene.bind(window);
         window.setCloseRequestHandler(request -> {
             view.setPlayer(null);
@@ -2287,7 +2287,7 @@ final class VideoScene {
      */
     private static final class PlayerStatus extends Widget<PlayerStatus> {
 
-        private final Label label = new Label("").setMuted(true).setWrap(true);
+        private final Label label = new Label().setMuted(true).setWrap(true);
         private final Playing open;
         private boolean ticking;
         private double since;
@@ -2438,8 +2438,8 @@ final class VideoScene {
     private static Widget<?> tabContent(float pictureWidth, float pictureHeight, List<Source> sources,
             boolean details) {
         int initial = Math.max(0, Math.min(initialSource, sources.size() - 1));
-        Label caption = new Label("").setMuted(true).setWrap(true);
-        Label facts = new Label("").setMuted(true).setWrap(true);
+        Label caption = new Label().setMuted(true).setWrap(true);
+        Label facts = new Label().setMuted(true).setWrap(true);
         // What a control did: the window's status line on the page, the caption in the lab's scene.
         java.util.function.Consumer<String> say = details ? caption::setText : Page::report;
         // The page keeps one caption, the clip's credit, which its licence asks for; the lab's

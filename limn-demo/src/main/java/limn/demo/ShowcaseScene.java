@@ -82,9 +82,9 @@ final class ShowcaseScene {
         content.gap(18).crossAlignment(Flex.CrossAlignment.START);
         content.add(header);
         content.add(iconButtons);
-        content.add(new SizedBox(360, SizedBox.UNSET, bars));
+        content.add(SizedBox.ofWidth(360, bars));
         content.add(openDialog);
-        content.add(new SizedBox(SizedBox.UNSET, 18, status));
+        content.add(SizedBox.ofHeight(18, status));
 
         Scene scene = new Scene(limn.scene.layout.Padding.all(22, content));
 
