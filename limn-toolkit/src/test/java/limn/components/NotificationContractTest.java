@@ -876,7 +876,8 @@ class NotificationContractTest extends ComponentTestBase {
                         boolean definition = text.startsWith("void " + half, at - "void ".length());
                         boolean javadoc = text.lastIndexOf("{@link #", at) > text.lastIndexOf('\n', at);
                         if (!definition && !javadoc) {
-                            callers.computeIfAbsent(sources.relativize(file).toString(), k -> new ArrayList<>())
+                            callers.computeIfAbsent(sources.relativize(file).toString()
+                                            .replace(file.getFileSystem().getSeparator(), "/"), k -> new ArrayList<>())
                                     .add(half);
                         }
                     }

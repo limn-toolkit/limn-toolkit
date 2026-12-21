@@ -110,8 +110,9 @@ class AsyncNamingTest {
              Stream<Path> tree = Files.walk(jar == null ? location : jar.getPath("/"))) {
             Path root = jar == null ? location : jar.getPath("/");
             for (Path file : tree.filter(p -> p.toString().endsWith(".class")).toList()) {
+                // The separator of the tree walked, which inside a jar is a slash on every system.
                 String name = root.relativize(file).toString()
-                        .replace(java.io.File.separatorChar, '.')
+                        .replace(root.getFileSystem().getSeparator(), ".")
                         .replaceAll("\\.class$", "");
                 if (name.contains("$") || name.equals("module-info")) {
                     continue;
