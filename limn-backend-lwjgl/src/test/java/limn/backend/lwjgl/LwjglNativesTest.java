@@ -141,6 +141,16 @@ class LwjglNativesTest {
         allLoad(1, "backend");
         oneCopyUnder(temporary());
         nothingOfLwjglsOwn();
+        if (Platform.current().isLinux()) {
+            // And the two of HarfBuzz, whole and under the name they are loaded by.
+            try (var all = Files.walk(temporary())) {
+                List<String> renamed = all.filter(Files::isRegularFile)
+                        .filter(file -> file.getParent().getParent().getFileName().toString()
+                                .startsWith("limn-harfbuzz-"))
+                        .map(file -> file.getFileName().toString()).sorted().toList();
+                assertEquals(List.of(HarfBuzzNatives.RASTER, HarfBuzzNatives.OWN_NAME), renamed);
+            }
+        }
     }
 
     /** An application that says where LWJGL is to extract to has them there and nowhere else. */
@@ -179,7 +189,10 @@ class LwjglNativesTest {
     private static Path oneCopyUnder(Path root) throws IOException {
         Path own;
         try (var left = Files.list(root)) {
-            List<Path> found = left.toList();
+            // Beside it on Linux, once text is used: HarfBuzz under a name of its own, which is
+            // not LWJGL's set and is looked at where it is asked about (HarfBuzzNatives).
+            List<Path> found = left.filter(each -> !each.getFileName().toString().startsWith("limn-harfbuzz-"))
+                    .toList();
             assertEquals(1, found.size(), found.toString());
             own = found.get(0);
         }

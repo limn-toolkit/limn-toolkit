@@ -107,6 +107,18 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- On Linux a variable font is drawn at the weight asked for on a Wayland desktop too, and a window
+  keeps its frame whichever of text and window comes first. LWJGL's HarfBuzz calls itself
+  `libharfbuzz.so.0`, as the system's does, and a process holds one library of a name. GLFW on
+  Wayland loads the library that draws a window's frame, which on GNOME brings GTK, Pango and the
+  system's HarfBuzz: the rasterizer of variable fonts was then given that one, an older one
+  (8.3.0 on Ubuntu 24.04), did not load, and every variable face was drawn at its default instance
+  with one line in the log. In the other order Pango was given LWJGL's, built without FreeType, and
+  the window had no frame. The backend now extracts LWJGL's HarfBuzz and its rasterizer for Linux
+  under a name of their own and tells LWJGL to load those, so the two are two libraries. An
+  application that sets `org.lwjgl.harfbuzz.libname` itself, or whose natives do not come in jars,
+  is left as it was. Found by running the backend's tests on an Ubuntu desktop, where four font
+  tests failed only when a test that opens a window had run before them.
 - The trace of the Windows accessibility bridge (`-Dlimn.a11y.uia.trace`) no longer counts its own
   writing in the time it reports for a raise, and no longer writes under another window's guard.
   With any program listening to UI Automation, which a Windows desktop has even with no screen

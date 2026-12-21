@@ -86,6 +86,11 @@ import static org.lwjgl.util.harfbuzz.HarfBuzz.nhb_buffer_add_utf16;
  */
 final class HarfBuzzShaper {
 
+    static {
+        // Before this class's first call into HarfBuzz, which is when LWJGL loads it.
+        HarfBuzzNatives.prepare();
+    }
+
     private static final System.Logger LOG = System.getLogger(HarfBuzzShaper.class.getName());
 
     private HarfBuzzShaper() {

@@ -49,6 +49,11 @@ import static org.lwjgl.stb.STBTruetype.stbtt_ScaleForMappingEmToPixels;
  */
 final class StbFont implements AutoCloseable {
 
+    static {
+        // Before this class's first call into HarfBuzz, which is when LWJGL loads it.
+        HarfBuzzNatives.prepare();
+    }
+
     /** The largest glyph that is rasterized: 4096 by 4096 pixels. */
     private static final long MAX_GLYPH_PIXELS = 1L << 24;
 
