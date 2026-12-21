@@ -15,11 +15,11 @@ import limn.scene.event.DragStartEvent;
 import limn.transfer.DataFormat;
 import limn.transfer.Drag;
 import limn.transfer.Transfer;
+import limn.testfixtures.ChildOutput;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,7 +66,7 @@ class RealWindowDragPictureTest {
         if (!finished) {
             child.destroyForcibly().waitFor();
         }
-        String output = Files.readString(log);
+        String output = ChildOutput.read(log);
         assertTrue(finished, "the child never finished:\n" + output);
         Assumptions.assumeFalse(child.exitValue() == NO_DISPLAY, () -> "no window can be opened here:\n" + output);
         Assumptions.assumeFalse(child.exitValue() == NO_FRAME,

@@ -112,7 +112,9 @@ class DesignNoteTest {
         try (Stream<Path> tree = Files.walk(RepositoryRoot.find())) {
             List<Path> sources = tree
                     .filter(p -> p.toString().endsWith(".java"))
-                    .filter(p -> p.toString().contains("/src/"))
+                    // In the separator of the tree walked: on Windows no path holds "/src/".
+                    .filter(p -> p.toString().contains(p.getFileSystem().getSeparator() + "src"
+                            + p.getFileSystem().getSeparator()))
                     .toList();
             assertTrue(sources.size() > 100, "found almost no Java sources; is the root right?");
             for (Path source : sources) {

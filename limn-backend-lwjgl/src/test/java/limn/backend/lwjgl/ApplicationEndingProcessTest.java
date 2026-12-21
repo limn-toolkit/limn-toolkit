@@ -8,13 +8,13 @@ import limn.backend.Platform;
 import limn.backend.WindowConfig;
 import limn.backend.lwjgl.internal.ObjC;
 import limn.concurrent.Ui;
+import limn.testfixtures.ChildOutput;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWWindowCloseCallback;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -109,7 +109,7 @@ class ApplicationEndingProcessTest {
         if (!finished) {
             child.destroyForcibly().waitFor();
         }
-        String output = Files.readString(log);
+        String output = ChildOutput.read(log);
         assertTrue(finished, "the child never finished:\n" + output);
         Assumptions.assumeFalse(child.exitValue() == NO_DISPLAY,
                 () -> "no window can be opened here:\n" + output);

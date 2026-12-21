@@ -2,10 +2,10 @@ package limn.demo;
 
 import limn.i18n.I18n;
 import limn.testing.HeadlessUi;
+import limn.testfixtures.ChildOutput;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -38,7 +38,7 @@ class PageAloneLanguageTest {
         if (!finished) {
             child.destroyForcibly().waitFor();
         }
-        String output = Files.readString(log);
+        String output = ChildOutput.read(log);
         assertTrue(finished, "the child never finished:\n" + output);
         assertEquals(0, child.exitValue(), output);
         assertTrue(output.contains("first section: Ligações"), output);

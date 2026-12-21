@@ -1,11 +1,11 @@
 package limn.backend.lwjgl;
 
 import limn.backend.Platform;
+import limn.testfixtures.ChildOutput;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -105,8 +105,7 @@ class HeadlessBackendTest {
         }
         // The child writes its log in the system's own encoding, not UTF-8: on a Windows in another
         // language than English its log lines (INFORMAÇÕES) would not read as UTF-8.
-        String output = new String(Files.readAllBytes(log), java.nio.charset.Charset.forName(
-                System.getProperty("native.encoding", java.nio.charset.Charset.defaultCharset().name())));
+        String output = ChildOutput.read(log);
         assertTrue(finished, "the child never finished:\n" + output);
         Assumptions.assumeFalse(mayLackAContext && output.contains("no picture can be drawn off screen"),
                 () -> "no context can be had here:\n" + output);

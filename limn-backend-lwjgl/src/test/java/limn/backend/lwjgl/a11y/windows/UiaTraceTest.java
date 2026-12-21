@@ -93,8 +93,10 @@ class UiaTraceTest {
             UiaWindow.trace = said::add;
             bridge.isListening();
             assertEquals(1, said.size(), "one line for the first answer: " + said);
-            assertTrue(said.get(0).startsWith("GATE listening=false anyoneInTheSession=false "
-                    + "advised=0 owedAnEvent=false askedWindowLeftMs=0 thread="), said.get(0));
+            // The session's flag is the machine's and not this window's: true on a Windows
+            // desktop where any process holds an event handler, false everywhere else.
+            assertTrue(said.get(0).matches("GATE listening=false anyoneInTheSession=(true|false) "
+                    + "advised=0 owedAnEvent=false askedWindowLeftMs=0 thread=.*"), said.get(0));
             bridge.isListening();
             assertEquals(1, said.size(), "an unchanged answer says nothing again: " + said);
         } finally {
@@ -254,6 +256,129 @@ class UiaTraceTest {
         } finally {
             UiaWindow.trace = before;
             bridge.detach();
+        }
+    }
+
+    /**
+     * A menu's raise reports the platform call and not the line written before the number was
+     * read: the one raise that read its clock after it had said its {@code RAISE} line, which no
+     * platform is needed to see.
+     */
+    @Test
+    void aMenuOpenedReportsItsRaiseAndNotTheLineSaidBeforeItsNumberWasRead() {
+        long perLineMs = 100;
+        List<String> said = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        Consumer<String> before = UiaWindow.trace;
+        UiaBridge bridge = UiaBridge.withoutTheGate(0x1234);
+        try {
+            bridge.publish(aFocusedButton(), false);
+            UiaWindow.trace = line -> {
+                said.add(line);
+                try {
+                    Thread.sleep(perLineMs);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+
+            bridge.emit(AccessibleEvent.of(AccessibleEvent.Type.MENU_OPENED, 1001));
+
+            String note = await(said, l -> l.startsWith("MenuOpened on node 1001 in "));
+            assertNotNull(note, "MenuOpened was never raised: " + said);
+            long micros = Long.parseLong(note.replaceFirst(".* in (\\d+) us.*", "$1"));
+            assertTrue(micros < perLineMs * 1_000 / 2, "the raise reports " + micros
+                    + " us, which is the sink's " + perLineMs + " ms a line: " + said);
+        } finally {
+            UiaWindow.trace = before;
+            bridge.detach();
+        }
+    }
+
+    /**
+     * What a thread spends inside the sinks is counted for that thread and no other, which is what
+     * a raise takes out of its own number: the platform calls the provider back on the raising
+     * thread while the raise is in flight, and each of those calls writes its line there.
+     */
+    @Test
+    void whatAThreadSpendsWritingTheTraceIsCountedForThatThreadAndNoOther() throws Exception {
+        long perLineMs = 40;
+        Consumer<String> before = UiaWindow.trace;
+        try {
+            UiaWindow.trace = line -> {
+                try {
+                    Thread.sleep(perLineMs);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+            long[] elsewhere = new long[2];
+            Thread other = new Thread(() -> {
+                elsewhere[0] = UiaTrace.spentWriting();
+                UiaTrace.line("IN", "get_ProviderOptions node=1");
+                elsewhere[1] = UiaTrace.spentWriting();
+            });
+            long mine = UiaTrace.spentWriting();
+            other.start();
+            other.join(10_000);
+            assertEquals(mine, UiaTrace.spentWriting(), "another thread's line is not this one's");
+            assertTrue(elsewhere[1] - elsewhere[0] >= perLineMs * 1_000_000,
+                    "the thread that wrote spent " + (elsewhere[1] - elsewhere[0]) + " ns on it");
+
+            UiaTrace.note("a note");
+            assertTrue(UiaTrace.spentWriting() - mine >= perLineMs * 1_000_000,
+                    "a note is counted as a line is");
+        } finally {
+            UiaWindow.trace = before;
+        }
+    }
+
+    /**
+     * A line said while its thread holds the trace back is written when the hold ends, in the
+     * order it was said, and other threads' lines are written at once: what keeps a sink's write
+     * out from under a lock the user-interface thread waits for.
+     */
+    @Test
+    void aLineSaidWhileHeldIsWrittenWhenTheHoldEndsAndInTheOrderItWasSaid() throws Exception {
+        List<String> said = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        List<String> filed = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        Consumer<String> before = UiaWindow.trace;
+        Consumer<String> fileBefore = UiaTrace.file;
+        try {
+            UiaWindow.trace = said::add;
+            UiaTrace.file = filed::add;
+            assertTrue(UiaTrace.hold(), "the first hold on a thread is the one that ends it");
+            assertFalse(UiaTrace.hold(), "and a hold inside it is the same hold");
+            UiaTrace.release(false);
+            long spent = UiaTrace.spentWriting();
+            UiaTrace.line("IN", "first");
+            UiaTrace.note("second");
+            assertEquals(List.of(), List.copyOf(said), "nothing is written while held");
+            assertEquals(List.of(), List.copyOf(filed), "to either sink");
+            assertEquals(spent, UiaTrace.spentWriting(), "so nothing was spent writing");
+
+            Thread other = new Thread(() -> UiaTrace.note("from another thread"));
+            other.start();
+            other.join(10_000);
+            assertEquals(List.of("from another thread"), List.copyOf(said),
+                    "the hold is its thread's alone");
+
+            UiaTrace.release(true);
+            assertEquals(3, said.size(), said.toString());
+            assertTrue(said.get(1).startsWith("IN first thread="), said.toString());
+            assertEquals("second", said.get(2));
+            assertEquals(3, filed.size(), filed.toString());
+            assertTrue(filed.get(1).matches("\\+[0-9.]+ IN first thread=.*"), filed.toString());
+            assertTrue(filed.get(2).matches("\\+[0-9.]+ NOTE second"), filed.toString());
+            String stampOf = "\\+([0-9.]+) .*";
+            assertTrue(Double.parseDouble(filed.get(1).replaceFirst(stampOf, "$1"))
+                            <= Double.parseDouble(filed.get(0).replaceFirst(stampOf, "$1")),
+                    "a held line keeps the stamp of when it was said: " + filed);
+
+            UiaTrace.note("after");
+            assertEquals(4, said.size(), "and once released the thread writes at once again");
+        } finally {
+            UiaWindow.trace = before;
+            UiaTrace.file = fileBefore;
         }
     }
 

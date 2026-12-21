@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.junit.jupiter.api.Assumptions;
+
 /**
  * A D-Bus bus played by a test over a real unix socket: the SASL server's half of the handshake,
  * and whole messages written and read the way a bus relays them. No daemon is involved.
@@ -17,13 +19,42 @@ final class PlayedBus {
     private PlayedBus() {
     }
 
+    /**
+     * Whether a client here can say who it is. The handshake's one identity is the numeric user
+     * id of a Unix process, which Linux and macOS have and Windows has not: there the client gives
+     * up before its first line, and what a test would see is the bus's end reading a closed socket.
+     */
+    private static final boolean USER_ID_KNOWN = userIdKnown();
+
+    private static boolean userIdKnown() {
+        try {
+            return !DBus.Conn.uid().isEmpty();
+        } catch (IllegalStateException none) {
+            return false;
+        }
+    }
+
     /** The bus's end of one client connection. */
     static final class Peer {
         final SocketChannel channel;
         final List<String> handshake = new ArrayList<>();
 
+        /**
+         * @param channel the accepted end of a client's connection
+         * @throws org.opentest4j.TestAbortedException where the client has no identity to give,
+         *         which leaves the test not run and saying why, the channel closed
+         */
         Peer(SocketChannel channel) {
             this.channel = channel;
+            if (!USER_ID_KNOWN) {
+                try {
+                    channel.close();
+                } catch (IOException alreadyGone) {
+                    // The client hung up first, having found no identity to send.
+                }
+                Assumptions.abort("the bus authenticates a client by its Unix user id, and this "
+                        + "system has none to give, so no connection gets past the handshake");
+            }
         }
 
         /** Plays the SASL server: the NUL, then every line up to BEGIN, answering AUTH with OK. */

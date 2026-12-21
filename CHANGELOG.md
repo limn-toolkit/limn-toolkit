@@ -107,6 +107,17 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- The trace of the Windows accessibility bridge (`-Dlimn.a11y.uia.trace`) no longer counts its own
+  writing in the time it reports for a raise, and no longer writes under another window's guard.
+  With any program listening to UI Automation, which a Windows desktop has even with no screen
+  reader running, the system calls the provider back on the raising thread before the raise
+  answers, and each of those calls wrote its line there and then: seven lines inside one raise,
+  so with a file named the number was the file's. A raise is now timed on a clock that stands
+  still while a line is written, and a raise made under another window's guard keeps its thread's
+  lines until the guard is let go. A menu's opening also read its clock after writing a line.
+  Found by running the backend's tests on Windows: their fixtures assumed a system with nothing
+  listening, a Unix user id for the Linux bridges' played bus (those tests are left out, saying
+  why, where there is none), paths without a drive, a display at 100 % and output in UTF-8.
 - A native library looked at in a directory, as a build's classes and resources are while an
   application is developed, was left open each time the toolkit asked its length to see whether
   what it had extracted was whole. The file stayed open until the collector came by: on Windows

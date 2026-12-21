@@ -11,10 +11,10 @@ import limn.scene.Scene;
 import limn.testing.HeadlessBackend;
 import limn.testing.HeadlessUi;
 import limn.testing.HeadlessWindow;
+import limn.testfixtures.ChildOutput;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,7 +49,7 @@ class ShowcaseSaysWhatItPaintsTest {
         if (!finished) {
             child.destroyForcibly().waitFor();
         }
-        String output = Files.readString(log);
+        String output = ChildOutput.read(log);
         assertTrue(finished, "the child never finished:\n" + output);
         assertEquals(0, child.exitValue(), output);
         assertTrue(output.contains("pages drawn: "), output);

@@ -29,7 +29,7 @@ class GraphicsProbeTest {
     @Test
     void reportsTheContextItIsGiven() {
         HeadlessGl.assumeWindow();
-        GraphicsInfo info = GraphicsProbe.read(HeadlessGl.window(), null);
+        GraphicsInfo info = GraphicsProbe.read(HeadlessGl.window(), HeadlessGl.createdVia());
 
         assertNull(info.failure(), "a live context is not a failure");
         assertTrue(info.available());
@@ -51,7 +51,7 @@ class GraphicsProbeTest {
     @Test
     void namesTheGrantedProfileAndNotTheRequestedOne() {
         HeadlessGl.assumeWindow();
-        GraphicsInfo info = GraphicsProbe.read(HeadlessGl.window(), null);
+        GraphicsInfo info = GraphicsProbe.read(HeadlessGl.window(), HeadlessGl.createdVia());
 
         if (HeadlessGl.isEs()) {
             // ANGLE's context (ADR 003): ES has no profiles, and 3.0 is the floor asked for.

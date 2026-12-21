@@ -759,7 +759,7 @@ public final class UiaBridge extends PlatformBridge {
                 return;
             }
         }
-        long started = System.nanoTime();
+        long started = raiseClock();
         long elapsedUs;
         if (eventId != 0) {
             int hresult = Uia.raiseAutomationEvent(element.pointer(), eventId);
@@ -794,7 +794,8 @@ public final class UiaBridge extends PlatformBridge {
     }
 
     /**
-     * How long a raise took, <b>not counting what the trace then spent writing it down</b>.
+     * How long a raise took, <b>not counting what the trace spent writing</b>, after it or during
+     * it.
      *
      * <p>Every raise site reads this the instant the platform call answers and before it says
      * anything, because a line can be a flushed write to a file when a guest run named one
@@ -803,11 +804,26 @@ public final class UiaBridge extends PlatformBridge {
      * notes, and an instrument that inflates the measurement it is read beside is worse than no
      * instrument.
      *
-     * @param started a {@link System#nanoTime} reading from before the call
+     * <p>Reading it early is not enough on its own, which is why the clock is
+     * {@link #raiseClock}: with a client listening the platform calls this provider back on the
+     * raising thread before the raise answers, and those calls write their lines inside the
+     * interval.
+     *
+     * @param started a {@link #raiseClock} reading from before the call
      * @return the microseconds since, as the notes print them
      */
     private static long microsSince(long started) {
-        return (System.nanoTime() - started) / 1_000;
+        return (raiseClock() - started) / 1_000;
+    }
+
+    /**
+     * The clock a raise is timed on: the system's, less what this thread has spent writing the
+     * trace, so it stands still while a line is being written.
+     *
+     * @return nanoseconds, meaningful only as a difference on one thread
+     */
+    private static long raiseClock() {
+        return System.nanoTime() - UiaTrace.spentWriting();
     }
 
     /**
@@ -858,7 +874,7 @@ public final class UiaBridge extends PlatformBridge {
      */
     private void raiseMenu(AccessibleEvent event) {
         long nodeId = event.nodeId();
-        long started = System.nanoTime();
+        long started = raiseClock();
         if (event.type() == AccessibleEvent.Type.MENU_OPENED) {
             long raised = raiseOnElement(nodeId, true, false,
                     element -> Uia.raiseAutomationEvent(element.pointer(), UiaIds.MENU_OPENED));
@@ -901,7 +917,7 @@ public final class UiaBridge extends PlatformBridge {
                     + cause);
             return;
         }
-        long started = System.nanoTime();
+        long started = raiseClock();
         // Read before the raise, because the raise is what mints it: the trace's one answer to
         // "was this element already in a client's hands or made for this event".
         boolean held = UiaTrace.on() && owner.holdsElementFor(target);
@@ -1005,9 +1021,18 @@ public final class UiaBridge extends PlatformBridge {
         if (!fromAnotherWindow) {
             return raiseOnElementUnguarded(nodeId, mint, raise);
         }
-        synchronized (vendGuard) {
-            return !closed && OPEN.contains(this)
-                    ? raiseOnElementUnguarded(nodeId, mint, raise) : NOT_RAISED;
+        // The caller says its own lines once this has answered, but the platform calls this
+        // provider back on this thread while the raise is in flight, and those calls say theirs
+        // there and then: under the guard, where a write to the trace's file would stand between
+        // the user-interface thread and its next frame. Held until the guard is let go.
+        boolean holding = UiaTrace.hold();
+        try {
+            synchronized (vendGuard) {
+                return !closed && OPEN.contains(this)
+                        ? raiseOnElementUnguarded(nodeId, mint, raise) : NOT_RAISED;
+            }
+        } finally {
+            UiaTrace.release(holding);
         }
     }
 
@@ -1079,7 +1104,7 @@ public final class UiaBridge extends PlatformBridge {
             if (element == null) {
                 continue;
             }
-            long started = System.nanoTime();
+            long started = raiseClock();
             int hresult = Uia.raiseAutomationEvent(element.pointer(), (int) raise[0]);
             long elapsedUs = microsSince(started);
             if (UiaTrace.on()) {
@@ -1162,7 +1187,7 @@ public final class UiaBridge extends PlatformBridge {
         int[] how = notificationFor(event.politeness());
         long display = UiaStrings.system().allocate(text);
         long activity = UiaStrings.system().allocate("");
-        long started = System.nanoTime();
+        long started = raiseClock();
         int hresult;
         long elapsedUs;
         try {
@@ -1274,7 +1299,7 @@ public final class UiaBridge extends PlatformBridge {
                 for (int i = 0; i < id.length; i++) {
                     MemoryUtil.memPutInt(runtimeId + (long) i * Integer.BYTES, id[i]);
                 }
-                long started = System.nanoTime();
+                long started = raiseClock();
                 int hresult = Uia.raiseStructureChangedEvent(on.pointer(), (int) raise[0],
                         runtimeId, id.length);
                 long elapsedUs = microsSince(started);
@@ -1447,7 +1472,7 @@ public final class UiaBridge extends PlatformBridge {
                     + ": no vended pattern's property moved");
             return;
         }
-        long started = System.nanoTime();
+        long started = raiseClock();
         StringBuilder raised = new StringBuilder();
         // The two values each property was raised with, kept so that the lines can be said after
         // the raises rather than between them (sayPropertyChange).

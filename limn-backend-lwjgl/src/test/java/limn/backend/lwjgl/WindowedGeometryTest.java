@@ -2,13 +2,13 @@ package limn.backend.lwjgl;
 
 import limn.backend.Platform;
 import limn.backend.WindowConfig;
+import limn.testfixtures.ChildOutput;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.IntBuffer;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -186,15 +186,21 @@ class WindowedGeometryTest {
         if (!finished) {
             child.destroyForcibly().waitFor();
         }
-        String output = Files.readString(log);
+        String output = ChildOutput.read(log);
         assertTrue(finished, "the child never finished:\n" + output);
         Assumptions.assumeFalse(child.exitValue() == NO_DISPLAY,
                 () -> "no window can be opened here:\n" + output);
         assertEquals(0, child.exitValue(), "the child failed:\n" + output);
 
-        assertTrue(output.contains("before: 320x200"), output);
+        // The window's own size is what it was made with times the display's scale where the
+        // system counts a window in pixels: 320x200 on most machines, 640x400 on a Windows display
+        // at 200 %. Whatever it is, it is the size the settling gives back, and never the wrong one.
+        java.util.regex.Matcher before = java.util.regex.Pattern.compile("before: (\\d+x\\d+)").matcher(output);
+        assertTrue(before.find(), output);
+        String own = before.group(1);
+        assertFalse(own.equals("320x180"), "the window's own size is the wrong one: " + output);
         assertTrue(output.contains("answered wrong: 320x180"), output);
-        assertTrue(output.contains("after the settling: 320x200"), output);
+        assertTrue(output.contains("after the settling: " + own), output);
         assertTrue(output.contains("answered wrong again: 320x180"), output);
         assertTrue(output.contains("after a second settling: 320x180"), output);
         assertTrue(output.contains("done"), output);
