@@ -69,6 +69,29 @@ class NativeExtractionTest {
         assertEquals("what it loads", Files.readString(second.resolve("libdependency.so")));
     }
 
+    /**
+     * Asking a packaged library its length opens it when it is a file in a directory, and it stayed
+     * open until the collector came by: on Windows nobody could delete or replace it meanwhile, and
+     * everywhere a process that looked often ran out of files to open.
+     */
+    @Test
+    void lookingAtWhatIsExtractedLeavesNoPackagedFileOpen() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.lang.management.ManagementFactory
+                        .getOperatingSystemMXBean() instanceof com.sun.management.UnixOperatingSystemMXBean,
+                "open files are counted on a Unix; on Windows the directory's own deletion tells");
+        var system = (com.sun.management.UnixOperatingSystemMXBean)
+                java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+        extract();
+        long before = system.getOpenFileDescriptorCount();
+
+        for (int i = 0; i < 60; i++) {
+            extract(); // found whole each time: two lengths asked
+        }
+
+        long left = system.getOpenFileDescriptorCount() - before;
+        assertTrue(left < 30, left + " files left open by 120 looks");
+    }
+
     /** The first library is still there and a dependency is not: reusing it would fail at load. */
     @Test
     void aDirectoryMissingADependencyIsExtractedAgain() throws Exception {

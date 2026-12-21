@@ -247,7 +247,24 @@ public final class NativeExtraction {
     /** The resource's length as its jar's index or its file has it, without reading it; -1 where not known. */
     private static long lengthOf(ClassLoader loader, String resource) throws IOException {
         URL url = loader.getResource(resource);
-        return url == null ? -1 : url.openConnection().getContentLengthLong();
+        if (url == null) {
+            return -1;
+        }
+        java.net.URLConnection connection = url.openConnection();
+        try {
+            return connection.getContentLengthLong();
+        } finally {
+            // A connection to a file in a directory opens the file to answer and keeps it open
+            // until it is collected: Windows then lets nobody delete or replace that file, and a
+            // process that looks often runs out of files anywhere. Its stream is that open file.
+            if ("file".equals(url.getProtocol())) {
+                try {
+                    connection.getInputStream().close();
+                } catch (IOException alreadyGone) {
+                    // nothing was open
+                }
+            }
+        }
     }
 
     /**

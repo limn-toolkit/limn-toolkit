@@ -100,6 +100,12 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- A native library looked at in a directory, as a build's classes and resources are while an
+  application is developed, was left open each time the toolkit asked its length to see whether
+  what it had extracted was whole. The file stayed open until the collector came by: on Windows
+  nobody could delete or replace it meanwhile, and a process that looked often ran out of files to
+  open on any system. Found by running the tests on Windows, where three test classes also built
+  names from paths with the wrong separator; they now pass there.
 - Processes of one application that start together on a machine's first run all start. LWJGL writes
   its native libraries straight to the path it loads them from, so one process could load a file
   another was still writing, or find none: about one start in six failed with four at once
