@@ -375,6 +375,12 @@ public final class ReaderScripts {
      * The climb to the months lands the cursor on the month on show, so step 12 names it like
      * every other step (fixed 2026-09-15; it used to say only that the months were
      * shown, because no month was published as the cursor at all).
+     *
+     * <p>The last five steps climb to the years and page a block of them, there and back, so a
+     * reader is heard over the one move that puts twenty-four other years where twenty-four were:
+     * what it must say is the row and the year the cursor is on now, and never a year of the
+     * block left behind. They come after the pick so the steps before them keep their numbers,
+     * which the recipes that read the tree at a step go by.
      */
     public static final ReaderScript CALENDAR = new ReaderScript("calendar", List.of(
             Step.press(Keys.RIGHT, "moves to the 16th")
@@ -406,7 +412,17 @@ public final class ReaderScripts {
             Step.press(Keys.ENTER, "descends into that month's days")
                     .expecting(cursor(CELL, "October 1, 2026").without(SELECTED)),
             Step.press(Keys.ENTER, "picks the day under the cursor")
-                    .expecting(cursor(CELL, "October 1, 2026").with(SELECTED))));
+                    .expecting(cursor(CELL, "October 1, 2026").with(SELECTED)),
+            Step.chord(Keys.UP, Step.COMMAND, "climbs to the months again")
+                    .expecting(cursor(CELL, "Oct, on show")),
+            Step.chord(Keys.UP, Step.COMMAND, "climbs to the years")
+                    .expecting(cursor(CELL, "2026, on show")),
+            Step.press(Keys.PAGE_DOWN, "pages a block of years ahead")
+                    .expecting(cursor(CELL, "2050, on show")),
+            Step.press(Keys.RIGHT, "moves to the next year of that block")
+                    .expecting(cursor(CELL, "2051")),
+            Step.press(Keys.PAGE_UP, "pages the block back")
+                    .expecting(cursor(CELL, "2027"))));
 
     /**
      * "Date field, segmented": the date's segments, typing into one, clearing one, then the clock
