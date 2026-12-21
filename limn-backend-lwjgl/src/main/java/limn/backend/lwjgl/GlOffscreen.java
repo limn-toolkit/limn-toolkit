@@ -125,7 +125,7 @@ final class GlOffscreen {
             Gl.glPixelStorei(GL_PACK_ALIGNMENT, 1);
             // Where that is the faster read, through the target's pack buffer, converted straight
             // out of its mapping; elsewhere, or when the device refuses, into memory of this call.
-            byte[] rgba = PackBufferRead.wanted() ? target.readThroughPackBuffer() : null;
+            byte[] rgba = PackBufferRead.pictureWanted() ? target.readThroughPackBuffer() : null;
             if (rgba == null) {
                 pixels = MemoryUtil.memAlloc(width * height * 4);
                 Gl.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
