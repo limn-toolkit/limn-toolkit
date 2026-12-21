@@ -191,7 +191,7 @@ final class GlCanvasSurface implements CanvasSurface {
         try {
             Gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
             Gl.glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            if (!(!packBufferRefused && PackBufferRead.wanted() && readThroughPackBuffer(target, x, y, w, h))) {
+            if (!(!packBufferRefused && PackBufferRead.surfaceWanted() && readThroughPackBuffer(target, x, y, w, h))) {
                 // Synchronous by the call's own definition: with no pack buffer bound it returns
                 // with every byte in client memory, which is what lets the caller tell another
                 // process.

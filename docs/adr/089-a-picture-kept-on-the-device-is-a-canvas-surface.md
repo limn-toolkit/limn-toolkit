@@ -3,7 +3,9 @@
 - **Status:** **Accepted**, 2026-12-11, at the owner's word, after a first proposal (pictures shared
   between processes with no copy: IOSurface, dmabuf, D3D11 handles, and video decoded into them) was
   set aside as too large for what it bought; built the same day. Revised 2026-12-12 (section 7):
-  on ANGLE over Metal `readPixels` and `Images.render` read through a pack buffer. Extended
+  on ANGLE over Metal `readPixels` and `Images.render` read through a pack buffer; measured on
+  Windows on 2026-12-21, after which `Images.render` reads through one on ANGLE over Direct3D 11
+  too. Extended
   2026-12-15 by [ADR 090](090-a-scene-drawn-by-its-owner-says-when-it-wants-a-frame-and-what-the-frame-changed.md):
   `readPixels` of one rectangle, and `repaint`, which draws over the last picture; and 2026-12-16
   (section 8) by `writePixels` of one rectangle. Section 9 is what a review found, 2026-12-17.
@@ -141,7 +143,8 @@ from its first read (four more bytes a pixel, counted in its statistics), and th
 painted frame is in the mapped file in 0.5 ms at 1080p and 1.3 ms at 4K. A device that refuses the
 buffer or its mapping gets the direct read, from then on. Everywhere else the read stays the
 direct one: on the system's OpenGL the two are within a millisecond of each other, and on Linux,
-on Windows and on ANGLE over Direct3D 11 the pack buffer is unmeasured.
+on Windows and on ANGLE over Direct3D 11 the pack buffer is unmeasured. *(Windows was measured on
+2026-12-21, below.)*
 
 **`Images.render`** paid the same read. Its framebuffer now has a pack buffer of its own where
 the read goes through one, and the conversion to straight alpha, top-down, reads straight out of
@@ -161,6 +164,29 @@ it did or less. A kept framebuffer holds 12 bytes a pixel there instead of 8; on
 picture makes and deletes its buffer with it, and still gains. On the system's OpenGL the pack
 buffer was the faster one too at 1080p and level at 4K, on this one Mac; that context stays on
 the direct read until more than one machine says otherwise.
+
+**Windows, measured 2026-12-21.** The same benchmark on a Windows 11 ARM64 guest of that Mac, on
+the virtual machine's display adapter: its own OpenGL 3.3 (the guest's driver, over Metal) and
+ANGLE over Direct3D 11, forced. Median of 25 after 8, milliseconds, the least and the most of the
+runs of the benchmark (three on OpenGL, five on ANGLE). No Windows machine with a graphics card of
+its own has been measured.
+
+| | OpenGL 1080p | OpenGL 4K | ANGLE 1080p | ANGLE 4K |
+| --- | --- | --- | --- | --- |
+| `Images.render`, empty scene, direct read | 3.1 to 3.3 | 12.0 to 12.5 | 3.0 to 3.2 | 20.5 to 22.5 |
+| `Images.render`, empty scene, pack buffer | 4.4 to 5.3 | 16.4 to 19.6 | 2.4 to 2.6 | 8.3 to 8.4 |
+| `paint` + read into a mapped file, direct | 1.2 to 1.6 | 3.8 to 6.0 | 1.1 to 2.8 | 3.8 to 6.8 |
+| `paint` + read into a mapped file, pack buffer | 2.8 to 4.0 | 10.1 to 16.0 | 1.1 to 1.8 | 3.9 to 6.0 |
+
+On the guest's own OpenGL the pack buffer is the slower read for both, so that context keeps the
+direct one, which is what it had. On ANGLE over Direct3D 11 a picture drawn off screen is read
+in two fifths of the time at 4K, every run agreeing, so `Images.render` reads through a pack
+buffer there as it does over Metal: through the API an empty picture went from 20 to 21 ms to
+8.5 ms at 4K and a translucent one from 24 to 26 ms to 12 ms. A surface was never slower through
+the buffer and in some runs a millisecond or so faster, in others not at all; that is not worth
+four more bytes a pixel, so `CanvasSurface.readPixels` stays direct there. The rule is two rules
+now, one for each reader (`PackBufferRead`), held by `PackBufferReadTest`. Linux is still
+unmeasured.
 
 **Does `glFinish` wait?** The 0.4 to 0.7 ms of "`paint`, finished" looked too short. A scene whose
 cost is all on the device (200 translucent layers) takes 1.4 ms at 1080p and 5.0 ms at 4K waited

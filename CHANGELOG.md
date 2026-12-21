@@ -97,6 +97,13 @@ Maven Central say which number that was.
 - On ANGLE over Metal `Images.render` reads its picture through a pack buffer: an empty picture
   takes 1.2 ms at 1080p and 5.1 ms at 4K instead of 7.6 ms and 30.7 ms.
   A framebuffer kept there holds 12 bytes a pixel instead of 8.
+- On ANGLE over Direct3D 11, which is what a Windows machine with no usable OpenGL driver draws
+  with, `Images.render` reads its picture through a pack buffer too: an empty picture takes 8.5 ms
+  at 4K instead of 20 to 21 ms and a translucent one 12 ms instead of 24 to 26 ms, measured on a
+  Windows 11 virtual machine and on no Windows machine with a graphics card of its own. A
+  framebuffer kept there holds 12 bytes a pixel instead of 8. `CanvasSurface.readPixels` stays the
+  direct read there, and so does every read on Windows' own OpenGL, where the pack buffer was
+  measured to be the slower one.
 
 ### Fixed
 
