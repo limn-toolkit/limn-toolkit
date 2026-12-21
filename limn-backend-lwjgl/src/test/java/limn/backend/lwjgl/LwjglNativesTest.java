@@ -1,6 +1,7 @@
 package limn.backend.lwjgl;
 
 import limn.backend.Platform;
+import limn.testfixtures.ChildOutput;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -241,8 +242,7 @@ class LwjglNativesTest {
 
     private String log(int process) {
         try {
-            return new String(Files.readAllBytes(directory.resolve(process + ".log")),
-                    java.nio.charset.Charset.forName(System.getProperty("native.encoding", "UTF-8")));
+            return ChildOutput.read(directory.resolve(process + ".log"));
         } catch (IOException unreadable) {
             throw new UncheckedIOException(unreadable);
         }

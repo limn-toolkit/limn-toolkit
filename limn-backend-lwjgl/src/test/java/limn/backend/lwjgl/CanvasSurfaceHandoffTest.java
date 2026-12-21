@@ -7,6 +7,7 @@ import limn.graphics.Color;
 import limn.graphics.Image;
 import limn.graphics.Images;
 import limn.testing.HeadlessUi;
+import limn.testfixtures.ChildOutput;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,7 +18,6 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.nio.MappedByteBuffer;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -152,8 +152,7 @@ class CanvasSurfaceHandoffTest {
     }
 
     private String producerLog() throws Exception {
-        return Files.readString(directory.resolve("producer.log"),
-                java.nio.charset.Charset.forName(System.getProperty("native.encoding", "UTF-8")));
+        return ChildOutput.read(directory.resolve("producer.log"));
     }
 
     /** Waits for frame {@code k}, or fails with the producer's log; skips where it has no context. */

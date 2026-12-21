@@ -142,7 +142,8 @@ class PlatformClipboardTest {
         assertArrayEquals(utf8("<b>título</b>"), system.ownBytes.apply(ClipboardTypes.HTML));
         assertArrayEquals(utf8("<b>título</b>"), system.ownBytes.apply(ClipboardTypes.HTML));
         assertEquals(List.of("html"), made, "made once, however often it is asked for");
-        assertEquals("file:///tmp/a%20b.txt\r\n",
+        // From the file system's root: "file:///" on most systems, "file:///C:/" on Windows.
+        assertEquals(Path.of("/").toAbsolutePath().toUri().toASCIIString() + "tmp/a%20b.txt\r\n",
                 new String(system.ownBytes.apply(ClipboardTypes.FILES), StandardCharsets.US_ASCII));
         assertArrayEquals(utf8("n"), system.ownBytes.apply(NOTE.name()));
         assertNull(system.ownBytes.apply("application/x-nobody"));

@@ -34,9 +34,12 @@ class ClipboardTypesTest {
 
     @Test
     void filesAreAbsoluteEncodedUrisAndComeBackAsPaths() {
-        List<Path> files = List.of(Path.of("/tmp/relatório final.pdf"), Path.of("/etc"));
+        List<Path> files = List.of(Path.of("/tmp/relatório final.pdf").toAbsolutePath(),
+                Path.of("/etc").toAbsolutePath());
+        // Where an absolute path starts: "file:///" on most systems, "file:///C:/" on Windows.
+        String root = Path.of("/").toAbsolutePath().toUri().toASCIIString();
         byte[] list = UriLists.encode(files);
-        assertEquals("file:///tmp/relat%C3%B3rio%20final.pdf\r\nfile:///etc\r\n",
+        assertEquals(root + "tmp/relat%C3%B3rio%20final.pdf\r\n" + root + "etc\r\n",
                 new String(list, StandardCharsets.US_ASCII));
         assertEquals(files, UriLists.decode(list));
         assertEquals(List.of(Path.of("/home/a/b.txt")), UriLists.decode(

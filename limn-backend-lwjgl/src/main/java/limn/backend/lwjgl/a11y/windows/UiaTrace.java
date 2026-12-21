@@ -31,7 +31,8 @@ import java.util.function.Consumer;
  * and every line is formatted only behind {@link #on()}, as the Linux bridge's {@code AtspiTrace}
  * does. {@code -Dlimn.a11y.uia.trace=<file>} opens that file once, at this class's initialization,
  * and writes one line per event flushed as it is written, so a run killed in native code keeps
- * what it had. A test installs its own sink instead, either here or on {@link UiaWindow#trace},
+ * what it had; the one exception is a raise made under another window's guard, whose thread's
+ * lines wait for the guard to be let go ({@link #hold}). A test installs its own sink instead, either here or on {@link UiaWindow#trace},
  * which is where this bridge's own notes have always gone and where its tests read them.
  *
  * <h2>The kinds, which are the first word of every line</h2>
@@ -68,7 +69,9 @@ import java.util.function.Consumer;
  *
  * <p><b>The microseconds a {@code NOTE} reports for a raise</b> —
  * {@code raised FOCUS_CHANGED for node 1001 in 2314 us} — are measured around the platform call
- * alone and exclude everything this class then spends writing the lines beside them. The measured
+ * alone and exclude everything this class spends writing, the lines beside them and the {@code IN}
+ * and {@code CALL} lines of what the platform asks the provider while the raise is in flight
+ * ({@link #spentWriting}). The measured
  * figure for how long a raise waits for a reader's handler (2.5 ms median, one of 50 ms) is read
  * off those notes, and one flushed line to a file on the guest is of the same order as the number;
  * an instrument that inflates the measurement it is read beside would be worse than none.
@@ -172,14 +175,7 @@ final class UiaTrace {
      * @param line the note, already formatted by a caller that checked {@link #on()}
      */
     static void note(String line) {
-        Consumer<String> hook = UiaWindow.trace;
-        if (hook != null) {
-            hook.accept(line);
-        }
-        Consumer<String> sink = file;
-        if (sink != null) {
-            sink.accept(stamp() + "NOTE " + line);
-        }
+        write(line, "NOTE ");
     }
 
     /**
@@ -189,14 +185,117 @@ final class UiaTrace {
      * @param body everything after it
      */
     static void line(String kind, String body) {
-        String whole = kind + ' ' + body + " thread=" + Thread.currentThread().getName();
+        write(kind + ' ' + body + " thread=" + Thread.currentThread().getName(), "");
+    }
+
+    /** The nanoseconds each thread has spent inside the sinks. */
+    private static final ThreadLocal<long[]> WRITING = ThreadLocal.withInitial(() -> new long[1]);
+
+    /**
+     * The lines a thread is holding back, each as what the in-process sink is owed and what the
+     * file is, either of them {@code null}; no list where the thread holds nothing.
+     */
+    private static final ThreadLocal<java.util.List<String[]>> HELD = new ThreadLocal<>();
+
+    /**
+     * Hands one line to whatever is listening, or keeps it while this thread holds the trace back.
+     *
+     * @param line   the line as the in-process sink reads it
+     * @param inFile what the file's copy carries between the stamp and the line
+     */
+    private static void write(String line, String inFile) {
         Consumer<String> hook = UiaWindow.trace;
-        if (hook != null) {
-            hook.accept(whole);
-        }
         Consumer<String> sink = file;
-        if (sink != null) {
-            sink.accept(stamp() + whole);
+        if (hook == null && sink == null) {
+            return;
+        }
+        String stamped = sink == null ? null : stamp() + inFile + line;
+        java.util.List<String[]> held = HELD.get();
+        if (held != null) {
+            // Stamped now, so the file says when it happened and not when it was let go.
+            held.add(new String[] {hook == null ? null : line, stamped});
+            return;
+        }
+        long began = System.nanoTime();
+        try {
+            if (hook != null) {
+                hook.accept(line);
+            }
+            if (sink != null) {
+                sink.accept(stamped);
+            }
+        } finally {
+            WRITING.get()[0] += System.nanoTime() - began;
+        }
+    }
+
+    /**
+     * How long the calling thread has spent inside the sinks, since it began.
+     *
+     * <p>What a raise takes out of the time it reports. The lines the bridge writes about a raise
+     * are said after its clock is read, but the platform calls the provider back <b>on the raising
+     * thread while the raise is in flight</b> whenever a client is listening — the options, the
+     * fragment root, the window's handle — and each of those calls writes its own {@code IN} or
+     * {@code CALL} line there and then. Seven of them were counted inside one raise on a Windows
+     * desktop with no reader running, so with a file named the number was the file's and not the
+     * platform's. They are still written at once, because a run killed inside the raise is the run
+     * whose last lines matter most; the clock just does not run while they are.
+     *
+     * @return nanoseconds, only ever growing, of this thread alone
+     */
+    static long spentWriting() {
+        return WRITING.get()[0];
+    }
+
+    /**
+     * Holds back what the calling thread says from here until {@link #release}, for a stretch in
+     * which a write must not happen: a raise made under another window's guard, which the
+     * user-interface thread waits for. Other threads go on writing.
+     *
+     * <p><b>What it costs is the reason it is used nowhere else:</b> a run that dies inside the
+     * stretch loses the lines held, where every other line is in the file before the next thing
+     * happens.
+     *
+     * @return whether this call began the hold, which is what {@link #release} is to be given: a
+     *         hold inside a hold is the outer one, and with nothing listening there is none
+     */
+    static boolean hold() {
+        if (!on() || HELD.get() != null) {
+            return false;
+        }
+        HELD.set(new java.util.ArrayList<>());
+        return true;
+    }
+
+    /**
+     * Ends a hold and writes what it kept, in the order it was said, each file line with the stamp
+     * of when it was said.
+     *
+     * @param began what {@link #hold} answered; {@code false} does nothing
+     */
+    static void release(boolean began) {
+        if (!began) {
+            return;
+        }
+        java.util.List<String[]> held = HELD.get();
+        HELD.remove();
+        if (held == null || held.isEmpty()) {
+            return;
+        }
+        Consumer<String> hook = UiaWindow.trace;
+        Consumer<String> sink = file;
+        long started = System.nanoTime();
+        try {
+            for (String[] line : held) {
+                if (hook != null && line[0] != null) {
+                    hook.accept(line[0]);
+                }
+                if (sink != null && line[1] != null) {
+                    sink.accept(line[1]);
+                }
+            }
+        } finally {
+            WRITING.get()[0] += System.nanoTime() - started;
         }
     }
 

@@ -332,7 +332,10 @@ class UiaBridgeTest {
     void aWindowNobodyIsReadingCostsOneCall() {
         UiaBridge bridge = UiaBridge.withoutTheGate(0x1234);
         try {
-            assertEquals(Uia.clientsAreListening(), bridge.isListening());
+            // Whatever the session says: on Windows the flag is true with no reader running
+            // whenever any process holds an event handler, and a window nobody asked for and
+            // nobody subscribed to is still not read.
+            assertFalse(bridge.isListening());
             assertTrue(bridge.needsPrimingPublish(),
                     "a client that attached while this window was idle got the empty tree, and "
                             + "nothing else will prompt a walk until something moves");
@@ -2340,11 +2343,15 @@ class UiaBridgeTest {
             bridge.noteAsked();
             bridge.emit(AccessibleEvent.structure(1001, java.util.List.of(child(added, 1)),
                     java.util.List.of(child(4242, 0)), java.util.List.of()));
-            assertNotNull(awaitTrace(trace, l -> l.startsWith("raised STRUCTURE_CHANGED as type 1 on "
-                    + "node 1001 with the runtime id of node 4242 -> 0x0 in ")), "" + trace);
-            assertNotNull(awaitTrace(trace, l -> l.startsWith("raised STRUCTURE_CHANGED as type 0 on "
-                    + "node " + added + " with the runtime id of node " + added + " -> 0x0 in ")),
+            // What the platform answered is its own: nothing where there is no UI Automation,
+            // and on a Windows desktop with a client listening E_FAIL, because the window this
+            // bridge was made for is a number and no window. Raised either way, which is the claim.
+            assertNotNull(awaitTrace(trace, l -> l.matches("raised STRUCTURE_CHANGED as type 1 on "
+                    + "node 1001 with the runtime id of node 4242 -> 0x[0-9a-f]+ in .*")),
                     "" + trace);
+            assertNotNull(awaitTrace(trace, l -> l.matches("raised STRUCTURE_CHANGED as type 0 on "
+                    + "node " + added + " with the runtime id of node " + added
+                    + " -> 0x[0-9a-f]+ in .*")), "" + trace);
             assertTrue(bridge.holdsElementFor(added), "the added child's element was minted");
             assertFalse(bridge.owesAnEvent(), "paid by the time the trace says it was raised");
         } finally {

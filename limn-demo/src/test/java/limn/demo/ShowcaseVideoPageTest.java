@@ -10,6 +10,7 @@ import limn.testing.HeadlessUi;
 import limn.video.VideoStreamSource;
 import limn.video.Videos;
 import limn.video.decode.SyntheticVideoDecoder;
+import limn.testfixtures.ChildOutput;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -472,7 +473,7 @@ class ShowcaseVideoPageTest {
         if (!finished) {
             child.destroyForcibly().waitFor();
         }
-        String output = Files.readString(log);
+        String output = ChildOutput.read(log);
         assertTrue(finished, "the child never finished:\n" + output);
         assertEquals(0, child.exitValue(), output);
         assertTrue(output.contains("decoder available: false"), output);

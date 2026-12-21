@@ -106,6 +106,15 @@ final class HeadlessGl {
         Assumptions.assumeFalse(isEs(), why);
     }
 
+    /**
+     * How the context these tests share was made when GLFW did not make it, as a window's own
+     * context says it to the report of the machine's graphics; null when GLFW made it.
+     */
+    static String createdVia() {
+        open();
+        return eglContext != null ? eglContext.createdVia() : null;
+    }
+
     /** Whether the context is OpenGL ES from ANGLE (ADR 003), which some tests have to know. */
     static boolean isEs() {
         return open() && Gl.api() != DesktopGl.INSTANCE;
