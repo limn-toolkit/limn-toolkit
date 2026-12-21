@@ -29,6 +29,11 @@ import static org.lwjgl.util.harfbuzz.HarfBuzzRaster.hb_raster_image_get_extents
  */
 final class HarfBuzzGlyphs {
 
+    static {
+        // Before this class's first call into HarfBuzz, which is when LWJGL loads it.
+        HarfBuzzNatives.prepare();
+    }
+
     private static final System.Logger LOG = System.getLogger(HarfBuzzGlyphs.class.getName());
 
     /** The largest glyph that is drawn, as {@link StbFont} bounds its own. */

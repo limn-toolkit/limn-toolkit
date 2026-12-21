@@ -36,6 +36,11 @@ import static org.lwjgl.util.harfbuzz.HarfBuzz.hb_font_draw_glyph;
  */
 final class FontOutlines implements GlyphOutlines {
 
+    static {
+        // Before this class's first call into HarfBuzz, which is when LWJGL loads it.
+        HarfBuzzNatives.prepare();
+    }
+
     private final FontStore store;
 
     FontOutlines(FontStore store) {
