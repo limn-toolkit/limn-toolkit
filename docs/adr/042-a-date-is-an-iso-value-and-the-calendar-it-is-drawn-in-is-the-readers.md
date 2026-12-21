@@ -69,6 +69,13 @@ amended; where this summary and a section disagree, the section is right and thi
   proleptic year and a month cell by its year and month, their rows by the first of them, as a
   day is by its date; a test holds that paging a chooser renames no node. Read through the
   accessibility interface on the macOS guest; no reader's speech over a paged block was recorded.
+  *(Heard 2026-12-21 on the Windows guest, Windows 11 ARM64, build 26300: NVDA 2024.4.2 and NVDA
+  2026.3.3, two runs each of the gallery's calendar entry, whose script now climbs to the years and
+  pages a block ahead and back (steps 17 to 20). The four runs said the same thing from the first
+  step to the last: a page spoke the new row and then the year the cursor is on — `'2048 2049 2050
+  2051'`, `'2050, em exibição'`, and back `'2024 2025 2026 2027'`, `'2027'` — and never a year of
+  the block left behind. The jar from before the change was not run beside it, so this is what is
+  heard now and not a before and after; Orca and VoiceOver have not been heard over a paged block.)*
 - Whether `FOCUS` leaving a two-digit year may resolve it is the owner's to confirm (§8).
 - ~~Whether the calendar keeps its verbs during the picker's fade-out~~ Settled 2026-10-12, by the
   owner's word on a defect heard on macOS: a calendar drawn in the scene leaves the accessible
