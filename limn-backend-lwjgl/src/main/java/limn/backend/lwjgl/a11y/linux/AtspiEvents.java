@@ -142,6 +142,14 @@ final class AtspiEvents {
                         || event.state() == Accessible.State.EXPANDABLE)) {
             return withInterfacesSaid(expandChanged(event, context, path), event, context);
         }
+        if (event.type() == AccessibleEvent.Type.STATE_CHANGED
+                && event.state() == Accessible.State.ACTIVE) {
+            return withInterfacesSaid(cursorChanged(event, context, path), event, context);
+        }
+        if (event.type() == AccessibleEvent.Type.STATE_CHANGED
+                && event.state() == Accessible.State.FOCUSABLE) {
+            return withInterfacesSaid(focusableChanged(event, context, path), event, context);
+        }
         if (event.type() == AccessibleEvent.Type.STATE_CHANGED) {
             Signal state = stateChanged(event, context, path);
             return withInterfacesSaid(state == null ? List.of() : List.of(state), event, context);
@@ -538,6 +546,55 @@ final class AtspiEvents {
         int index = descendant == 0 ? -1 : context.indexInParent(descendant);
         return event(context, path, I_EVENT_OBJECT, "ActiveDescendantChanged", "", index, 0,
                 new DBus.Variant("(so)", ref.toStruct()));
+    }
+
+    /**
+     * {@code ACTIVE} flipped: its own {@code StateChanged}, then {@code focused} with the same
+     * value for a row in a container that can hold several, where the state set derives
+     * {@code FOCUSED} from it ({@link AtspiTree#isCursorAmongSeveral}). That is the order GTK
+     * 3.24's tree view sends the two in (read off Orca 46.1's log on the Ubuntu 24.04 guest,
+     * 2026-12-22). The container is read off the tree published with the event, where a row that
+     * has just lost the cursor still names it; a node that tree no longer holds says nothing more.
+     */
+    private static List<Signal> cursorChanged(AccessibleEvent event, Context context,
+                                              String path) {
+        Signal own = stateChanged(event, context, path);
+        if (own == null) {
+            return List.of();
+        }
+        limn.accessibility.AccessibleNode node = context.tree().find(event.nodeId());
+        if (node == null) {
+            return List.of(own);
+        }
+        int container = node.selectionContainer();
+        if (container < 0 || container >= context.tree().nodeCount()
+                || !AtspiTree.holdsSeveral(context.tree().node(container))) {
+            return List.of(own);
+        }
+        boolean on = Boolean.TRUE.equals(event.newValue());
+        return List.of(own, event(context, path, I_EVENT_OBJECT, "StateChanged", "focused",
+                on ? 1 : 0, 0, new DBus.Variant("i", 0)));
+    }
+
+    /**
+     * {@code FOCUSABLE} flipped: its own {@code StateChanged}, then {@code manages-descendants}
+     * with the same value for a container that can hold several, where the state set derives the
+     * one from the other ({@link AtspiTree#managesItsDescendants}): a list disabled and enabled
+     * again loses and regains both. A node the tree no longer holds says nothing more.
+     */
+    private static List<Signal> focusableChanged(AccessibleEvent event, Context context,
+                                                 String path) {
+        Signal own = stateChanged(event, context, path);
+        if (own == null) {
+            return List.of();
+        }
+        limn.accessibility.AccessibleNode node = context.tree().find(event.nodeId());
+        if (node == null || !AtspiTree.holdsSeveral(node)) {
+            return List.of(own);
+        }
+        boolean on = Boolean.TRUE.equals(event.newValue());
+        return List.of(own, event(context, path, I_EVENT_OBJECT, "StateChanged",
+                "manages-descendants", on ? 1 : 0, 0, new DBus.Variant("i", 0)));
     }
 
     /**

@@ -288,12 +288,19 @@ ones that change API are recorded here as they land.
   guest, GTK 3.24's tree view with several selected was read without that second row and with
   `'unselected'` and `'selected'`, and its list box without the second row and with nothing at its
   toggle. Both publish `MANAGES_DESCENDANTS` on the container and `FOCUSED` on the cursor's child,
-  and this bridge publishes neither: Orca 46.1 leaves a selection change alone only on a container
-  that manages its descendants, and speaks a row's selected state only when the row is focused. A
-  build that published both was read by Orca 46.1 as the tree view is, and by Orca 48.9 as before;
-  with either one alone 46.1 still said nothing at `Space`. Whether the bridge should publish them
-  is not decided: no container publishes `MANAGES_DESCENDANTS` by ADR 039's decision 28, and the
-  other scenes have not been heard on such a build. NVDA's and VoiceOver's runs here had their keys
+  and this bridge published neither: Orca 46.1 leaves a selection change alone only on a container
+  that manages its descendants, and speaks a row's selected state only when the row is focused.
+  **Fixed the same day:** on Linux a selection container that can hold several and takes the
+  keyboard itself publishes `MANAGES_DESCENDANTS`, and the cursor's row in a container that can
+  hold several publishes `FOCUSED` (ADR 039's appendix A, §2.4). Orca 46.1 then read the list as
+  it reads the tree view, `'unselected'` and `'selected'` at `Space` and no second row, and Orca
+  48.9 as before. The seventeen scripted entries were heard with real keys on both, before and
+  after: the rest were said alike, but for three. A combo that holds several has its toggles said
+  by Orca 46.1 (ADR 052 §4b). In the table with several selected, both stopped naming the first
+  selected row after the cell a `Shift` step reached, and Orca 46.1 stopped naming that row at
+  select all, where it now says nothing. Neither said `'all items selected'` over the table
+  before or after: the bridge answers `NSelectedRows` from the rows it publishes, five of ten in
+  that table, and Orca asks for as many as `NRows`. That is open. NVDA's and VoiceOver's runs here had their keys
   sent through the scene as well. VoiceOver on macOS 27.2, four runs the same day, said each row the
   cursor reached, `'Carpathians item de lista'`, `'adicionado à seleção 2 linhas selecionadas'` and
   then three as the `Shift` range grew, `'removido da seleção 2 linhas selecionadas'` and

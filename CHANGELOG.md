@@ -107,6 +107,14 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- Orca 46.1, the reader of Ubuntu 24.04, reads a `ListView` with several selected as it reads
+  GTK's tree view: it says "selected" and "unselected" when `Space` toggles the cursor's row, and
+  no longer names the first selected row after each row a `Shift` step reaches. It says a toggle
+  in a `ComboBox` that holds several too, and in a `Table` with several selected neither it nor
+  Orca 48.9 names the first selected row after the cell the cursor reached. On Linux a list,
+  table or tree that can hold several now says it manages its descendants, and the cursor's row
+  says it is focused, as GTK 3's tree view does. Orca 48.9 read the list rightly before and reads
+  it the same. A tree with several selected was not heard.
 - On Linux a variable font is drawn at the weight asked for on a Wayland desktop too, and a window
   keeps its frame whichever of text and window comes first. LWJGL's HarfBuzz calls itself
   `libharfbuzz.so.0`, as the system's does, and a process holds one library of a name. GLFW on
