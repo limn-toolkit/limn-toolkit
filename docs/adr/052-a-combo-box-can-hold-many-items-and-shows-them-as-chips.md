@@ -149,6 +149,12 @@ ComboBox<Status> status = new ComboBox<>(List.of(Status.values()), Status::label
   Andes, Carpathians" and, for one item, "Cordilheiras Atlas"; Orca 46.1 reads as before.
 - **Orca 46.1 (Ubuntu X11, list in a window):** the field "2 selecionados: Andes, Carpathians"
   before and "2 selecionados: Andes, Atlas" after; "Atlas. not selected."; a toggle is not announced.
+  *Fixed 2026-12-22:* the cursor's option is published `FOCUSED` on Linux, which is what Orca 46.1
+  asks of a row before it speaks its toggle, and it says "selected" and "unselected" at Space
+  (heard with real keys, three runs). The list itself does not publish `MANAGES_DESCENDANTS`, as a
+  list that takes the keyboard does: with it, in the editable one, Orca 46.1 and 48.9 both said
+  nothing at Enter and nothing of the field when Escape closed the list (ADR 039's appendix A,
+  §2.4).
 - **VoiceOver:** the rows, and each toggle as the field's new value ("3 selecionados: Andes, Atlas,
   Carpathians") followed by "texto inserido". Two things left open: that suffix, and a lone
   "Nenhum" after Escape closes the editable one's list while it holds Atlas.

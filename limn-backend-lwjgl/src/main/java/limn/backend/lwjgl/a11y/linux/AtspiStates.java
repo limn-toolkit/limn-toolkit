@@ -55,12 +55,24 @@ final class AtspiStates {
      */
     static final int SINGLE_LINE = 26;
 
+    /**
+     * {@code Atspi.StateType.MANAGES_DESCENDANTS}: a container that tells its clients where its
+     * cursor is with {@code ActiveDescendantChanged}. Bit 31, read off the Ubuntu 24.04 and the
+     * Fedora 42 guests' typelibs on 2026-12-22. Never a toolkit state: derived for a selection
+     * container that can hold several and takes the keyboard itself
+     * ({@code AtspiTree#managesItsDescendants}).
+     */
+    static final int MANAGES_DESCENDANTS = 31;
+
+    /** {@code Atspi.StateType.FOCUSED}, for the one place that derives it: the cursor's row. */
+    static final int FOCUSED = 12;
+
     private static final Map<Accessible.State, Integer> BIT = new EnumMap<>(Accessible.State.class);
 
     static {
         BIT.put(Accessible.State.ENABLED, 8);
         BIT.put(Accessible.State.FOCUSABLE, 11);
-        BIT.put(Accessible.State.FOCUSED, 12);
+        BIT.put(Accessible.State.FOCUSED, FOCUSED);
         BIT.put(Accessible.State.VISIBLE, 30);
         BIT.put(Accessible.State.SHOWING, 25);
         BIT.put(Accessible.State.SELECTABLE, 22);

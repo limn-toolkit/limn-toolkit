@@ -85,7 +85,10 @@ amended; where this summary and a section disagree, the section is right and thi
   `'2027.'` climbing, `'2048.'` `'2049.'` `'2050, em exibição.'` `'2051.'` a block ahead, `'2051.'`
   the next year, and the first row again the block back. Neither spoke a year of the block left
   behind. After a row Orca 48.9 did not go on to name the cell the cursor is on, over the years as
-  over the days; that is how it read every row it landed on in this run.)*
+  over the days; that is how it read every row it landed on in this run. These runs had their keys
+  sent through the scene, and Fedora's with GNOME's overview open; heard again on both guests with
+  the keys pressed on the keyboard and the window in front, twice each, both said the same over the
+  years.)*
   *(Heard the same day with VoiceOver on macOS 27.2, four runs that say the same over the years:
   `'2026, em exibição célula (3 de 4)'` climbing to them, `'2050, em exibição célula (3 de 4)'` a
   block ahead, `'2051 célula (4 de 4)'` the next year and `'2027 célula (4 de 4)'` the block back,

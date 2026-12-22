@@ -1520,6 +1520,101 @@ class AtspiTreeTest {
         assertEquals("Ctrl+S", actionsKeyColumn(1002));
     }
 
+    /**
+     * A focused list of three rows with the keyboard cursor on the second, which is not selected.
+     *
+     * @param several   whether the list can hold several selected rows
+     * @param focusable whether the list takes the keyboard itself, which a combo's does not
+     */
+    private void publishAWindowWithAListAndItsCursor(boolean several, boolean focusable) {
+        Accessibility a = new Accessibility();
+        AccessibilityAccess.beginWalk(a, 400, 300, Locale.ENGLISH);
+        AccessibilityAccess.begin(a, 1000, AccessibleNode.NONE, Locale.ENGLISH, 0, 0, 400, 300);
+        a.role(Accessible.Role.WINDOW);
+        AccessibilityAccess.inherited(a, true, true, true, false, false);
+        int list = AccessibilityAccess.begin(a, 7500, 0, Locale.ENGLISH, 0, 0, 400, 300);
+        a.role(Accessible.Role.LIST);
+        a.selection(several, false);
+        AccessibilityAccess.inherited(a, true, true, true, focusable, focusable);
+        for (int r = 0; r < 3; r++) {
+            AccessibilityAccess.begin(a, 7510 + r, list, Locale.ENGLISH, 0, r * 30, 400, 30);
+            a.role(Accessible.Role.LIST_ITEM);
+            a.name(I18nString.literal("Row " + r), Accessible.NameFrom.CONTENT);
+            a.selectionItem(r == 0, r + 1, 3);
+            a.action(Accessible.Action.SELECT);
+            if (r == 1) {
+                a.state(Accessible.State.ACTIVE);
+            }
+            AccessibilityAccess.inherited(a, true, true, true, false, false);
+            a.end();
+        }
+        a.end();
+        a.end();
+        tree.set(a.publish(7500, 0, 0, 1f, true));
+    }
+
+    private long stateSet(long id) {
+        List<?> words = (List<?>) call(path(id), Atspi.I_ACCESSIBLE, "GetState", null).body[0];
+        return (((Number) words.get(1)).longValue() << 32)
+                | (((Number) words.get(0)).longValue() & 0xffffffffL);
+    }
+
+    /**
+     * A list that can hold several says it manages its descendants, and the row its cursor is on
+     * says it is focused, as GTK 3's tree view says both. Orca 46.1 reads the two: without the
+     * first it took every change of the selection as the focus moving to the first selected row
+     * and read that row after the one the cursor reached, and without the second it said nothing
+     * when Space selected or unselected the cursor's row (heard on the Ubuntu 24.04 guest,
+     * 2026-12-22, with keys the reader saw).
+     */
+    @Test
+    void aListThatHoldsSeveralManagesItsDescendantsAndItsCursorsRowIsFocused() {
+        publishAWindowWithAListAndItsCursor(true, true);
+        long manages = 1L << AtspiStates.MANAGES_DESCENDANTS;
+        long focused = 1L << AtspiStates.FOCUSED;
+
+        assertTrue((stateSet(7500) & manages) != 0, "the list manages its descendants");
+        assertTrue((stateSet(7500) & focused) != 0, "and keeps the focus it holds");
+        assertTrue((stateSet(7511) & focused) != 0, "the cursor's row is focused too");
+        assertEquals(0, stateSet(7511) & manages, "a row manages nothing");
+        assertEquals(0, stateSet(7510) & focused,
+                "a selected row the cursor is not on is not focused");
+        assertEquals(0, stateSet(7512) & focused);
+        assertEquals(0, stateSet(1000) & manages, "nor does the window manage anything");
+    }
+
+    /**
+     * Where one row at most is selected neither bit is said: the selected row is the cursor's own,
+     * so nothing is read twice, and what the readers said over such a list, a tab strip, a menu
+     * and a calendar is on record as it was.
+     */
+    @Test
+    void aListThatHoldsOneRowSaysNeitherOfTheTwo() {
+        publishAWindowWithAListAndItsCursor(false, true);
+
+        assertEquals(0, stateSet(7500) & (1L << AtspiStates.MANAGES_DESCENDANTS));
+        assertEquals(0, stateSet(7511) & (1L << AtspiStates.FOCUSED),
+                "the cursor's row is active and no more");
+        assertTrue((stateSet(7500) & (1L << AtspiStates.FOCUSED)) != 0);
+    }
+
+    /**
+     * A list that holds several and never takes the keyboard is a combo's, whose field keeps the
+     * focus. It does not manage its descendants: on such a list Orca reads a change of the
+     * selection as the focus reaching the selected option, which is what brings it back from the
+     * field to the option Enter toggled, and with the bit it said nothing there and nothing of
+     * the field when the list closed (heard on Orca 46.1 and 48.9, 2026-12-22). The cursor's row
+     * is focused all the same, which is what Space over it is spoken by.
+     */
+    @Test
+    void aListThatHoldsSeveralAndNeverTakesTheKeyboardDoesNotManageItsDescendants() {
+        publishAWindowWithAListAndItsCursor(true, false);
+
+        assertEquals(0, stateSet(7500) & (1L << AtspiStates.MANAGES_DESCENDANTS));
+        assertTrue((stateSet(7511) & (1L << AtspiStates.FOCUSED)) != 0,
+                "the cursor's row is focused, as in a list that takes the keyboard");
+    }
+
     private DBus.Msg call(String path, String iface, String member, String sig, Object... args) {
         DBus.Msg m = DBus.Msg.call("org.a11y.atspi.Registry", path, iface, member, sig, args);
         m.path = path;

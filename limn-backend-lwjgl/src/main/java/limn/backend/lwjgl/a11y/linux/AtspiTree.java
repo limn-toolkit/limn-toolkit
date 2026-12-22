@@ -463,7 +463,7 @@ final class AtspiTree {
                 tree.children(node).size(),
                 new ArrayList<>(interfacesOf(false, node)),
                 nameOf(tree, node), roleOf(node), node.description(),
-                Atspi.stateWords(statesOf(node)),
+                Atspi.stateWords(statesOf(tree, node)),
         };
     }
 
@@ -824,7 +824,8 @@ final class AtspiTree {
                 return DBus.Msg.ret(m, "s", root ? "application" : roleNameOf(node));
             case "GetState":
                 return DBus.Msg.ret(m, "au",
-                        Atspi.stateWords(root ? Atspi.state(Atspi.STATE_ENABLED) : statesOf(node)));
+                        Atspi.stateWords(root ? Atspi.state(Atspi.STATE_ENABLED)
+                                : statesOf(at.tree(), node)));
             case "GetAttributes":
                 return DBus.Msg.ret(m, "a{ss}", root ? Atspi.attrs("toolkit", "limn")
                         : attributesOf(node));
@@ -955,11 +956,72 @@ final class AtspiTree {
      * desktop ships. What says a menu is open here is what says it there: {@code selected} on the
      * title, which this toolkit already publishes from the same bar's selection facet.
      */
-    private static long statesOf(AccessibleNode node) {
+    private static long statesOf(AccessibleTree tree, AccessibleNode node) {
         if (AtspiMenuShape.isMenuRow(node)) {
             return AtspiMenuShape.states(node); // ADR 039 §4.2's exception, under its shape
         }
-        return AtspiStates.setOf(node::has);
+        long out = AtspiStates.setOf(node::has);
+        if (managesItsDescendants(node)) {
+            out |= 1L << AtspiStates.MANAGES_DESCENDANTS;
+        }
+        if (isCursorAmongSeveral(tree, node)) {
+            out |= 1L << AtspiStates.FOCUSED;
+        }
+        return out;
+    }
+
+    /** Whether a node is a selection container that can hold several. */
+    static boolean holdsSeveral(AccessibleNode node) {
+        return node.selection() != null && node.selection().multiSelectable();
+    }
+
+    /**
+     * Whether a node is a selection container that can hold several and takes the keyboard itself,
+     * which on this platform says {@code MANAGES_DESCENDANTS}.
+     *
+     * <p>GTK 3's tree view and list box say it, and they are what tells a client where the cursor
+     * is with {@code ActiveDescendantChanged}, as this bridge does. Orca 46.1 leaves a
+     * {@code SelectionChanged} alone only on a container that says it, and on any other takes the
+     * change as the focus moving to the container's first selected child: after a Shift+Down it
+     * read the new row and then the first row of the range (heard on the Ubuntu 24.04 guest,
+     * 2026-12-22, with real keys; the tree view beside it was read without the second row). Where
+     * one row at most is selected that child is the cursor's own row and nothing is read twice,
+     * so the bit is kept to where it changes what is heard.
+     *
+     * <p>Not on a list that never takes the keyboard, which is a combo's: there the field keeps
+     * the focus, typing moves a reader onto the field, and that same reading of a
+     * {@code SelectionChanged} is what brings Orca back to the option Enter has just toggled. With
+     * the bit on that list Orca 46.1 and 48.9 both said nothing at Enter, and nothing of the field
+     * and what it holds when Escape closed the list (the gallery's "Combo box, many, editable",
+     * same day).
+     *
+     * <p>A selection mode changed after the node was published moves this bit and raises no
+     * {@code StateChanged} for it; a {@code FOCUSABLE} flip does ({@code AtspiEvents}).
+     */
+    static boolean managesItsDescendants(AccessibleNode node) {
+        return holdsSeveral(node) && node.has(limn.accessibility.Accessible.State.FOCUSABLE);
+    }
+
+    /**
+     * Whether a node is the keyboard cursor's row in a container that can hold several, which on
+     * this platform says {@code FOCUSED} as well as {@code ACTIVE}.
+     *
+     * <p>A row is published {@code ACTIVE} only while its widget holds the keyboard, and GTK 3's
+     * tree view says both of the cell its cursor is on. Orca 46.1 speaks "selected" and
+     * "unselected" after a Space only for a row that says it is focused; with
+     * {@link #managesItsDescendants} alone it went on saying nothing (same guest, same day). This
+     * one holds in a combo's list too, where Space toggles the option the cursor is on. The widget
+     * keeps its own {@code FOCUSED}, as the tree view does. The bit's {@code StateChanged} travels
+     * with the row's {@code ACTIVE} flip ({@code AtspiEvents}), so a client's cache never holds it
+     * on a row the cursor has left.
+     */
+    static boolean isCursorAmongSeveral(AccessibleTree tree, AccessibleNode node) {
+        if (!node.has(limn.accessibility.Accessible.State.ACTIVE)) {
+            return false;
+        }
+        int container = node.selectionContainer();
+        return container >= 0 && container < tree.nodeCount()
+                && holdsSeveral(tree.node(container));
     }
 
     /**

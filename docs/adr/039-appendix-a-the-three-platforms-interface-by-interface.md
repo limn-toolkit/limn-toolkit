@@ -1710,8 +1710,9 @@ was one `ChildrenChanged` with an empty detail and an `i` per new node, and a `r
 destroyed node's own dead path, whose `int` crashed Orca's `_ignore_children_changed`. A frame
 arriving or leaving after the join gets the same `AddAccessible`/`RemoveAccessible` after its
 `ChildrenChanged` from the application object, which closes what §2.3's amendment of this date left
-to this item. No container publishes `MANAGES_DESCENDANTS`: decision 28 keeps clients' child caches
-correct instead.
+to this item. No container publishes `MANAGES_DESCENDANTS` for this: decision 28 keeps clients'
+child caches correct instead. *(Since 2026-12-22 a list that holds several publishes it for what a
+reader does with a selection change, not for its children; see `ACTIVE` and `FOCUSABLE` below.)*
 
 **`INVALIDATED` and the reserved tail (L6; decision 28; semantics 4 and 7).** The table has no
 `INVALIDATED` row; on Linux it sends nothing of its own — the bridge holds no per-node state to sweep,
@@ -1802,6 +1803,33 @@ the bit an event names, so without it a client that cached a closed branch and h
 held both. Its former value is read off the node in the tree the window published before
 (`AtspiBridge.previousTree`), because a publish may flip both bits at once. GTK 4.22.4 sends
 `expandable` and `expanded` only (whether its state set carries `COLLAPSED` was not read).
+
+**`STATE_CHANGED` for `ACTIVE` and `FOCUSABLE`, and the two bits a container that holds several
+derives (added 2026-12-22).** A selection container that can hold several and is `FOCUSABLE`
+publishes `MANAGES_DESCENDANTS` (31, read off the Ubuntu 24.04 and Fedora 42 typelibs), and the
+node published `ACTIVE` whose selection container can hold several publishes `FOCUSED` (12) beside
+the container's own. Neither is a toolkit state. GTK 3.24's tree view and list box publish both,
+and Orca 46.1 reads them: its `onSelectionChanged` leaves the event alone only on a container that
+manages its descendants and otherwise moves its focus to the first selected child, and its
+`onSelectedChanged` speaks only for a source that is focused. Without them it named the first
+selected row after every row a `Shift` step reached and said nothing at `Space`, over a list the
+tree view beside it was read rightly (ADR 046's record of this date); with either one alone it
+still said nothing at `Space`. Orca 48.9 asks neither of a list and read it rightly before and
+after. A container that holds one publishes neither, where the first selected child is the cursor's
+own row and what the readers said is on record. A list that never takes the keyboard, which is a
+combo's, publishes `FOCUSED` on its cursor's option and not `MANAGES_DESCENDANTS`: the field keeps
+the focus there, typing moves Orca onto the field, and its reading of the selection change is what
+brings it back to the option `Enter` toggled; with the bit on that list both Orcas said nothing at
+`Enter` and nothing of the field when `Escape` closed the list. The derived bits travel with the
+flips that move them, since libatspi sets or clears only the bit an event names: `StateChanged`
+`active` is followed by `focused` with the same value for such a row, the order GTK 3.24's tree
+view sends them in, and `focusable` by `manages-descendants` for a container that can hold
+several. A selection mode changed on a published container raises nothing. Heard with real keys
+over the seventeen scripted entries on Orca 46.1 and 48.9, before and after. Pinned by
+`AtspiTreeTest.aListThatHoldsSeveralManagesItsDescendantsAndItsCursorsRowIsFocused`,
+`aListThatHoldsOneRowSaysNeitherOfTheTwo`,
+`aListThatHoldsSeveralAndNeverTakesTheKeyboardDoesNotManageItsDescendants` and
+`AtspiEventsTest.theCursorsFlipCarriesFocusedForARowAmongSeveralAndNowhereElse`.
 
 **`VALUE_CHANGED` (settled linux-value-text; added 2026-09-15 with the `Text` interface, §2.3's
 amendment of this date).** `PropertyChange` `accessible-value` with the new number as a `d`, as

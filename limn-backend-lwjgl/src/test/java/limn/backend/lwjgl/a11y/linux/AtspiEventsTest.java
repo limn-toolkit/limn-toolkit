@@ -482,6 +482,81 @@ class AtspiEventsTest {
     }
 
     /**
+     * The cursor's row in a list that holds several is published focused as well as active, so the
+     * derived bit travels with the flip that moves it, after it, on and off. Anywhere else the flip
+     * is one signal, as it was.
+     */
+    @Test
+    void theCursorsFlipCarriesFocusedForARowAmongSeveralAndNowhereElse() {
+        limn.accessibility.Accessibility a = new limn.accessibility.Accessibility();
+        AccessibilityAccess.beginWalk(a, 400, 300, java.util.Locale.ENGLISH);
+        AccessibilityAccess.begin(a, 1000, limn.accessibility.AccessibleNode.NONE,
+                java.util.Locale.ENGLISH, 0, 0, 400, 300);
+        a.role(Accessible.Role.WINDOW);
+        AccessibilityAccess.inherited(a, true, true, true, false, false);
+        long[] lists = {2000, 3000};
+        boolean[] several = {true, false};
+        for (int l = 0; l < lists.length; l++) {
+            int list = AccessibilityAccess.begin(a, lists[l], 0, java.util.Locale.ENGLISH, 0,
+                    100 * l, 400, 100);
+            a.role(Accessible.Role.LIST);
+            a.selection(several[l], false);
+            AccessibilityAccess.inherited(a, true, true, true, true, false);
+            for (int r = 0; r < 2; r++) {
+                AccessibilityAccess.begin(a, lists[l] + 1 + r, list, java.util.Locale.ENGLISH, 0,
+                        100 * l + 30 * r, 400, 30);
+                a.role(Accessible.Role.LIST_ITEM);
+                a.selectionItem(false, r + 1, 2);
+                AccessibilityAccess.inherited(a, true, true, true, false, false);
+                a.end();
+            }
+            a.end();
+        }
+        AccessibilityAccess.begin(a, 4000, 0, java.util.Locale.ENGLISH, 0, 200, 400, 30);
+        a.role(Accessible.Role.BUTTON);
+        AccessibilityAccess.inherited(a, true, true, true, true, false);
+        a.end();
+        a.end();
+        AccessibleTree tree = a.publish(0, 0, 0, 1f, true);
+
+        assertEquals(List.of(List.of("active", 1, 0, 0), List.of("focused", 1, 0, 0)),
+                AtspiEvents.of(AccessibleEvent.state(2001, Accessible.State.ACTIVE, true),
+                        over(tree)).stream().map(AtspiEventsTest::shape).toList(),
+                "the cursor reached a row among several");
+        assertEquals(List.of(List.of("active", 0, 0, 0), List.of("focused", 0, 0, 0)),
+                AtspiEvents.of(AccessibleEvent.state(2002, Accessible.State.ACTIVE, false),
+                        over(tree)).stream().map(AtspiEventsTest::shape).toList(),
+                "and left one: a client's cache holds focused on no row the cursor is not on");
+        assertEquals(List.of(List.of("active", 1, 0, 0)),
+                AtspiEvents.of(AccessibleEvent.state(3001, Accessible.State.ACTIVE, true),
+                        over(tree)).stream().map(AtspiEventsTest::shape).toList(),
+                "a row in a list that holds one is active and no more");
+        assertEquals(List.of(List.of("active", 1, 0, 0)),
+                AtspiEvents.of(AccessibleEvent.state(4000, Accessible.State.ACTIVE, true),
+                        over(tree)).stream().map(AtspiEventsTest::shape).toList(),
+                "nor is a node that is no member of any selection");
+        assertEquals(List.of(List.of("active", 1, 0, 0)),
+                AtspiEvents.of(AccessibleEvent.state(9999, Accessible.State.ACTIVE, true),
+                        over(tree)).stream().map(AtspiEventsTest::shape).toList(),
+                "a node the tree no longer holds says its own flip and nothing derived");
+
+        assertEquals(List.of(List.of("focusable", 0, 0, 0),
+                        List.of("manages-descendants", 0, 0, 0)),
+                AtspiEvents.of(AccessibleEvent.state(2000, Accessible.State.FOCUSABLE, false),
+                        over(tree)).stream().map(AtspiEventsTest::shape).toList(),
+                "a list that holds several manages its descendants while it takes the keyboard, "
+                        + "so the one flip carries the other");
+        assertEquals(List.of(List.of("focusable", 1, 0, 0),
+                        List.of("manages-descendants", 1, 0, 0)),
+                AtspiEvents.of(AccessibleEvent.state(2000, Accessible.State.FOCUSABLE, true),
+                        over(tree)).stream().map(AtspiEventsTest::shape).toList());
+        assertEquals(List.of(List.of("focusable", 0, 0, 0)),
+                AtspiEvents.of(AccessibleEvent.state(3000, Accessible.State.FOCUSABLE, false),
+                        over(tree)).stream().map(AtspiEventsTest::shape).toList(),
+                "a list that holds one never managed any");
+    }
+
+    /**
      * A parent's children moved: per child, {@code ChildrenChanged} from the parent with the index
      * and the child's reference, and the cache told of what left the tree and what arrived
      * (LINUX-NEW-1, LAB-NEW-3). Removals first, highest former index first; then additions and

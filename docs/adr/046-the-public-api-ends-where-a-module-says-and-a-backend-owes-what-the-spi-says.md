@@ -278,14 +278,30 @@ ones that change API are recorded here as they land.
   Wayland twice each. NVDA said the same in the three runs: `'Cordilheiras'` `'lista'`, each row
   the cursor reached with its place, `'Carpathians'` `'4 de 10'`, the same as a `Shift` range grew,
   `'não selecionado'` and `'selecionado'` as `Space` took the cursor's row out and put it back, and
-  nothing at select all. Orca named the list, its ten items and each row the cursor reached, and
-  never said a row was selected or not: at `Space` 46.1 said nothing, and 48.9 named the first
-  selected row, `'Carpathians.'`, when the cursor's row went out and nothing when it came back;
-  46.1 named that first row after each `Shift` step too, and at select all a row that was one in
-  one run and another in the next, where 48.9 said nothing. The bridge's events reached Orca at each of
-  these steps, the row's selected state, the active descendant and the list's selection change;
-  a native list has not been heard beside it, so whether this is how Orca reads any list with
-  several selected is not known. VoiceOver on macOS 27.2, four runs the same day, said each row the
+  nothing at select all. Orca's first runs that day are struck: the keys went through the scene,
+  which Orca never sees, and it decides what to say by the last key it saw; on Fedora GNOME's
+  overview was open besides, so the gallery's window was not in front. Heard again with the keys
+  pressed on the keyboard and the window in front, twice each: Orca 48.9 named each row the cursor
+  reached, said `'unselected'` and `'selected'` at `Space` and `'all items selected'` at select
+  all. Orca 46.1 said `'all items selected'`, nothing at `Space`, and after each `Shift` step the
+  new row and then the first selected one, `'Caucasus.'` `'Carpathians.'`. Beside it on the same
+  guest, GTK 3.24's tree view with several selected was read without that second row and with
+  `'unselected'` and `'selected'`, and its list box without the second row and with nothing at its
+  toggle. Both publish `MANAGES_DESCENDANTS` on the container and `FOCUSED` on the cursor's child,
+  and this bridge published neither: Orca 46.1 leaves a selection change alone only on a container
+  that manages its descendants, and speaks a row's selected state only when the row is focused.
+  **Fixed the same day:** on Linux a selection container that can hold several and takes the
+  keyboard itself publishes `MANAGES_DESCENDANTS`, and the cursor's row in a container that can
+  hold several publishes `FOCUSED` (ADR 039's appendix A, §2.4). Orca 46.1 then read the list as
+  it reads the tree view, `'unselected'` and `'selected'` at `Space` and no second row, and Orca
+  48.9 as before. The seventeen scripted entries were heard with real keys on both, before and
+  after: the rest were said alike, but for three. A combo that holds several has its toggles said
+  by Orca 46.1 (ADR 052 §4b). In the table with several selected, both stopped naming the first
+  selected row after the cell a `Shift` step reached, and Orca 46.1 stopped naming that row at
+  select all, where it now says nothing. Neither said `'all items selected'` over the table
+  before or after: the bridge answers `NSelectedRows` from the rows it publishes, five of ten in
+  that table, and Orca asks for as many as `NRows`. That is open. NVDA's and VoiceOver's runs here had their keys
+  sent through the scene as well. VoiceOver on macOS 27.2, four runs the same day, said each row the
   cursor reached, `'Carpathians item de lista'`, `'adicionado à seleção 2 linhas selecionadas'` and
   then three as the `Shift` range grew, `'removido da seleção 2 linhas selecionadas'` and
   `'adicionado à seleção 3 linhas selecionadas'` at `Space`, and `'10 linhas selecionadas'` at select
