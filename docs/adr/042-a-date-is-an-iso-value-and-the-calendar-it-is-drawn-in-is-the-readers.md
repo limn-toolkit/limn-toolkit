@@ -75,7 +75,18 @@ amended; where this summary and a section disagree, the section is right and thi
   step to the last: a page spoke the new row and then the year the cursor is on — `'2048 2049 2050
   2051'`, `'2050, em exibição'`, and back `'2024 2025 2026 2027'`, `'2027'` — and never a year of
   the block left behind. The jar from before the change was not run beside it, so this is what is
-  heard now and not a before and after; Orca and VoiceOver have not been heard over a paged block.)*
+  heard now and not a before and after.)*
+  *(Heard 2026-12-22 with Orca on two guests, two runs each of the same entry, the two of a guest
+  saying the same over the years: Ubuntu 24.04 on X11 with Orca 46.1 and at-spi2-core 2.52, and
+  Fedora 42 on Wayland, GNOME 48, with Orca 48.9 and at-spi2-core 2.56.8. Orca 46.1 spoke the cell
+  alone: `'2026, em exibição.'` climbing to the years, `'2050, em exibição.'` a block ahead,
+  `'2051.'` the next year, `'2027.'` the block back. Orca 48.9 spoke the row where the row changed
+  and the cell where it did not: `'2024.'` `'grayed.'` `'2025.'` `'grayed.'` `'2026, em exibição.'`
+  `'2027.'` climbing, `'2048.'` `'2049.'` `'2050, em exibição.'` `'2051.'` a block ahead, `'2051.'`
+  the next year, and the first row again the block back. Neither spoke a year of the block left
+  behind. After a row Orca 48.9 did not go on to name the cell the cursor is on, over the years as
+  over the days; that is how it read every row it landed on in this run. VoiceOver has not been
+  heard over a paged block.)*
 - Whether `FOCUS` leaving a two-digit year may resolve it is the owner's to confirm (§8).
 - ~~Whether the calendar keeps its verbs during the picker's fade-out~~ Settled 2026-10-12, by the
   owner's word on a defect heard on macOS: a calendar drawn in the scene leaves the accessible

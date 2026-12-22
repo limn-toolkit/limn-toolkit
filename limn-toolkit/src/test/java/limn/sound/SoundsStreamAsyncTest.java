@@ -230,6 +230,9 @@ class SoundsStreamAsyncTest {
         // The disposer runs on the pool, so the assertion is a pumped wait rather than a drain.
         pumpUntil(() -> engine.stops.get() == 1);
         assertEquals(0, delivered.get(), "a refused delivery does not reach onSuccess");
+        // Waited for as the stop was: a stop is counted and then closes the file, on the pool's
+        // thread, which may be between the two when this one looks.
+        pumpUntil(() -> decoder.sources.get(0).closes.get() == 1);
         assertEquals(1, decoder.sources.get(0).closes.get(), "stopping the stream closed the file");
     }
 

@@ -273,6 +273,19 @@ ones that change API are recorded here as they land.
   index, as the table's does: equal items are two rows. `SINGLE` behaves and looks exactly as
   before, which the unchanged test suite and accessibility transcripts hold; the rows contract now
   runs with `MULTI` entered. A live reader run over a multiple-selection list is owed.
+  *(Heard 2026-12-22 over the gallery's "List view, several selected", pt-BR: NVDA 2024.4.2 twice
+  and 2026.3.3 once on Windows 11, Orca 46.1 on Ubuntu 24.04 on X11 and Orca 48.9 on Fedora 42 on
+  Wayland twice each. NVDA said the same in the three runs: `'Cordilheiras'` `'lista'`, each row
+  the cursor reached with its place, `'Carpathians'` `'4 de 10'`, the same as a `Shift` range grew,
+  `'não selecionado'` and `'selecionado'` as `Space` took the cursor's row out and put it back, and
+  nothing at select all. Orca named the list, its ten items and each row the cursor reached, and
+  never said a row was selected or not: at `Space` 46.1 said nothing, and 48.9 named the first
+  selected row, `'Carpathians.'`, when the cursor's row went out and nothing when it came back;
+  46.1 named that first row after each `Shift` step too, and at select all a row that was one in
+  one run and another in the next, where 48.9 said nothing. The bridge's events reached Orca at each of
+  these steps, the row's selected state, the active descendant and the list's selection change;
+  a native list has not been heard beside it, so whether this is how Orca reads any list with
+  several selected is not known. VoiceOver has not been heard again.)*
 - **API-9, the date widgets' handlers (decision 137).** One handler each, a `Runnable` that reads
   what it needs: `DatePicker.onSelect` and `CalendarView.onSelect` (a day in `SINGLE`, a closed
   period in `RANGE`; the first click of a period still reaches nothing) and `DateField.onChange`,

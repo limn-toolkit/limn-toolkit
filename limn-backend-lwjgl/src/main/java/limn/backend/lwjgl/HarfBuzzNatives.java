@@ -148,7 +148,10 @@ final class HarfBuzzNatives {
         return new ClassLoader(loader) {
             @Override
             public InputStream getResourceAsStream(String name) {
-                InputStream in = super.getResourceAsStream(name);
+                // Asked of the loader itself and not of this view's superclass, which would open
+                // the resource's address on its own: a loader that keeps count of what it opened,
+                // as one over jars does, then lets go of the jar when it is closed.
+                InputStream in = loader.getResourceAsStream(name);
                 if (in == null) {
                     return null;
                 }
