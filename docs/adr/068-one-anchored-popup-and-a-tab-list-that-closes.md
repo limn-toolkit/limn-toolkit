@@ -113,8 +113,17 @@ after Delete `'2026-03.csv'` `'2 de 7'`; chosen with Enter, `'2026-08.csv'` `'gu
 `'7 de 7'`, and the same after Escape. Orca 46.1: `'Todas as abas.'` `'List with 8 items.'`
 `'2026-01.csv.'` `'Aba atual.'`, each row by its name, and `'2026-08.csv page tab.'` after Enter and
 after Escape. Orca 48.9 said the list and its rows the same, with the list named again and counted
-at seven after Delete, and the tab after Enter; it said nothing when the gallery opened on the
-first tab and nothing after Escape. No reader said "not selected" on a row. In two of the four
+at seven after Delete, and the tab after Enter. Its first two runs, with the keys sent through the
+scene, said nothing when the gallery opened on the first tab and nothing after Escape: GNOME's
+overview was open and the gallery's window was not in front. Heard again on both guests with the
+keys pressed on the keyboard and the window in front, twice each, Orca 48.9 said `'2026-01.csv page
+tab.'` as the gallery opened and `'2026-08.csv page tab.'` after Escape, and Orca 46.1 what it had
+said before. On Orca 46.1 the row after Delete was then said more than a second late and Orca wrote a
+`UnicodeDecodeError` to its output, both runs: the closed tab's row was where Orca's own focus
+stood when the bridge removed it, the new cursor being told after the removal; a Delete over a
+GTK 3 list box that removes nothing raised no such error, and what Orca 46.1 does when a native
+list removes its cursor's row has not been heard. No reader said "not selected" on a row. NVDA's
+and VoiceOver's runs here had their keys sent through the scene. In two of the four
 NVDA runs the tab the gallery opens on was not said, the window's title was, and in one of those
 the list's first row was lost with it. The script closes a tab with Delete, so the "Close tab"
 button of a row has still not been heard as a place the reader stops. VoiceOver on macOS 27.2, six
