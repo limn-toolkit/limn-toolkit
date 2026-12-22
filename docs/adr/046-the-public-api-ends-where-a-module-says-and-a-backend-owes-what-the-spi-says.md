@@ -285,7 +285,13 @@ ones that change API are recorded here as they land.
   one run and another in the next, where 48.9 said nothing. The bridge's events reached Orca at each of
   these steps, the row's selected state, the active descendant and the list's selection change;
   a native list has not been heard beside it, so whether this is how Orca reads any list with
-  several selected is not known. VoiceOver has not been heard again.)*
+  several selected is not known. VoiceOver on macOS 27.2, four runs the same day, said each row the
+  cursor reached, `'Carpathians item de lista'`, `'adicionado à seleção 2 linhas selecionadas'` and
+  then three as the `Shift` range grew, `'removido da seleção 2 linhas selecionadas'` and
+  `'adicionado à seleção 3 linhas selecionadas'` at `Space`, and `'10 linhas selecionadas'` at select
+  all; its last phrase was asked of it as text every few tens of milliseconds, and in the two runs
+  asked more slowly one or two of the phrases about the selection are missing. The hint it speaks
+  after a row places the list "dentro de um item do tipo unknown", which has not been looked into.)*
 - **API-9, the date widgets' handlers (decision 137).** One handler each, a `Runnable` that reads
   what it needs: `DatePicker.onSelect` and `CalendarView.onSelect` (a day in `SINGLE`, a closed
   period in `RANGE`; the first click of a period still reaches nothing) and `DateField.onChange`,
