@@ -3,10 +3,12 @@ package limn.graphics;
 import limn.graphics.internal.SvgSource;
 import limn.io.MalformedContentException;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -103,7 +105,20 @@ class SvgSourceTest {
         assertFalse(clean("<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'>"
                 + "<image href='inside.png' width='2' height='2'/></svg>", null).contains("data:"),
                 "an SVG from bytes has no folder");
-        Files.createSymbolicLink(folder.resolve("link.png"), directory.resolve("outside.png"));
+    }
+
+    @Test
+    void aLinkThatLeadsOutOfTheFolderIsNotRead() throws Exception {
+        Path folder = Files.createDirectories(directory.resolve("svg"));
+        Files.write(directory.resolve("outside.png"), png());
+        try {
+            Files.createSymbolicLink(folder.resolve("link.png"), directory.resolve("outside.png"));
+        } catch (IOException | UnsupportedOperationException cannot) {
+            // Windows makes a link only for an account holding that privilege, which a process in
+            // an ordinary desktop session does not. Where nobody can make the link, nobody can
+            // lead a picture out with one.
+            Assumptions.abort("this machine cannot create a symbolic link: " + cannot);
+        }
         assertFalse(clean("<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'>"
                 + "<image href='link.png' width='2' height='2'/></svg>", folder).contains("data:"),
                 "a link that leads out of the folder");
