@@ -104,3 +104,17 @@ rows contract, which reads one selection per tree while the strip's tabs are a s
 by its own tests instead.) The
 combo box and the calendar are heard again by the lab's screen readers, since what moved is the
 code every reading of them goes through, and the tab list is heard for the first time.
+
+*(Heard 2026-12-22, after the amendment of 2026-10-16, over the gallery's "Tab list", pt-BR: NVDA
+2024.4.2 three times and 2026.3.3 once on Windows 11, Orca 46.1 on Ubuntu 24.04 on X11 and Orca 48.9
+on Fedora 42 on Wayland twice each. NVDA: `'Todas as abas'` `'botão'` `'expandido'`, `'Todas as
+abas'` `'lista'`, `'2026-01.csv'` `'Aba atual'` `'1 de 8'`; the next row `'2026-02.csv'` `'2 de 8'`;
+after Delete `'2026-03.csv'` `'2 de 7'`; chosen with Enter, `'2026-08.csv'` `'guia'` `'selecionado'`
+`'7 de 7'`, and the same after Escape. Orca 46.1: `'Todas as abas.'` `'List with 8 items.'`
+`'2026-01.csv.'` `'Aba atual.'`, each row by its name, and `'2026-08.csv page tab.'` after Enter and
+after Escape. Orca 48.9 said the list and its rows the same, with the list named again and counted
+at seven after Delete, and the tab after Enter; it said nothing when the gallery opened on the
+first tab and nothing after Escape. No reader said "not selected" on a row. In two of the four
+NVDA runs the tab the gallery opens on was not said, the window's title was, and in one of those
+the list's first row was lost with it. The script closes a tab with Delete, so the "Close tab"
+button of a row has still not been heard; VoiceOver has not been heard again.)*
