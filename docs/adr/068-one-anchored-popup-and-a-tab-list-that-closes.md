@@ -117,4 +117,10 @@ at seven after Delete, and the tab after Enter; it said nothing when the gallery
 first tab and nothing after Escape. No reader said "not selected" on a row. In two of the four
 NVDA runs the tab the gallery opens on was not said, the window's title was, and in one of those
 the list's first row was lost with it. The script closes a tab with Delete, so the "Close tab"
-button of a row has still not been heard; VoiceOver has not been heard again.)*
+button of a row has still not been heard as a place the reader stops. VoiceOver on macOS 27.2, six
+runs the same day of which four are whole, its last phrase asked of it as text every few tens of
+milliseconds: the tab as `'2026-01.csv aba, grupo'`, each row of the open list as `'2026-01.csv item
+de lista'`, and the tab again after Enter and after Escape. It said neither the list's name nor
+"Aba atual" as the list opened; the name was said once, `'Todas as abas lista'`, when the focus came
+back to the open list from a dialog of the system's. `'Fechar aba botão'` and `'Próximas abas
+botão'` were each caught once in passing, replaced at once by the row.)*

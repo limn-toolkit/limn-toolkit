@@ -85,8 +85,12 @@ amended; where this summary and a section disagree, the section is right and thi
   `'2027.'` climbing, `'2048.'` `'2049.'` `'2050, em exibição.'` `'2051.'` a block ahead, `'2051.'`
   the next year, and the first row again the block back. Neither spoke a year of the block left
   behind. After a row Orca 48.9 did not go on to name the cell the cursor is on, over the years as
-  over the days; that is how it read every row it landed on in this run. VoiceOver has not been
-  heard over a paged block.)*
+  over the days; that is how it read every row it landed on in this run.)*
+  *(Heard the same day with VoiceOver on macOS 27.2, four runs that say the same over the years:
+  `'2026, em exibição célula (3 de 4)'` climbing to them, `'2050, em exibição célula (3 de 4)'` a
+  block ahead, `'2051 célula (4 de 4)'` the next year and `'2027 célula (4 de 4)'` the block back,
+  and no year of the block left behind. VoiceOver was asked for its last phrase as text every few
+  tens of milliseconds, so a phrase it replaced sooner than that is not in the record.)*
 - Whether `FOCUS` leaving a two-digit year may resolve it is the owner's to confirm (§8).
 - ~~Whether the calendar keeps its verbs during the picker's fade-out~~ Settled 2026-10-12, by the
   owner's word on a defect heard on macOS: a calendar drawn in the scene leaves the accessible
