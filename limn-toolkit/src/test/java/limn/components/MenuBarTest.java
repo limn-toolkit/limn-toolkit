@@ -376,10 +376,14 @@ class MenuBarTest extends ComponentTestBase {
         drive(scene).inputBatchEnded();
     }
 
-    /** Renders until every dropdown's fade has ended, in wall time, as the fades are. */
+    /**
+     * Renders until every dropdown's fade has ended, in real time, as the fades are: a second by
+     * the clock that only goes forward at its own pace, since the wall clock can be set forward
+     * and would end this before a fade has.
+     */
     private void settle(FakeCanvas canvas) {
-        long until = System.currentTimeMillis() + 1_000;
-        while (System.currentTimeMillis() < until) {
+        long started = System.nanoTime();
+        while (System.nanoTime() - started < 1_000_000_000L) {
             scene.renderFrame(canvas);
             try {
                 Thread.sleep(10);

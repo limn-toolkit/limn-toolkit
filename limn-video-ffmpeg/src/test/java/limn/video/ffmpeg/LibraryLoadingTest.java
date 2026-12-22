@@ -284,6 +284,13 @@ class LibraryLoadingTest {
     @Test
     void aPlantedDirectoryIsRefusedWhateverShapeItArrivesIn() throws Exception {
         Path mine = Files.createDirectory(directory.resolve("mine"));
+        if (posix()) {
+            // Said outright, as the loader says it of the directory it makes: what a directory is
+            // created with is the process umask's to decide, and under 002, the default where
+            // every account has a group of its own, it comes out writable by the group and is
+            // refused, rightly, for a reason this test is not about.
+            Files.setPosixFilePermissions(mine, PosixFilePermissions.fromString("rwx------"));
+        }
         UserPrincipal me = Files.getOwner(Files.createFile(directory.resolve("probe")));
         assertDoesNotThrow(() -> FfmpegLibrary.requirePrivateDirectory(mine, me));
 

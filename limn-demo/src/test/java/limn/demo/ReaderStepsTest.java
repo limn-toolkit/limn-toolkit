@@ -430,9 +430,11 @@ class ReaderStepsTest {
 
     /** Settles frame by frame, in wall time too, while any published node is busy. */
     private static void waitWhileBusy(Harness harness) {
-        long deadline = System.currentTimeMillis() + BUSY_DEADLINE_MILLIS;
+        // By the clock that only goes forward at its own pace: the wall clock is set, and a
+        // machine that was asleep or suspended has it set forward by however long that was.
+        long started = System.nanoTime();
         while (anyBusy(harness)) {
-            if (System.currentTimeMillis() > deadline) {
+            if ((System.nanoTime() - started) / 1_000_000 > BUSY_DEADLINE_MILLIS) {
                 fail("a row stayed busy past " + BUSY_DEADLINE_MILLIS + " ms");
             }
             try {
