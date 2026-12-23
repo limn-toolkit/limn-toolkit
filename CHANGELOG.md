@@ -117,7 +117,7 @@ Maven Central say which number that was.
 
 - `ToolBar` no longer leaves the keyboard on nothing when its "More" button goes while holding
   it. A wider bar, or an item the application hid so that the rest fit, hid the button and the
-  keyboard with it; the button now gives it to the last item of the bar that takes it, which
+  keyboard with it; the button now gives it to the first of the items that were behind it, which
   stands where the button was. A `SelectionBar` is a tool bar and gains the same.
 - `Breadcrumbs` no longer leaves the keyboard on nothing when a level is chosen from the "…"
   menu. The menu gives the keyboard back to the "…", and the `setPath` the application then makes

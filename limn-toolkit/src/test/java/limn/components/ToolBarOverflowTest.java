@@ -249,20 +249,36 @@ class ToolBarOverflowTest extends ComponentTestBase {
         assertEquals(bar.moreButton(), scene.focusedWidget());
     }
 
-    /** The button that goes holding the keyboard hands it to the last item, which stands there. */
+    /**
+     * The button that goes holding the keyboard hands it to the first of the items that were
+     * behind it, which stands where the button was.
+     */
     @Test
-    void theButtonGivesTheKeyboardToTheLastItemWhenEveryItemFits() {
+    void theButtonGivesTheKeyboardToTheFirstItemThatWasBehindItWhenEveryItemFits() {
         newBar();
         Button first = new Button("Alpha");
+        Button second = new Button("Bravo");
         Button last = new Button("Charlie");
-        bar.addItem(first).addItem(new Button("Bravo")).addItem(last);
+        bar.addItem(first).addItem(second).addItem(last);
         float natural = natural();
         layout(natural - 1);
         bar.moreButton().requestFocus();
         assertEquals(bar.moreButton(), scene.focusedWidget());
+        float buttonX = bar.moreButton().x();
         layout(natural + 200);
         assertFalse(bar.moreButton().isVisible());
-        assertEquals(last, scene.focusedWidget(), "a wider bar");
+        assertEquals(last, scene.focusedWidget(), "a wider bar, one item behind the button");
+        assertEquals(buttonX, last.x(), 1e-3, "it stands where the button was");
+
+        // Two behind it: the first of the two, not the last of the bar.
+        layout(natural - 150);
+        assertFalse(second.isVisible());
+        assertFalse(last.isVisible());
+        bar.moreButton().requestFocus();
+        buttonX = bar.moreButton().x();
+        layout(natural + 200);
+        assertEquals(second, scene.focusedWidget(), "a wider bar, two items behind the button");
+        assertEquals(buttonX, second.x(), 1e-3);
 
         // The application hiding an item so that the rest fit does the same.
         layout(natural - 1);
@@ -273,7 +289,10 @@ class ToolBarOverflowTest extends ComponentTestBase {
         assertEquals(last, scene.focusedWidget(), "an item the application hid");
     }
 
-    /** An item that takes no keyboard, or is disabled, is passed over for the one before it. */
+    /**
+     * Items behind the button that take no keyboard, or are disabled, are passed over, and when
+     * none of them takes it the last item of the bar that does is given it.
+     */
     @Test
     void theKeyboardPassesOverAnItemThatCannotTakeIt() {
         newBar();
@@ -287,7 +306,21 @@ class ToolBarOverflowTest extends ComponentTestBase {
         layout(natural - 1);
         bar.moreButton().requestFocus();
         layout(natural + 200);
-        assertEquals(second, scene.focusedWidget());
+        assertEquals(second, scene.focusedWidget(), "the block behind the button takes none");
+
+        // A disabled command behind the button is passed over for the next that was behind it.
+        newBar();
+        Button stays = new Button("Alpha");
+        Button off = new Button("Bravo");
+        off.setEnabled(false);
+        Button next = new Button("Charlie");
+        bar.addItem(stays).addItem(off).addItem(next);
+        natural = natural();
+        layout(natural - 150);
+        assertFalse(off.isVisible());
+        bar.moreButton().requestFocus();
+        layout(natural + 200);
+        assertEquals(next, scene.focusedWidget());
 
         // A bar with nothing that takes it leaves the keyboard on nothing, and does not fail.
         newBar();
