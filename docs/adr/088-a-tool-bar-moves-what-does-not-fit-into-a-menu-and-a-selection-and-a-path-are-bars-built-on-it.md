@@ -9,7 +9,8 @@
   are said; the current page's description takes a reader's own navigation and is still owed
   under NVDA and Orca. The
   run found the keyboard left on nothing when a level is chosen from the "…" menu, corrected the
-  same day (4.3, section 8).
+  same day (4.3, section 8), and the same in a tool bar whose "More" button goes while holding
+  it, corrected the same day and not yet heard under a reader (2.5, section 8).
 - **Date:** 2026-11-13
 - **Scope:** `ToolBar` when its items are wider than the box it is given; a new `SelectionBar`
   over the rows of a `Table`, a `ListView` or a `Tree`; a new `Breadcrumbs`.
@@ -134,7 +135,11 @@ menu mirrors itself.
 - **Keys:** Tab reaches the button as any button; Space or Enter opens the menu, which takes the
   keyboard (arrows, Enter, Escape) as every `PopupMenu` does; Escape returns to the button.
 - **Focus:** an item that held focus when it is moved loses it to the button, so the keyboard is
-  never left on an invisible widget.
+  never left on an invisible widget. The other way (added 2026-12-23, section 8): the button that
+  goes while holding focus, because the bar is wider or the application hid an item and the rest
+  fit, gives it to the last item of the bar that takes it, which stands where the button was. An
+  item that takes none, or is disabled, is passed over for the one before it; a bar with no item
+  that takes it leaves the keyboard on nothing, as there is nothing in it to hold it.
 - **Partial rendering (ADR 043):** the overflow is computed in layout; a change of which items are
   shown is a layout of the bar alone.
 
@@ -376,6 +381,15 @@ keys went through the scene). Where no count is given, every reading of that rea
   one: NVDA "Clientes, botão"; Orca 48.9 "Trilha de navegação panel, Clientes button" and 46.1
   "Clientes push button"; VoiceOver "Região Norte, Página atual" and then "Clientes botão" (that
   second phrase caught in two readings of three, its hint for a button following in the third).
+- **Found by looking for the same in the tool bar, and corrected the same day: the "More" button
+  going while it held the keyboard left the keyboard on nothing.** Measured in the headless
+  scene, with three buttons in a bar one pixel narrower than its natural width and the keyboard
+  on the button: a wider bar left no focused widget, and so did the application hiding an item
+  so that the rest fit. The bar hid its button without looking at what held the keyboard, and a
+  widget that is hidden loses it; only the other direction was written (2.5). The button now
+  gives the keyboard to the last item that takes it. `ToolBarOverflowTest` holds both directions,
+  the item passed over and the button that stays. **Not heard under a reader and not seen in a
+  window:** the three scripts of this section do not widen a bar, and no guest was run for it.
 
 ## 9. Built, 2026-11-13
 

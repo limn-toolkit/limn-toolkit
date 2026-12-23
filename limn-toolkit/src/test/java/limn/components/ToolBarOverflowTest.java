@@ -230,4 +230,87 @@ class ToolBarOverflowTest extends ComponentTestBase {
         assertEquals(late, children.get(children.size() - 2));
         assertEquals(bar.moreButton(), children.get(children.size() - 1));
     }
+
+    private float natural() {
+        return bar.measure(Constraints.loose(10000, H + 2 * PAD)).width();
+    }
+
+    /** An item that leaves holding the keyboard hands it to the button it is now behind. */
+    @Test
+    void anItemLeavingWithTheKeyboardGivesItToTheButton() {
+        newBar();
+        Button first = new Button("Alpha");
+        Button last = new Button("Charlie");
+        bar.addItem(first).addItem(new Button("Bravo")).addItem(last);
+        layout(1000);
+        last.requestFocus();
+        layout(natural() - 1);
+        assertFalse(last.isVisible());
+        assertEquals(bar.moreButton(), scene.focusedWidget());
+    }
+
+    /** The button that goes holding the keyboard hands it to the last item, which stands there. */
+    @Test
+    void theButtonGivesTheKeyboardToTheLastItemWhenEveryItemFits() {
+        newBar();
+        Button first = new Button("Alpha");
+        Button last = new Button("Charlie");
+        bar.addItem(first).addItem(new Button("Bravo")).addItem(last);
+        float natural = natural();
+        layout(natural - 1);
+        bar.moreButton().requestFocus();
+        assertEquals(bar.moreButton(), scene.focusedWidget());
+        layout(natural + 200);
+        assertFalse(bar.moreButton().isVisible());
+        assertEquals(last, scene.focusedWidget(), "a wider bar");
+
+        // The application hiding an item so that the rest fit does the same.
+        layout(natural - 1);
+        bar.moreButton().requestFocus();
+        first.setVisible(false);
+        layout(natural - 1);
+        assertFalse(bar.moreButton().isVisible());
+        assertEquals(last, scene.focusedWidget(), "an item the application hid");
+    }
+
+    /** An item that takes no keyboard, or is disabled, is passed over for the one before it. */
+    @Test
+    void theKeyboardPassesOverAnItemThatCannotTakeIt() {
+        newBar();
+        Button first = new Button("Alpha");
+        Button second = new Button("Bravo");
+        Button disabled = new Button("Charlie");
+        disabled.setEnabled(false);
+        bar.addItem(first).addItem(second).addItem(disabled);
+        movable("Block", 60);
+        float natural = natural();
+        layout(natural - 1);
+        bar.moreButton().requestFocus();
+        layout(natural + 200);
+        assertEquals(second, scene.focusedWidget());
+
+        // A bar with nothing that takes it leaves the keyboard on nothing, and does not fail.
+        newBar();
+        movable("A", 60);
+        movable("B", 60);
+        layout(PAD + 60 + GAP + moreWidth() + PAD);
+        bar.moreButton().requestFocus();
+        layout(1000);
+        assertFalse(bar.moreButton().isVisible());
+        assertEquals(null, scene.focusedWidget());
+    }
+
+    /** While an item is still behind it the button stays, and keeps the keyboard. */
+    @Test
+    void theButtonKeepsTheKeyboardWhileAnItemIsStillBehindIt() {
+        newBar();
+        Button last = new Button("Charlie");
+        bar.addItem(new Button("Alpha")).addItem(new Button("Bravo")).addItem(last);
+        float natural = natural();
+        layout(natural - 150);
+        bar.moreButton().requestFocus();
+        layout(natural - 1);
+        assertFalse(last.isVisible());
+        assertEquals(bar.moreButton(), scene.focusedWidget());
+    }
 }

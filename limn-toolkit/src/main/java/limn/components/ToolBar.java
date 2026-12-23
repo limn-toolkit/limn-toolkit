@@ -57,6 +57,11 @@ import java.util.Objects;
  * divider with nothing shown on one side of it is dropped from the bar. The bar hides the items it
  * moves with {@code setVisible(false)}; an application's own {@code setVisible} on one of them wins.
  *
+ * <p><b>The keyboard</b> is never left on a widget the bar hid. An item that leaves the bar while
+ * holding it hands it to the "More" button, which the item is now behind; and the button, when it
+ * goes while holding it because every item fits again, hands it to the last item of the bar that
+ * takes it, which stands where the button was.
+ *
  * <p><b>To an assistive technology</b> this is one horizontal tool bar and nothing more. Every
  * item is a widget that describes itself, in the order it was added in either direction, and the
  * dividers {@link #addSeparator()} builds are real {@link Separator}s publishing their own rules.
@@ -521,6 +526,7 @@ public final class ToolBar extends Widget<ToolBar> {
         // Apply: the bar's own visibility writes, heard by its observer as its own.
         Widget<?> focused = scene() != null ? scene().focusedWidget() : null;
         boolean focusMoved = false;
+        boolean focusFromMore = false;
         adjusting = true;
         try {
             for (int i = 0; i < n; i++) {
@@ -542,6 +548,9 @@ public final class ToolBar extends Widget<ToolBar> {
                 }
             }
             boolean needed = leaving > 0 || (openMenu != null && openMenu.isOpen());
+            // The button holding the keyboard when nothing is behind it any more: a wider bar,
+            // or an item the application hid. Hiding it drops the keyboard it holds.
+            focusFromMore = !needed && focused == moreButton;
             moreButton.setVisible(needed);
             moreButton.setAccessibleIgnored(!needed);
         } finally {
@@ -579,7 +588,35 @@ public final class ToolBar extends Widget<ToolBar> {
             // The keyboard is never left on an invisible widget: the commands it was on are now
             // behind the button.
             moreButton.requestFocus();
+        } else if (focusFromMore) {
+            // Nor on nothing: the last item that takes it stands where the button was.
+            for (int i = n - 1; i >= 0; i--) {
+                Widget<?> stop = shown[i] ? firstStop(items.get(i)) : null;
+                if (stop != null) {
+                    stop.requestFocus();
+                    if (scene().focusedWidget() == stop) {
+                        break;
+                    }
+                }
+            }
         }
+    }
+
+    /** {@code w} or the first widget under it that takes the keyboard, or {@code null}. */
+    private static @Nullable Widget<?> firstStop(Widget<?> w) {
+        if (!w.isVisible() || !w.isEnabled()) {
+            return null;
+        }
+        if (w.isFocusable()) {
+            return w;
+        }
+        for (Widget<?> child : w.children()) {
+            Widget<?> stop = firstStop(child);
+            if (stop != null) {
+                return stop;
+            }
+        }
+        return null;
     }
 
     /** Whether {@code w} is {@code ancestor} or under it. */
