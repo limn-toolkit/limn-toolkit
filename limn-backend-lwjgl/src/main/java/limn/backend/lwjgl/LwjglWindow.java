@@ -196,6 +196,15 @@ final class LwjglWindow implements WindowPeer {
 
     /** Whether a frame has been presented since the window was made; see {@link #isCovered}. */
     private boolean presentedOnce;
+    /**
+     * Whether the window is meant to be on screen and has not been put there yet, because nothing has
+     * been drawn in it: it appears with its first frame. See {@link #show()}.
+     */
+    private boolean showOwed;
+    /** Whether {@link #focusNative()} was asked while the show was owed, to be done as it appears. */
+    private boolean focusOwed;
+    /** Whether the window was put on screen and has drawn nothing since; see {@link #isCovered}. */
+    private boolean shownAndNotDrawnSince;
     /** How many frames have been presented at the current framebuffer size; see {@link #bufferAge}. */
     private int presentsAtSize;
     private int presentedWidth = -1;
@@ -300,7 +309,11 @@ final class LwjglWindow implements WindowPeer {
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
         glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
-        glfwWindowHint(GLFW_VISIBLE, config.visible() ? GLFW_TRUE : GLFW_FALSE);
+        // Never born on screen: a window that starts shown appears with its first frame (show()).
+        // Born visible, it stood there empty, and answering nobody, for as long as the application
+        // took to build its scene and reach the loop.
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        this.showOwed = config.visible();
         glfwWindowHint(GLFW_RESIZABLE, config.resizable() ? GLFW_TRUE : GLFW_FALSE);
         glfwWindowHint(GLFW_DECORATED, config.decorated() ? GLFW_TRUE : GLFW_FALSE);
         glfwWindowHint(GLFW_FLOATING, config.floating() ? GLFW_TRUE : GLFW_FALSE);
@@ -1097,7 +1110,19 @@ final class LwjglWindow implements WindowPeer {
         context.setSwapInterval(interval);
     }
 
+    /**
+     * Presents the frame. Not on Wayland while the window is hidden: a hidden surface has no role
+     * there, the swap would commit a buffer to it, and giving a role to a surface that already has
+     * a buffer is a protocol error that ends the connection to the compositor, and with it every
+     * window of the process. That is what {@link #show()} met on a window drawn before it was
+     * shown, which every window now is. The frame stays in the back buffer, where a capture reads
+     * it, and the next one is drawn whole. GLFW's own swap leaves a hidden window out the same way.
+     */
     private void swapBuffers() {
+        if (LINUX && !isOnScreen()
+                && org.lwjgl.glfw.GLFW.glfwGetPlatform() == org.lwjgl.glfw.GLFW.GLFW_PLATFORM_WAYLAND) {
+            return;
+        }
         context.swapBuffers();
     }
 
@@ -1132,9 +1157,13 @@ final class LwjglWindow implements WindowPeer {
 
     /** Brings this window to the front and gives it input focus (modal raise). */
     void focusNative() {
+        if (!destroyed && showOwed) {
+            focusOwed = true; // about to appear: asked again as it does
+            return;
+        }
         // Only visible windows can take focus (and we must not force-show a
         // hidden window, e.g. offscreen screenshot mode).
-        if (!destroyed && glfwGetWindowAttrib(handle, GLFW_VISIBLE) == GLFW_TRUE) {
+        if (isOnScreen()) {
             if (!focusWithTheUsersConsent()) {
                 glfwFocusWindow(handle);
             }
@@ -1340,16 +1369,18 @@ final class LwjglWindow implements WindowPeer {
      * nobody. macOS only, where it is read off {@code occlusionState}; every
      * other platform answers false and paces through {@link FramePacer} alone.
      *
-     * <p>Only for a window that GLFW calls visible and that has presented at least once: a hidden
+     * <p>Only for a window that GLFW calls visible and that has drawn since it was shown: a hidden
      * window renders on purpose (the gallery captures from hidden windows), and a window just
-     * shown may not have its visible bit yet, and must draw its first frame regardless.
+     * shown may not have its visible bit yet, and must draw its first frame on screen regardless.
+     * That frame is not the window's first: it appears once its first frame is drawn
+     * ({@link #show()}), and the one after is what the desktop shows.
      *
      * <p>Nor for a window owed a capture: someone asked for its pixels, and a covered window that
      * skipped its frames would never hand them over. The first cut of the pacer did exactly that,
      * and a program that captured a window behind another one waited forever with no error.
      */
     boolean isCovered() {
-        if (!MACOS || destroyed || !presentedOnce || renderer.capturePending()
+        if (!MACOS || destroyed || !presentedOnce || shownAndNotDrawnSince || renderer.capturePending()
                 || org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(handle, org.lwjgl.glfw.GLFW.GLFW_VISIBLE) == 0) {
             return false;
         }
@@ -1432,6 +1463,9 @@ final class LwjglWindow implements WindowPeer {
             // Nothing to draw (no callback registered, or minimized): clear the
             // dirty flag so the loop goes back to sleeping instead of spinning.
             frameRequested = false;
+            if (showOwed) {
+                reveal(); // nothing draws in it now, so there is no first frame to wait for
+            }
             return false;
         }
         rendering = true;
@@ -1454,20 +1488,35 @@ final class LwjglWindow implements WindowPeer {
             frameRequested = false; // callback may re-request for the next frame
             float scale = effectiveScale();
             presentedOnce = true;
+            shownAndNotDrawnSince = false;
             int age = bufferAge(); // asked before anything is drawn into the frame
             renderer.beginFrame(framebufferWidth, framebufferHeight, scale, rePresent);
+            boolean drawn = false;
             try {
                 frameCallback.onFrame(renderer,
                         new FrameInfo(framebufferWidth, framebufferHeight, scale, rePresent,
                                 renderer.takeGpuFrameMs(), age));
+                drawn = true;
             } finally {
                 // User code may have switched GL contexts (posting is the
                 // sanctioned path for window creation, but stay safe).
                 makeContextCurrent();
                 Gl.api().setCapabilities(glCapabilities);
                 renderer.endFrame();
+                if (!drawn && showOwed) {
+                    // A first frame that threw is not waited for again: an application whose
+                    // drawing fails still has a window on screen to say so in, as it always had.
+                    reveal();
+                }
             }
             swapBuffers();
+            if (showOwed) {
+                // The first frame is drawn, and the window appears now. The swap above was a hidden
+                // window's, which a desktop may show nothing of, so the frame is drawn again with
+                // the window on screen: the order a popup shown and then drawn has always had.
+                reveal();
+                frameRequested = true;
+            }
             if (firstFrameAfterRebuild) {
                 firstFrameAfterRebuild = false;
                 LOG.log(System.Logger.Level.INFO, "window ''{0}'' drew its first frame on the context made again",
@@ -1797,15 +1846,53 @@ final class LwjglWindow implements WindowPeer {
         return closePolicy;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A window nothing has been drawn in yet is not put on screen here: it appears with its first
+     * frame, which this asks for. Until then {@link #isVisible()} already answers true, since the
+     * application has done its part. Shown at once, such a window stood on screen empty while the
+     * application went on building its scene, and for that long it answered nothing the desktop
+     * sent it: a screen reader asking what had come to the front waited on it, half a second and
+     * more, and gave up.
+     */
     @Override
     public void show() {
         backend.uiRuntime().checkUiThread();
         if (destroyed) {
             return; // closed is not hidden: there is nothing left to show
         }
+        if (!presentedOnce) {
+            showOwed = true;
+            frameRequested = true;
+            stateMayHaveChanged();
+            return;
+        }
+        reveal();
+    }
+
+    /** Puts the window on screen, natively. */
+    private void reveal() {
+        showOwed = false;
+        shownAndNotDrawnSince = true;
+        // What a hidden window's swaps left in its buffers is not known: the frames drawn on screen
+        // are whole ones until two have been presented, as after a resize.
+        presentsAtSize = 0;
         glfwShowWindow(handle);
         stateMayHaveChanged();
-        context.drawableChanged(); // a window built hidden (every popup) gets its drawable here
+        context.drawableChanged(); // a window built hidden (every one) gets its drawable here
+        if (focusOwed) {
+            focusOwed = false;
+            focusNative();
+        }
+    }
+
+    /**
+     * @return whether the desktop has the window on screen, which {@link #isVisible()} answers ahead
+     *         of while the window waits for its first frame
+     */
+    boolean isOnScreen() {
+        return !destroyed && glfwGetWindowAttrib(handle, GLFW_VISIBLE) == GLFW_TRUE;
     }
 
     @Override
@@ -1814,6 +1901,8 @@ final class LwjglWindow implements WindowPeer {
         if (destroyed) {
             return;
         }
+        showOwed = false;
+        focusOwed = false;
         glfwHideWindow(handle);
         stateMayHaveChanged();
     }
@@ -2227,7 +2316,9 @@ final class LwjglWindow implements WindowPeer {
     @Override
     public boolean isVisible() {
         backend.uiRuntime().checkUiThread();
-        return !destroyed && glfwGetWindowAttrib(handle, GLFW_VISIBLE) == GLFW_TRUE;
+        // Shown, or about to be with its first frame: a dialog or a popup opened in between asks
+        // this of its owner to know whether to show itself, and would stay hidden for good.
+        return !destroyed && (showOwed || isOnScreen());
     }
 
     @Override

@@ -41,7 +41,7 @@ final class WindowPrinter implements PrinterPeer {
     WindowPrinter(LwjglWindow window) {
         this(window::isClosed, (job, done) -> {
             if (PLATFORM.isMacOs()) {
-                MacPrinter.print(window::cocoaWindow, window.isVisible(), job, done);
+                MacPrinter.print(window::cocoaWindow, window.isOnScreen(), job, done);
             } else if (PLATFORM.isWindows()) {
                 WindowsPrinter.print(window.nativeHandle(), job, done);
             } else {

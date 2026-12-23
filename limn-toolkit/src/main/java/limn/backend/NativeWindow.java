@@ -133,8 +133,18 @@ public sealed interface NativeWindow extends AutoCloseable permits WindowPeer {
     /** @return what a user's close does; {@link ClosePolicy#DISPOSE} unless set */
     ClosePolicy closePolicy();
 
+    /**
+     * Shows the window. A window nothing has been drawn in yet appears with its first frame and not
+     * before, so that it is never on screen empty, where the desktop and a screen reader take it for
+     * a window that does not answer; {@link #isVisible()} answers {@code true} from this call on.
+     * A window that has drawn appears at once. Nothing on a closed window. UI thread only.
+     */
     void show();
 
+    /**
+     * Hides the window without closing it, and withdraws a {@link #show()} that was waiting for the
+     * first frame. UI thread only.
+     */
     void hide();
 
     /**
@@ -248,7 +258,10 @@ public sealed interface NativeWindow extends AutoCloseable permits WindowPeer {
     /** Brings this window to the front and gives it input focus. UI thread only. */
     void focus();
 
-    /** @return whether the window is currently visible on screen */
+    /**
+     * @return whether the window is shown: on screen, or about to be with its first frame (see
+     *         {@link #show()}). {@code false} once hidden or closed
+     */
     boolean isVisible();
 
     /** @return whether this window has already been closed/destroyed */

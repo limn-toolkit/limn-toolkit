@@ -146,36 +146,55 @@ class ApplicationEndingProcessTest {
                     window.show();
                     windows.add(window);
                 }
-                switch (mode) {
-                    case "quit" -> {
-                        answerLater(null);
-                        Ui.postDelayed(backend::requestQuit, 100);
-                    }
-                    case "refuse" -> {
-                        answerLater("B");
-                        Ui.postDelayed(backend::requestQuit, 100);
-                        Ui.postDelayed(() -> {
-                            System.out.println("closed after the refusal: " + closedCount());
-                            backend.stop();
-                        }, 1000);
-                    }
-                    case "last" -> Ui.postDelayed(() -> windows.forEach(NativeWindow::requestClose), 100);
-                    case "lifetime" -> {
-                        backend.setLoopLifetime(LoopLifetime.UNTIL_QUIT);
-                        Ui.postDelayed(() -> windows.forEach(NativeWindow::requestClose), 100);
-                        Ui.postDelayed(() -> {
-                            System.out.println("alive with " + (3 - closedCount()) + " windows");
-                            backend.requestQuit();
-                        }, 600);
-                    }
-                    case "user" -> user(backend);
-                    case "terminate" -> terminate(backend);
-                    default -> throw new IllegalArgumentException(mode);
-                }
+                // Each mode's clock starts with the three windows on screen, which they are with
+                // their first frame and so some turns into the loop: how many is the machine's
+                // business, and on a slow one a step timed from here found the one before it
+                // not yet done.
+                LwjglBackend running = backend;
+                whenOnScreen(() -> begin(mode, running));
                 end = backend.runEventLoop();
             }
             System.out.println("closed while asking: " + closedWhileAsking);
             System.out.println("loop ended " + end);
+        }
+
+        private static void whenOnScreen(Runnable then) {
+            for (NativeWindow window : windows) {
+                if (!((LwjglWindow) window).isOnScreen()) {
+                    Ui.postDelayed(() -> whenOnScreen(then), 10);
+                    return;
+                }
+            }
+            then.run();
+        }
+
+        private static void begin(String mode, LwjglBackend backend) {
+            switch (mode) {
+                case "quit" -> {
+                    answerLater(null);
+                    Ui.postDelayed(backend::requestQuit, 100);
+                }
+                case "refuse" -> {
+                    answerLater("B");
+                    Ui.postDelayed(backend::requestQuit, 100);
+                    Ui.postDelayed(() -> {
+                        System.out.println("closed after the refusal: " + closedCount());
+                        backend.stop();
+                    }, 1000);
+                }
+                case "last" -> Ui.postDelayed(() -> windows.forEach(NativeWindow::requestClose), 100);
+                case "lifetime" -> {
+                    backend.setLoopLifetime(LoopLifetime.UNTIL_QUIT);
+                    Ui.postDelayed(() -> windows.forEach(NativeWindow::requestClose), 100);
+                    Ui.postDelayed(() -> {
+                        System.out.println("alive with " + (3 - closedCount()) + " windows");
+                        backend.requestQuit();
+                    }, 600);
+                }
+                case "user" -> user(backend);
+                case "terminate" -> terminate(backend);
+                default -> throw new IllegalArgumentException(mode);
+            }
         }
 
         /** Every window answers 150 ms after it is asked; {@code refusing} refuses. */
@@ -211,16 +230,27 @@ class ApplicationEndingProcessTest {
             Ui.postDelayed(() -> {
                 clickClose(a);
                 clickClose(a); // while the first question is open
+                // Counted from the question and not from the clicks: the close is decided on a
+                // later turn of the loop, and on a loaded machine that turn came after a step
+                // timed from here, which then found nothing asked yet.
+                whenAsked(kept, () -> Ui.postDelayed(() -> {
+                    System.out.println("asked once while the question was open: " + askedWhileOpen);
+                    System.out.println("open before the answer: " + (!a.isClosed() && a.isVisible()));
+                    kept.get(0).allow();
+                    Ui.postDelayed(() -> {
+                        System.out.println("hidden, not closed: " + (!a.isVisible() && !a.isClosed()));
+                        backend.stop();
+                    }, 300);
+                }, 300));
             }, 100);
-            Ui.postDelayed(() -> {
-                System.out.println("asked once while the question was open: " + askedWhileOpen);
-                System.out.println("open before the answer: " + (!a.isClosed() && a.isVisible()));
-                kept.get(0).allow();
-            }, 400);
-            Ui.postDelayed(() -> {
-                System.out.println("hidden, not closed: " + (!a.isVisible() && !a.isClosed()));
-                backend.stop();
-            }, 700);
+        }
+
+        private static void whenAsked(List<CloseRequest> kept, Runnable then) {
+            if (kept.isEmpty()) {
+                Ui.postDelayed(() -> whenAsked(kept, then), 10);
+            } else {
+                then.run();
+            }
         }
 
         private static void clickClose(LwjglWindow window) {
