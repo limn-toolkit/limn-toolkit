@@ -96,6 +96,15 @@ public final class GalleryStrings {
     /** "Popover, driven". */
     public static final I18nString ENTRY_POPOVER =
             new I18nString("gallery.entry.popover", "Popover, driven");
+    /** "Tool bar, too narrow". */
+    public static final I18nString ENTRY_TOOL_BAR =
+            new I18nString("gallery.entry.toolBar", "Tool bar, too narrow");
+    /** "Selection bar over a list". */
+    public static final I18nString ENTRY_SELECTION_BAR =
+            new I18nString("gallery.entry.selectionBar", "Selection bar over a list");
+    /** "Breadcrumbs, too narrow". */
+    public static final I18nString ENTRY_BREADCRUMBS =
+            new I18nString("gallery.entry.breadcrumbs", "Breadcrumbs, too narrow");
 
     // ------------------------------------------------------------------ what the entries say
 
@@ -209,6 +218,36 @@ public final class GalleryStrings {
     /** Its check box. */
     public static final I18nString OVERDUE_ONLY = new I18nString("gallery.orders.overdueOnly", "Overdue only");
 
+    // ------------------------------------- the tool bar, the selection bar and the breadcrumbs (ADR 088)
+
+    /** The narrow tool bar's two commands that stay in it. */
+    public static final I18nString BAR_NEW = new I18nString("gallery.bar.new", "New");
+    /** The narrow tool bar's two commands that stay in it. */
+    public static final I18nString BAR_OPEN = new I18nString("gallery.bar.open", "Open");
+    /** The three that leave it for the "More" menu. */
+    public static final I18nString BAR_EXPORT = new I18nString("gallery.bar.export", "Export as a document");
+    /** The three that leave it for the "More" menu. */
+    public static final I18nString BAR_PRINT = new I18nString("gallery.bar.print", "Print every page");
+    /** The three that leave it for the "More" menu. */
+    public static final I18nString BAR_SHARE = new I18nString("gallery.bar.share", "Share with the team");
+    /** What choosing "Print every page" in the menu says, politely. */
+    public static final I18nString BAR_PRINTED = new I18nString("gallery.bar.printed", "Sent to the printer");
+    /** The selection bar's two actions. */
+    public static final I18nString ROWS_EXPORT = new I18nString("gallery.rows.export", "Export");
+    /** The selection bar's two actions. */
+    public static final I18nString ROWS_ARCHIVE = new I18nString("gallery.rows.archive", "Archive");
+    /** The breadcrumbs' levels, first to last. */
+    public static final I18nString CRUMB_CLIENTS = new I18nString("gallery.crumb.clients", "Clients");
+    /** The breadcrumbs' levels, first to last. */
+    public static final I18nString CRUMB_REGION = new I18nString("gallery.crumb.region", "Northern region");
+    /** The breadcrumbs' levels, first to last. */
+    public static final I18nString CRUMB_OPEN_ORDERS = new I18nString("gallery.crumb.openOrders", "Open orders");
+    /** The breadcrumbs' levels, first to last. */
+    public static final I18nString CRUMB_MONTH = new I18nString("gallery.crumb.month",
+            "Deliveries in September 2026");
+    /** The breadcrumbs' levels, first to last. */
+    public static final I18nString CRUMB_ORDER = new I18nString("gallery.crumb.order", "Order 123");
+
     /** Every constant above, for a test that holds the catalogue to both languages. */
     public static final List<I18nString> ALL = List.of(
             ENTRY_TABLE, ENTRY_TREE_LOADING, ENTRY_ANNOUNCEMENTS, ENTRY_CALENDAR, ENTRY_DATE_FIELD,
@@ -218,7 +257,10 @@ public final class GalleryStrings {
             VISITED, FILES, OPEN, SAVE, SAVED, STOP, STOPPED, DELIVERY_DATE, HOLIDAY, INVOICE_DATE, APPOINTMENT,
             DUE_DATE, STAY, NOTES, FILE, NEW, OPEN_FILE, QUIT, VIEW, STATUS_BAR, DRAFT, CUT, COPY,
             PASTE, TRANSFORM, UPPER_CASE, LOWER_CASE, ENTRY_EMPTY_TABLE, ENTRY_POPOVER, ORDERS, ORDER_NUMBER,
-            CUSTOMER, NO_MATCH, CLEAR_FILTER, FILTER, FILTER_ORDERS, CUSTOMER_CONTAINS, OVERDUE_ONLY);
+            CUSTOMER, NO_MATCH, CLEAR_FILTER, FILTER, FILTER_ORDERS, CUSTOMER_CONTAINS, OVERDUE_ONLY,
+            ENTRY_TOOL_BAR, ENTRY_SELECTION_BAR, ENTRY_BREADCRUMBS, BAR_NEW, BAR_OPEN, BAR_EXPORT,
+            BAR_PRINT, BAR_SHARE, BAR_PRINTED, ROWS_EXPORT, ROWS_ARCHIVE, CRUMB_CLIENTS, CRUMB_REGION,
+            CRUMB_OPEN_ORDERS, CRUMB_MONTH, CRUMB_ORDER);
 
     /**
      * The name of every entry a reader run drives, keyed by the English name
@@ -244,7 +286,10 @@ public final class GalleryStrings {
             Map.entry(ENTRY_COMBO_EDITABLE.english(), ENTRY_COMBO_EDITABLE),
             Map.entry(ENTRY_COMBO_MANY.english(), ENTRY_COMBO_MANY),
             Map.entry(ENTRY_COMBO_MANY_EDITABLE.english(), ENTRY_COMBO_MANY_EDITABLE),
-            Map.entry(ENTRY_FIELDS.english(), ENTRY_FIELDS));
+            Map.entry(ENTRY_FIELDS.english(), ENTRY_FIELDS),
+            Map.entry(ENTRY_TOOL_BAR.english(), ENTRY_TOOL_BAR),
+            Map.entry(ENTRY_SELECTION_BAR.english(), ENTRY_SELECTION_BAR),
+            Map.entry(ENTRY_BREADCRUMBS.english(), ENTRY_BREADCRUMBS));
 
     /**
      * @param name an entry's name, the English one it is identified by

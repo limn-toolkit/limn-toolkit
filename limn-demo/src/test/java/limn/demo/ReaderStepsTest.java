@@ -89,7 +89,11 @@ class ReaderStepsTest {
             "field-states",
             // Added 2026-10-25: ADR 075 section 11, a table's empty content (a button that is not a
             // row) and a popover walked in a window of its own.
-            "empty-table", "popover");
+            "empty-table", "popover",
+            // Added 2026-12-23: ADR 088 section 8, a tool bar's "More" and its menu, a selection
+            // bar's name and announced count, and what a trail's "…" hides. Heard on the four guests
+            // the same day.
+            "tool-bar", "selection-bar", "breadcrumbs");
 
     /** The widgets H2 (with DT8, B9 and T7) found no reader run could be pointed at. */
     private static final List<Class<?>> WIDGETS_A_READER_MUST_HEAR = List.of(
