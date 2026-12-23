@@ -893,6 +893,27 @@ client write left is `AXFocused` on the table after the sort, the element alread
 NVDA and Orca follow the cell, and nothing measured on Windows or Linux asks otherwise. Pinned by
 `AxTableSceneTest`.
 
+**Amended 2026-12-22: the cursor's own member is refused too, where the application's move left it
+unselected.** Decision 112 refused a stale select on another row, and the amendment of the next day
+one on the user's own row selected with others; a select on the cursor's own member, not selected,
+stayed one a reader could always make. On a calendar it is the write that changes the value: the
+arrows move a cursor and pick nothing, and Enter picks. With the write trace on, VoiceOver on macOS
+27.2 wrote `AXSelected` YES on the day the first arrow reached, 80 ms after the move off the chosen
+day, once in each of five readings, and the calendar's date became that day with nobody choosing
+it. VoiceOver then said the day with its weekday ahead of the cell, `'quarta-feira 16 de setembro de
+2026'`, at that step and each time its month came back into view: the phrase is its reading of the
+selection, and was on record since the morning as heard and not explained. The bridge now refuses a
+client's `SELECT` on the member the user is in when that member is not selected and the write comes
+inside `AxBridge.STALE_SELECT_NANOS` of the application's own change. A member the move did select
+is selected already, and the paragraphs above cover it; one the move left unselected is one the
+application chose not to select. A reader's own select on it a second later is taken. Heard the
+same day against the jar before and the jar after, the seventeen scripted entries each: the
+calendar's one write is refused, the chosen day stays the 15th, the first arrow is said as
+`'16 de setembro de 2026 célula (5 de 8)'` alone, and where the month comes back VoiceOver says
+`'terça-feira 15 de setembro de 2026'`, the day that is chosen. No other entry had a write refused
+that was taken before: the tree's twelve were refused by both jars, and the rest received none.
+Pinned by `AxTableSceneTest` over a calendar and `AxOutlineSceneTest` over a tree.
+
 ### 2.3 Linux: AT-SPI2
 
 We own a socket and a reader thread; there is no vtable and no callback. The bridge serves D-Bus

@@ -182,7 +182,7 @@ public final class AxBridge extends PlatformBridge implements AxElementClass.Sou
         this.elementClass = objc == null ? null : new AxElementClass(objc, this,
                 "LimnAccessibleElement_" + name);
         if (elementClass != null) {
-            elementClass.installFocusedElementOnView(contentView, "LimnAXContentView_" + name);
+            elementClass.installOnView(contentView, "LimnAXContentView_" + name);
         }
         this.elements = new AxElements(Thread.currentThread(), new AxElements.Factory() {
             @Override public long newElement(long nodeId) {
@@ -433,7 +433,7 @@ public final class AxBridge extends PlatformBridge implements AxElementClass.Sou
     /**
      * How long after the application's own change — its cursor or focus moving, a state such as a
      * branch's opening, a structure change such as a load landing — a client's {@code SELECT} on
-     * another row of the same container is taken for VoiceOver's cursor sync and refused. Measured
+     * a row of the same container is taken for VoiceOver's cursor sync and refused. Measured
      * on the macOS 26.6.2 guest on 2026-09-22 with the write trace on: VoiceOver wrote
      * {@code AXSelected} YES on a row that was not the cursor's 38 ms after the table script's
      * step 8 and, on the tree-loading script, 41–82 ms after seven steps and 689 ms after one
@@ -459,10 +459,11 @@ public final class AxBridge extends PlatformBridge implements AxElementClass.Sou
      * Why a client's {@code SELECT} on {@code nodeId} is VoiceOver writing its own cursor sync back as
      * a selection, or {@code null} when it is not: the application changed its tree — the cursor,
      * the focus, a state, the structure — less than {@link #STALE_SELECT_NANOS} ago, and the node is
-     * a member of the same selection container as the row the user is in, and either
+     * a member of the same selection container as the row the user is in, and one of
      * <ul>
      * <li>it is another row than the user's, or</li>
-     * <li>it is the user's own row, already selected with others.</li>
+     * <li>it is the user's own row, already selected with others, or</li>
+     * <li>it is the user's own member, which the application's move left unselected.</li>
      * </ul>
      *
      * <p>Why here and not in the model. The write is VoiceOver's cursor sync, which mirrors a
@@ -484,8 +485,18 @@ public final class AxBridge extends PlatformBridge implements AxElementClass.Sou
      * ({@code readings/list-multi-macos}, 2026-09-23). A native multi-select table under the same
      * steps and the same VoiceOver receives no such write at all, and keeps its range
      * ({@code scripts/a11y/macos/multi-list-probe.swift}, 2026-09-23), so refusing it is what AppKit's
-     * user already gets. A lone selected row is not refused: there the select changes nothing, and
-     * the cursor's row in {@code SINGLE} stays a select a reader can always make.
+     * user already gets. A lone selected row is not refused: there the select changes nothing.
+     *
+     * <p><b>The user's own member, when the move did not select it.</b> Where the cursor and the
+     * selection are two things, a key moves the one and leaves the other: a calendar's arrows walk
+     * the days and only Enter picks one. The same sync wrote {@code AXSelected} YES on the day the
+     * cursor had just reached, 80 ms after the move off the chosen day, and the calendar's value
+     * became a day nobody chose; VoiceOver then said that day with its weekday before the cell, at
+     * that step and each time its month came back into view ({@code cal-trace}, macOS 27.2,
+     * 2026-12-22, once per reading in four readings). A member the application's own move left
+     * unselected is one it decided not to select, so the write is refused inside the window; a
+     * member the move did select is already selected, and falls under the paragraph above. A reader's
+     * own select on the cursor's member, a second later, is taken as before.
      */
     private String staleSelect(long nodeId) {
         if (clock.getAsLong() - cursorMovedNanos >= STALE_SELECT_NANOS) return null;
@@ -501,7 +512,9 @@ public final class AxBridge extends PlatformBridge implements AxElementClass.Sou
         while (member >= 0 && tree.node(member).selectionItem() == null) member = tree.node(member).parent();
         if (member < 0 || tree.node(member).selectionContainer() != row.selectionContainer()) return null;
         if (member != at) return "another row of the container the user is in";
-        if (!row.has(Accessible.State.SELECTED)) return null;
+        if (!row.has(Accessible.State.SELECTED)) {
+            return "the user's own member, left unselected by the application's own move";
+        }
         for (int i = 0; i < tree.nodeCount(); i++) {
             AccessibleNode other = tree.node(i);
             if (i != at && other.selectionItem() != null && other.has(Accessible.State.SELECTED)

@@ -522,8 +522,10 @@ class AxOutlineSceneTest {
      * is not the application's cursor some 40–90 ms after every cursor move — "Documents 2" eight
      * times on the tree-loading script — and since decision 79 that write no longer drags the cursor
      * but still selects a row nobody chose. A {@code SELECT} on another row of the container the
-     * user is in, within a second of the application's own cursor move, is refused; the cursor's
-     * own row is not, and neither is the same write once the second has passed.
+     * user is in, within a second of the application's own cursor move, is refused, and the same
+     * write once the second has passed is not. The cursor's own row, which the move left unselected,
+     * is refused inside that second as well (2026-12-22): it is the write that changed a calendar's
+     * chosen day at the first arrow.
      */
     @Test
     void aSelectOnAnotherRowRightAfterTheCursorMovedIsVoiceOversStaleCursorAndIsRefused() {
@@ -546,8 +548,18 @@ class AxOutlineSceneTest {
         assertTrue(trace.stream().anyMatch(line -> line.startsWith("refused SELECT on " + documentsRow)),
                 "the trace says why: " + trace);
 
-        assertTrue(bridge.perform(bridge.nodeFor(rows[1]).id(), Accessible.Action.SELECT),
-                "the cursor's own row is selected at once, as a reader's select there always is");
+        long reportsRow = bridge.nodeFor(rows[1]).id();
+        assertTrue(!bridge.perform(reportsRow, Accessible.Action.SELECT),
+                "the cursor's own row, which the move left unselected: the same sync, and refused");
+        ui.runtime().drain();
+        frame();
+        assertEquals(before, tree.selectedNodes(), "and nothing was selected");
+        assertTrue(trace.stream().anyMatch(line -> line.startsWith("refused SELECT on " + reportsRow
+                        + ": the user's own member, left unselected by the application's own move")),
+                "the trace says why: " + trace);
+        nanos.addAndGet(AxBridge.STALE_SELECT_NANOS);
+        assertTrue(bridge.perform(reportsRow, Accessible.Action.SELECT),
+                "a second later it is a reader's own select on the cursor's row, and taken");
         ui.runtime().drain();
         frame();
         assertEquals(List.of(reports), tree.selectedNodes());
