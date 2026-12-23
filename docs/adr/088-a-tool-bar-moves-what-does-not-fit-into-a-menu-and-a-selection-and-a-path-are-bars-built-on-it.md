@@ -10,7 +10,10 @@
   under NVDA and Orca. The
   run found the keyboard left on nothing when a level is chosen from the "…" menu, corrected the
   same day (4.3, section 8), and the same in a tool bar whose "More" button goes while holding
-  it, corrected the same day and not yet heard under a reader (2.5, section 8).
+  it, corrected the same day and heard on the four guests over a fourth script. The first rule,
+  the last item of the bar, was heard under NVDA and Orca while VoiceOver took the keyboard by
+  itself to the command standing where the button was; the owner changed the rule to that
+  command, and the four readers say it (2.5, section 8).
 - **Date:** 2026-11-13
 - **Scope:** `ToolBar` when its items are wider than the box it is given; a new `SelectionBar`
   over the rows of a `Table`, a `ListView` or a `Tree`; a new `Breadcrumbs`.
@@ -137,9 +140,12 @@ menu mirrors itself.
 - **Focus:** an item that held focus when it is moved loses it to the button, so the keyboard is
   never left on an invisible widget. The other way (added 2026-12-23, section 8): the button that
   goes while holding focus, because the bar is wider or the application hid an item and the rest
-  fit, gives it to the last item of the bar that takes it, which stands where the button was. An
-  item that takes none, or is disabled, is passed over for the one before it; a bar with no item
-  that takes it leaves the keyboard on nothing, as there is nothing in it to hold it.
+  fit, gives it to the first of the items that were behind it, which stands where the button
+  was. One of them that takes none, or is disabled, is passed over for the next; when none of
+  them takes it, the last item of the bar that does is given it, the nearest to that place; and
+  a bar with no item that takes it leaves the keyboard on nothing, as there is nothing in it to
+  hold it. (Built first as the last item of the bar, which is that place only when one item
+  comes back; changed the same day at the owner's word, section 8.)
 - **Partial rendering (ADR 043):** the overflow is computed in layout; a change of which items are
   shown is a layout of the bar alone.
 
@@ -388,8 +394,43 @@ keys went through the scene). Where no count is given, every reading of that rea
   so that the rest fit. The bar hid its button without looking at what held the keyboard, and a
   widget that is hidden loses it; only the other direction was written (2.5). The button now
   gives the keyboard to the last item that takes it. `ToolBarOverflowTest` holds both directions,
-  the item passed over and the button that stays. **Not heard under a reader and not seen in a
-  window:** the three scripts of this section do not widen a bar, and no guest was run for it.
+  the item passed over and the button that stays.
+- **That correction, heard the same day over a fourth script.** The gallery gained "Tool bar
+  that gets room" (script `tool-bar-room`): four commands in a bar held to a width that keeps
+  two, the first of the two in the "More" menu lifting the limit. Tab, Tab, Space, Enter on that
+  command, Shift+Tab. One reading on each guest with the toolkit as it was, three with the
+  correction (NVDA 2024.4.2 twice and 2026.3.3 once).
+  - *As it was.* After Enter, NVDA said nothing, and neither Orca said anything, the driver
+    reporting no focused widget on the two Linux guests. Shift+Tab then said "Exportar como
+    documento", the last command, which is where a window with the keyboard on nothing starts
+    from going backwards.
+  - *With the correction, NVDA and Orca.* After Enter: NVDA "Exportar como documento, botão";
+    Orca 48.9 "Exportar como documento button", 46.1 "Exportar como documento push button".
+    After Shift+Tab: "Mostrar todos os comandos" and the button's role. Three readings of three
+    on each.
+  - *VoiceOver, the same with and without it.* After Enter it said "Mostrar todos os comandos,
+    botão", and after Shift+Tab "Abrir, botão", in the one reading before and the three after.
+    The bridge's trace (`-Dlimn.a11y.ax.trace=true`, one reading each way) says why. As it was,
+    the bridge reported no focus change when the menu closed, and 0.2 s later VoiceOver wrote
+    `AXFocused` on the "Show every command" button, which moved the keyboard there. With the
+    correction the bridge reported the focus on "Export as a document" and posted the
+    notification, and 0.2 s later VoiceOver made the same write on "Show every command" all the
+    same. So under VoiceOver the keyboard ends on the command it had under its cursor in the
+    menu, now a button of the bar standing where "More" was; which of those two made it choose
+    that button was not measured.
+  - **The question this left, and the owner's answer the same day.** The rule as first built
+    gave the keyboard to the last item of the bar. When more than one command comes back, as
+    here, the last is at the far end and the first that came back is the one standing where the
+    button was, which is also where VoiceOver goes by itself. The owner chose that one: 2.5 now
+    gives the keyboard to the first of the items that were behind the button.
+  - *Heard again with the rule changed*, three readings on each guest (NVDA 2024.4.2 twice and
+    2026.3.3 once), the script's last step now Tab. After Enter, all four say the command
+    standing where the button was: NVDA "Mostrar todos os comandos, botão"; Orca 48.9 "Mostrar
+    todos os comandos button", 46.1 "Mostrar todos os comandos push button"; VoiceOver "Mostrar
+    todos os comandos, botão". After Tab, all four say "Exportar como documento" and the
+    button's role. Three readings of three on each. In the reading taken with the bridge's
+    trace, the bridge reported the focus on "Show every command" as the menu closed and
+    VoiceOver made no write of its own.
 
 ## 9. Built, 2026-11-13
 

@@ -571,6 +571,28 @@ public final class ReaderScripts {
                     .expecting(focused(BUTTON, "More").without(EXPANDED))));
 
     /**
+     * "Tool bar that gets room": four commands in a bar held to a width that keeps two, so the
+     * other two are in the "More" menu, and the first of those lifts the limit. Tab reaches the
+     * button and Space opens its menu; Enter chooses the command, the menu gives the keyboard back
+     * to the button, and the bar, now wide enough for every command, takes the button away. The
+     * keyboard goes to the first of the two commands that were behind the button, which stands
+     * where it was, and Tab walks on to the other.
+     */
+    public static final ReaderScript TOOL_BAR_ROOM = new ReaderScript("tool-bar-room", List.of(
+            Step.press(Keys.TAB, "moves to Open")
+                    .expecting(focused(BUTTON, "Open")),
+            Step.press(Keys.TAB, "moves to More, which holds the two commands that did not fit")
+                    .expecting(focused(BUTTON, "More").with(HAS_POPUP).without(EXPANDED)),
+            Step.press(Keys.SPACE, "opens its menu on Show every command")
+                    .expecting(shown(BUTTON, "More").with(EXPANDED),
+                            cursor(MENU_ITEM, "Show every command")),
+            Step.press(Keys.ENTER, "chooses it: every command fits, More goes, and the keyboard "
+                    + "is on Show every command, now in the bar where More was")
+                    .expecting(focused(BUTTON, "Show every command")),
+            Step.press(Keys.TAB, "moves to Export as a document, the other that came back")
+                    .expecting(focused(BUTTON, "Export as a document"))));
+
+    /**
      * "Selection bar over a list": a list in {@code MULTI} with Atlas selected, so the bar is
      * shown and named "1 selected". Shift+Down grows the selection twice, each change of the count
      * announced politely; Shift+Tab walks into the bar from its end, where a reader says the bar's

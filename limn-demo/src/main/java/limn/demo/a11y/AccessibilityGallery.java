@@ -736,6 +736,10 @@ public final class AccessibilityGallery {
                 new Entry("Tool bar, too narrow", List.of(ToolBar.class),
                         List.of(Role.TOOL_BAR, Role.BUTTON),
                         AccessibilityGallery::toolBarNarrow, ReaderScripts.TOOL_BAR),
+                // The other way: the box widens while the keyboard is on the "More", which goes.
+                new Entry("Tool bar that gets room", List.of(ToolBar.class),
+                        List.of(Role.TOOL_BAR, Role.BUTTON),
+                        AccessibilityGallery::toolBarGetsRoom, ReaderScripts.TOOL_BAR_ROOM),
                 new Entry("Selection bar over a list", List.of(ToolBar.class, ListView.class),
                         List.of(Role.TOOL_BAR, Role.BUTTON, Role.LIST, Role.LIST_ITEM),
                         AccessibilityGallery::selectionBar, ReaderScripts.SELECTION_BAR),
@@ -1786,6 +1790,27 @@ public final class AccessibilityGallery {
         bar.addItem(create).addItem(open).addItem(export).addItem(print).addItem(share);
         bar.setPinned(create, true).setPinned(open, true);
         page.add(narrow(240, bar));
+        return Built.focusing(page, create);
+    }
+
+    private static Built toolBarGetsRoom() {
+        Column page = page();
+        // Four commands in a bar held to a width that keeps two and the "More". The first of the
+        // two in the menu lifts the limit, so the bar takes its natural width, every command fits
+        // and the "More" goes while the keyboard, which the menu gave back to it, is on it. Two
+        // come back, so the one standing where the button was is not the last of the bar.
+        Button create = new Button(GalleryStrings.BAR_NEW).setStyle(Button.Style.TERTIARY);
+        Button open = new Button(GalleryStrings.BAR_OPEN).setStyle(Button.Style.TERTIARY);
+        Button showAll = new Button(GalleryStrings.BAR_SHOW_ALL).setStyle(Button.Style.TERTIARY);
+        Button export = new Button(GalleryStrings.BAR_EXPORT).setStyle(Button.Style.TERTIARY);
+        ToolBar bar = new ToolBar();
+        bar.addItem(create).addItem(open).addItem(showAll).addItem(export);
+        bar.setPinned(create, true).setPinned(open, true);
+        bar.setMaxWidth(240);
+        showAll.onAction(() -> bar.setMaxWidth(Constraints.UNBOUNDED_LIMIT));
+        Row row = new Row();
+        row.add(bar);
+        page.add(row);
         return Built.focusing(page, create);
     }
 

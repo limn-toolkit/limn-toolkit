@@ -93,7 +93,10 @@ class ReaderStepsTest {
             // Added 2026-12-23: ADR 088 section 8, a tool bar's "More" and its menu, a selection
             // bar's name and announced count, and what a trail's "…" hides. Heard on the four guests
             // the same day.
-            "tool-bar", "selection-bar", "breadcrumbs");
+            "tool-bar", "selection-bar", "breadcrumbs",
+            // Added 2026-12-23: the "More" of a tool bar going while it holds the keyboard, which
+            // the three above do not reach. Heard on the four guests the same day.
+            "tool-bar-room");
 
     /** The widgets H2 (with DT8, B9 and T7) found no reader run could be pointed at. */
     private static final List<Class<?>> WIDGETS_A_READER_MUST_HEAR = List.of(

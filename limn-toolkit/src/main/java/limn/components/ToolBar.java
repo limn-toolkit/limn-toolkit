@@ -59,8 +59,10 @@ import java.util.Objects;
  *
  * <p><b>The keyboard</b> is never left on a widget the bar hid. An item that leaves the bar while
  * holding it hands it to the "More" button, which the item is now behind; and the button, when it
- * goes while holding it because every item fits again, hands it to the last item of the bar that
- * takes it, which stands where the button was.
+ * goes while holding it because every item fits again, hands it to the first of the items that
+ * were behind it, which stands where the button was. An item that takes no keyboard is passed over
+ * for the next of them, and when none of them takes it the last item of the bar that does is
+ * given it.
  *
  * <p><b>To an assistive technology</b> this is one horizontal tool bar and nothing more. Every
  * item is a widget that describes itself, in the order it was added in either direction, and the
@@ -109,6 +111,11 @@ public final class ToolBar extends Widget<ToolBar> {
     /** True while the bar itself moves an item's visibility, so its own write is not heard as the app's. */
     private boolean adjusting;
     private int overflowCount;
+    /**
+     * The items behind the "More" button the last time any was, in the bar's order: the first of
+     * them is the one that stands where the button was once they are all back.
+     */
+    private final List<Widget<?>> behindButton = new ArrayList<>();
     /** Drawn in the accent, as a bar that stands for a mode (a selection's) is; package-private. */
     private boolean accent;
 
@@ -522,6 +529,14 @@ public final class ToolBar extends Widget<ToolBar> {
             }
         }
         overflowCount = leaving;
+        if (leaving > 0) {
+            behindButton.clear();
+            for (int i = 0; i < n; i++) {
+                if (out[i]) {
+                    behindButton.add(items.get(i));
+                }
+            }
+        }
 
         // Apply: the bar's own visibility writes, heard by its observer as its own.
         Widget<?> focused = scene() != null ? scene().focusedWidget() : null;
@@ -589,17 +604,30 @@ public final class ToolBar extends Widget<ToolBar> {
             // behind the button.
             moreButton.requestFocus();
         } else if (focusFromMore) {
-            // Nor on nothing: the last item that takes it stands where the button was.
-            for (int i = n - 1; i >= 0; i--) {
-                Widget<?> stop = shown[i] ? firstStop(items.get(i)) : null;
-                if (stop != null) {
-                    stop.requestFocus();
-                    if (scene().focusedWidget() == stop) {
-                        break;
-                    }
-                }
+            // Nor on nothing. The items that were behind the button are back, and the first of
+            // them stands where it was; when none of them takes the keyboard, or the application
+            // hid them itself, the last item of the bar that does is the nearest to that place.
+            boolean given = false;
+            for (int i = 0; i < behindButton.size() && !given; i++) {
+                Widget<?> item = behindButton.get(i);
+                given = item.parent() == this && giveKeyboard(firstStop(item));
+            }
+            for (int i = n - 1; i >= 0 && !given; i--) {
+                given = shown[i] && giveKeyboard(firstStop(items.get(i)));
             }
         }
+        if (!moreButton.isVisible()) {
+            behindButton.clear();
+        }
+    }
+
+    /** Asks the scene to put the keyboard on {@code stop}, and says whether it is there. */
+    private boolean giveKeyboard(@Nullable Widget<?> stop) {
+        if (stop == null) {
+            return false;
+        }
+        stop.requestFocus();
+        return scene() != null && scene().focusedWidget() == stop;
     }
 
     /** {@code w} or the first widget under it that takes the keyboard, or {@code null}. */

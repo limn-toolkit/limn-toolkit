@@ -99,6 +99,9 @@ public final class GalleryStrings {
     /** "Tool bar, too narrow". */
     public static final I18nString ENTRY_TOOL_BAR =
             new I18nString("gallery.entry.toolBar", "Tool bar, too narrow");
+    /** "Tool bar that gets room". */
+    public static final I18nString ENTRY_TOOL_BAR_ROOM =
+            new I18nString("gallery.entry.toolBarRoom", "Tool bar that gets room");
     /** "Selection bar over a list". */
     public static final I18nString ENTRY_SELECTION_BAR =
             new I18nString("gallery.entry.selectionBar", "Selection bar over a list");
@@ -232,6 +235,9 @@ public final class GalleryStrings {
     public static final I18nString BAR_SHARE = new I18nString("gallery.bar.share", "Share with the team");
     /** What choosing "Print every page" in the menu says, politely. */
     public static final I18nString BAR_PRINTED = new I18nString("gallery.bar.printed", "Sent to the printer");
+    /** The command, in the "More" menu of the bar that gets room, that gives it the room. */
+    public static final I18nString BAR_SHOW_ALL =
+            new I18nString("gallery.bar.showAll", "Show every command");
     /** The selection bar's two actions. */
     public static final I18nString ROWS_EXPORT = new I18nString("gallery.rows.export", "Export");
     /** The selection bar's two actions. */
@@ -259,7 +265,7 @@ public final class GalleryStrings {
             PASTE, TRANSFORM, UPPER_CASE, LOWER_CASE, ENTRY_EMPTY_TABLE, ENTRY_POPOVER, ORDERS, ORDER_NUMBER,
             CUSTOMER, NO_MATCH, CLEAR_FILTER, FILTER, FILTER_ORDERS, CUSTOMER_CONTAINS, OVERDUE_ONLY,
             ENTRY_TOOL_BAR, ENTRY_SELECTION_BAR, ENTRY_BREADCRUMBS, BAR_NEW, BAR_OPEN, BAR_EXPORT,
-            BAR_PRINT, BAR_SHARE, BAR_PRINTED, ROWS_EXPORT, ROWS_ARCHIVE, CRUMB_CLIENTS, CRUMB_REGION,
+            BAR_PRINT, BAR_SHARE, BAR_PRINTED, ENTRY_TOOL_BAR_ROOM, BAR_SHOW_ALL, ROWS_EXPORT, ROWS_ARCHIVE, CRUMB_CLIENTS, CRUMB_REGION,
             CRUMB_OPEN_ORDERS, CRUMB_MONTH, CRUMB_ORDER);
 
     /**
@@ -288,6 +294,7 @@ public final class GalleryStrings {
             Map.entry(ENTRY_COMBO_MANY_EDITABLE.english(), ENTRY_COMBO_MANY_EDITABLE),
             Map.entry(ENTRY_FIELDS.english(), ENTRY_FIELDS),
             Map.entry(ENTRY_TOOL_BAR.english(), ENTRY_TOOL_BAR),
+            Map.entry(ENTRY_TOOL_BAR_ROOM.english(), ENTRY_TOOL_BAR_ROOM),
             Map.entry(ENTRY_SELECTION_BAR.english(), ENTRY_SELECTION_BAR),
             Map.entry(ENTRY_BREADCRUMBS.english(), ENTRY_BREADCRUMBS));
 
