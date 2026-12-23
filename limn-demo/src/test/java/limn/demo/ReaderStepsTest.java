@@ -85,7 +85,7 @@ class ReaderStepsTest {
             // Added 2026-10-16: the list of every tab (ADR 068 §4), opened with Alt+Down.
             "tab-list",
             // Added 2026-10-18: a field's two states (ADR 074 §7), required and invalid, which no
-            // reader had heard from this toolkit. The guest recipes owe a section for it.
+            // reader had heard from this toolkit. Heard on the four guests on 2026-12-23.
             "field-states",
             // Added 2026-10-25: ADR 075 section 11, a table's empty content (a button that is not a
             // row) and a popover walked in a window of its own.

@@ -232,7 +232,10 @@ public final class ReaderScripts {
     /**
      * "Fields, required and invalid": the run starts on the empty email, which is required and
      * described by its helper; Tab moves to the postal code, required and invalid, described by
-     * its message; the fifth digit typed fixes it, and the description is the helper again.
+     * its message; the fifth digit typed fixes it, and the description is the helper again. The
+     * last two steps leave the postal code and come back, because a reader says a field's states
+     * when it arrives there and not when one of them goes: that the field is no longer invalid is
+     * heard only on the way back.
      */
     public static final ReaderScript FIELD_STATES = new ReaderScript("field-states", List.of(
             Step.press(Keys.TAB, "moves to the postal code, which holds an error")
@@ -241,6 +244,12 @@ public final class ReaderScripts {
             Step.press(Keys.END, "puts the caret after the four digits")
                     .expecting(focused(TEXT_FIELD, "Postal code").with(INVALID)),
             Step.type('5', "types the fifth digit, and the error is gone")
+                    .expecting(focused(TEXT_FIELD, "Postal code").with(REQUIRED).without(INVALID)
+                            .described("Five digits")),
+            Step.chord(Keys.TAB, Keys.MOD_SHIFT, "moves back to the email")
+                    .expecting(focused(TEXT_FIELD, "Email").with(REQUIRED).without(INVALID)
+                            .described("The receipt goes here")),
+            Step.press(Keys.TAB, "moves to the postal code again, required and no longer invalid")
                     .expecting(focused(TEXT_FIELD, "Postal code").with(REQUIRED).without(INVALID)
                             .described("Five digits"))));
 
