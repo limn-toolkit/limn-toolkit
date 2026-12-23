@@ -55,6 +55,7 @@ import limn.components.TextArea;
 import limn.components.TextField;
 import limn.components.Validation;
 import limn.components.Theme;
+import limn.components.SelectionBar;
 import limn.components.ToolBar;
 import limn.components.Breadcrumbs;
 import limn.components.VideoView;
@@ -729,6 +730,18 @@ public final class AccessibilityGallery {
                 new Entry("Breadcrumbs", List.of(Breadcrumbs.class),
                         List.of(Role.GROUP, Role.BUTTON, Role.LABEL),
                         AccessibilityGallery::breadcrumbs),
+                // The three bars of ADR 088 as a reader meets them when the box is narrow: the
+                // commands that left a tool bar reached through its "More", a selection bar named
+                // by its count, and the levels a trail hid said by its "…" before it is opened.
+                new Entry("Tool bar, too narrow", List.of(ToolBar.class),
+                        List.of(Role.TOOL_BAR, Role.BUTTON),
+                        AccessibilityGallery::toolBarNarrow, ReaderScripts.TOOL_BAR),
+                new Entry("Selection bar over a list", List.of(ToolBar.class, ListView.class),
+                        List.of(Role.TOOL_BAR, Role.BUTTON, Role.LIST, Role.LIST_ITEM),
+                        AccessibilityGallery::selectionBar, ReaderScripts.SELECTION_BAR),
+                new Entry("Breadcrumbs, too narrow", List.of(Breadcrumbs.class),
+                        List.of(Role.GROUP, Role.BUTTON, Role.LABEL),
+                        AccessibilityGallery::breadcrumbsNarrow, ReaderScripts.BREADCRUMBS),
                 new Entry("Image with a description", List.of(ImageView.class),
                         List.of(Role.IMAGE),
                         AccessibilityGallery::images),
@@ -1757,6 +1770,53 @@ public final class AccessibilityGallery {
         return new Built(page);
     }
 
+    private static Built toolBarNarrow() {
+        Column page = page();
+        // Five commands in a box that holds two and the "More": the two short ones are pinned and
+        // each of the other three is far wider than the room they leave, so which three are in
+        // the menu does not depend on a font's widths.
+        Button create = new Button(GalleryStrings.BAR_NEW).setStyle(Button.Style.TERTIARY);
+        Button open = new Button(GalleryStrings.BAR_OPEN).setStyle(Button.Style.TERTIARY);
+        Button export = new Button(GalleryStrings.BAR_EXPORT).setStyle(Button.Style.TERTIARY);
+        Button print = new Button(GalleryStrings.BAR_PRINT).setStyle(Button.Style.TERTIARY);
+        print.onAction(() -> print.scene().announce(GalleryStrings.BAR_PRINTED,
+                Accessible.Politeness.POLITE));
+        Button share = new Button(GalleryStrings.BAR_SHARE).setStyle(Button.Style.TERTIARY);
+        ToolBar bar = new ToolBar();
+        bar.addItem(create).addItem(open).addItem(export).addItem(print).addItem(share);
+        bar.setPinned(create, true).setPinned(open, true);
+        page.add(narrow(240, bar));
+        return Built.focusing(page, create);
+    }
+
+    private static Built selectionBar() {
+        Column page = page();
+        ListView<Item> list = rows(
+                "Alps", "Andes", "Atlas", "Carpathians", "Caucasus", "Himalayas", "Pyrenees",
+                "Rockies", "Urals", "Zagros");
+        list.setSelectionMode(SelectionMode.MULTI);
+        list.setSelectedIndex(2);
+        SelectionBar bar = new SelectionBar(list);
+        bar.addAction(new Button(GalleryStrings.ROWS_EXPORT).setStyle(Button.Style.TERTIARY));
+        bar.addAction(new Button(GalleryStrings.ROWS_ARCHIVE).setStyle(Button.Style.TERTIARY));
+        page.add(bar);
+        page.add(new Field(GalleryStrings.MOUNTAIN_RANGES, list, SizedBox.ofHeight(300, list)));
+        return Built.focusing(page, list);
+    }
+
+    private static Built breadcrumbsNarrow() {
+        Column page = page();
+        // Five levels in a box that holds the first, the "…" and the last, with room to spare, and
+        // not the long fourth beside them: the three in the middle are hidden whatever the font.
+        List<I18nString> path = List.of(GalleryStrings.CRUMB_CLIENTS, GalleryStrings.CRUMB_REGION,
+                GalleryStrings.CRUMB_OPEN_ORDERS, GalleryStrings.CRUMB_MONTH, GalleryStrings.CRUMB_ORDER);
+        Breadcrumbs<I18nString> crumbs = new Breadcrumbs<>();
+        crumbs.setPath(path);
+        crumbs.onNavigate(level -> crumbs.setPath(path.subList(0, path.indexOf(level) + 1)));
+        page.add(narrow(340, crumbs));
+        return Built.focusing(page, crumbs.children().get(0)); // the first level's button
+    }
+
     private static Built images() {
         Column page = page();
         // #region guide:a11y-image
@@ -1842,6 +1902,13 @@ public final class AccessibilityGallery {
         Column column = new Column();
         column.gap(12).crossAlignment(Flex.CrossAlignment.STRETCH);
         return column;
+    }
+
+    /** {@code content} held to {@code width} in a page that stretches what it holds. */
+    private static Widget<?> narrow(float width, Widget<?> content) {
+        Row row = new Row();
+        row.add(SizedBox.ofWidth(width, content));
+        return row;
     }
 
     private static Widget<?> pad(Widget<?> content) {

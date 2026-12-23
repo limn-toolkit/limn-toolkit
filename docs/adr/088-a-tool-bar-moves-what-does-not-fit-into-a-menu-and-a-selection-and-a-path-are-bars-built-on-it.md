@@ -4,7 +4,12 @@
   (a tool bar that overflows, a bar of actions over a selection, breadcrumbs) and approved writing
   this record and building it in one round; the questions of section 6 were decided by their
   recommendations so the build could proceed, and stand until the owner answers otherwise. Built
-  the same day (section 9). Owed: the reader runs of section 8.
+  the same day (section 9). The reader runs of section 8 were heard on 2026-12-23 on the four
+  guests: the "More" button and its menu, the announced count and the "…" button's description
+  are said; the current page's description takes a reader's own navigation and is still owed
+  under NVDA and Orca. The
+  run found the keyboard left on nothing when a level is chosen from the "…" menu, corrected the
+  same day (4.3, section 8).
 - **Date:** 2026-11-13
 - **Scope:** `ToolBar` when its items are wider than the box it is given; a new `SelectionBar`
   over the rows of a `Table`, a `ListView` or a `Tree`; a new `Breadcrumbs`.
@@ -256,6 +261,11 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
   today and leaves the roles to a record of their own.
 - **Keys:** Tab walks the levels' buttons and the "…" as any buttons; Space or Enter navigates or
   opens the menu. The current level takes no focus.
+- **Focus** (added 2026-12-23, after the reader run of section 8): the keyboard is never left on a
+  widget that is no longer shown. A level that holds it when it collapses gives it to the "…".
+  The "…" keeps it through a new path while levels are still hidden; when every level fits, by a
+  shorter path or a wider box, the "…" goes and the keyboard goes to the level standing where it
+  was, the second, or the first of a path of two. A path of one has nothing that takes it.
 
 ### 4.4 Strings
 
@@ -294,12 +304,78 @@ A vertical tool bar; an overflow that keeps the items' own widgets in the popup 
 widgets rather than a menu); a selection bar laid over a table's header; breadcrumbs whose levels
 open a menu of their siblings; the landmark, link and current roles (question 6).
 
-## 8. What must be heard
+## 8. What must be heard, and what was heard
 
 The reader runs CONTRIBUTING asks of a component that publishes something new: under NVDA,
 VoiceOver and Orca, the "More" button and its menu, the selection bar's name and its announced
 count, the breadcrumbs' group, the current page's description and the "…" button's description.
-None was run for this record; they are owed.
+~~None was run for this record; they are owed.~~
+
+Heard 2026-12-23 in pt-BR on the build of that day, over three gallery entries and scripts
+written for it, each holding its bar in a box too narrow for it: `tool-bar` (five commands, three
+of them in the menu), `selection-bar` (a list in `MULTI` with one row selected) and `breadcrumbs`
+(five levels, three of them hidden). NVDA 2024.4.2 (two readings of each script) and 2026.3.3
+(one) on Windows 11, VoiceOver on macOS 27.2 (three), Orca 48.9 on Fedora 42 over Wayland and Orca
+46.1 on Ubuntu 24.04 over X11 (three each, keys from the guest's presser; on Windows and macOS the
+keys went through the scene). Where no count is given, every reading of that reader said it.
+
+- **The "More" button and its menu: said by the three.**
+  - *NVDA, both versions:* "Mais, botão, recolhido"; Space, "expandido", "Exportar como
+    documento, 1 de 3"; the arrows, "Imprimir todas as páginas, 2 de 3" and "Compartilhar com a
+    equipe, 3 de 3"; Enter on the second, what its button announces, "Enviado para a impressora",
+    then "Mais, botão, recolhido"; Escape from the menu opened again, "Mais, botão, recolhido".
+  - *Orca, both:* "Mais collapsed button, opens popup"; "menu, Exportar como documento"; each row
+    by its name; on Enter the announcement and the button again; on Escape the button again. 46.1
+    also says "expanded" and "collapsed" as the menu opens and closes (one of its three readings
+    of the breadcrumbs said "collapsed" for the opening too).
+  - *VoiceOver:* "Mais reduzido botão"; "menu 3 itens Exportar como documento"; each row by its
+    name; "Enviado para a impressora", "Mais reduzido botão".
+  - The arrows do not stop on a row whose button is disabled, so a command that left the bar
+    disabled is not reached through the menu's keys; the script's three are enabled for that.
+- **The selection bar's announced count: said by NVDA and Orca; VoiceOver says its own.** NVDA and
+  both Orcas said "2 selecionados" and "3 selecionados" as the selection grew. VoiceOver, over six
+  changes, said the bar's count once, its own "adicionado à seleção, 2 linhas selecionadas" four
+  times and neither once: it counts a list's selected rows itself, and the polite announcement
+  mostly loses to that.
+- **The selection bar's name: said on entering by NVDA and Orca 46.1 only.** Shift+Tab from the
+  list into the bar: NVDA "3 selecionados, barra de ferramentas, Arquivar, botão"; Orca 46.1 "3
+  selecionados tool bar, Arquivar push button"; Orca 48.9 "Arquivar button" and nothing of the bar,
+  which is that version's own rule (its speech generator presents nothing for a tool bar among the
+  ancestors of the control the keyboard reaches, and it said nothing of the first script's tool
+  bar either); VoiceOver "Arquivar botão",
+  then its hint, which gives the kind of container and not its name. The clear button gave the
+  keyboard to the list, heard as "Cordilheiras, lista, Caucasus, não selecionado, 5 de 10" (NVDA),
+  "Cordilheiras, List with 10 items, Caucasus, not selected" (Orca) and "Caucasus item de lista"
+  (VoiceOver).
+- **The breadcrumbs' group: said by NVDA and Orca.** "Trilha de navegação, grupo, Clientes, botão"
+  and "Trilha de navegação panel, Clientes button"; VoiceOver "Clientes botão" and nothing of
+  the group, in its three readings.
+- **The "…" button's description: said by NVDA and Orca.** "Mostrar níveis ocultos, botão,
+  recolhido, Região Norte, Pedidos em aberto, Entregas de setembro de 2026" (NVDA); the name,
+  "collapsed button", the same three levels and "opens popup" (Orca). VoiceOver said "Mostrar
+  níveis ocultos reduzido botão" and the description on none of nine arrivals: it is published as
+  help, which VoiceOver speaks with its hint, late and not every time (ADR 074 section 8.5 heard
+  the same of a field's helper). The menu itself was said as the tool bar's was.
+- **The current page's description: said by VoiceOver once, in passing; under NVDA and Orca not
+  heard, and still owed.** The current level takes no keyboard (4.3) and these runs lead a reader
+  by the keyboard, so none of them stood on it; it takes the reader's own navigation, which these
+  runs do not send. VoiceOver said it all the same in the three readings taken after the
+  correction below, "Região Norte, Página atual", as the "…" went from under its cursor and the
+  new current level appeared. What holds it meanwhile for the other two is the tree: `BreadcrumbsAccessibilityTest` and the script's
+  last step, a `LABEL` described "Current page".
+- **Found by the run, and corrected the same day: a level chosen from the "…" menu left the
+  keyboard on nothing.** On the four guests the driver reported no focused widget after Enter;
+  NVDA and Orca said nothing, and VoiceOver said the button once more and then stood on nothing.
+  The menu gives the keyboard back to the "…", and the `setPath` an application makes on
+  navigating took the button out of the tree and put it back, which dropped the keyboard; it was
+  restored for a level's button and not for the "…", whether the "…" was still needed for the new
+  path or not. `setPath` now leaves the button where it is, and section 4.3 gained the rule for
+  the "…" that goes while holding the keyboard. The script's last step was changed with it, to
+  choose the first hidden level, after which the two levels left fit whatever the font. Heard
+  again on the four guests, three readings each, the driver reporting a button focused in every
+  one: NVDA "Clientes, botão"; Orca 48.9 "Trilha de navegação panel, Clientes button" and 46.1
+  "Clientes push button"; VoiceOver "Região Norte, Página atual" and then "Clientes botão" (that
+  second phrase caught in two readings of three, its hint for a button following in the third).
 
 ## 9. Built, 2026-11-13
 

@@ -115,4 +115,51 @@ class BreadcrumbsTest extends ComponentTestBase {
         Size size = crumbs.measure(Constraints.loose(10_000, 200));
         assertTrue(size.width() > 0);
     }
+
+    /**
+     * Choosing a level from the "…" menu gives the keyboard back to the "…" and the application
+     * sets the shorter path: while levels are still hidden the keyboard stays on the button, where
+     * it was dropped on nothing because the button was taken out of the tree and put back.
+     */
+    @Test
+    void aNewPathKeepsTheKeyboardOnTheButtonWhileLevelsAreHidden() {
+        build("Clients", "Northern region", "Open orders", "September", "Order 123");
+        layout(natural() - 1);
+        assertTrue(crumbs.moreButton().isVisible());
+        crumbs.moreButton().requestFocus();
+        assertEquals(crumbs.moreButton(), scene.focusedWidget());
+
+        crumbs.setPath(List.of("Clients", "Northern region", "Open orders", "September"));
+        assertEquals(crumbs.moreButton(), scene.focusedWidget(), "the path alone does not move it");
+        layout(natural() - 1);
+        assertTrue(crumbs.moreButton().isVisible(), "a level is still hidden");
+        assertEquals(crumbs.moreButton(), scene.focusedWidget());
+    }
+
+    /** When every level fits, the "…" goes and the level standing where it was takes the keyboard. */
+    @Test
+    void theButtonGivesTheKeyboardToTheLevelAtItsPlaceWhenEveryLevelFits() {
+        build("Clients", "Northern region", "Open orders", "September", "Order 123");
+        layout(natural() - 1);
+        crumbs.moreButton().requestFocus();
+        crumbs.setPath(List.of("Clients", "Northern region", "Open orders"));
+        layout(1000);
+        assertFalse(crumbs.moreButton().isVisible());
+        assertEquals(crumbs.crumb(1), scene.focusedWidget(), "the second level is where it stood");
+
+        // A wider box does the same with the path as it was.
+        build("Clients", "Northern region", "Open orders", "September", "Order 123");
+        layout(natural() - 1);
+        crumbs.moreButton().requestFocus();
+        layout(1000);
+        assertEquals(crumbs.crumb(1), scene.focusedWidget());
+
+        // A path of two has only its first level to go back to.
+        build("Clients", "Northern region", "Open orders", "September", "Order 123");
+        layout(natural() - 1);
+        crumbs.moreButton().requestFocus();
+        crumbs.setPath(List.of("Clients", "Northern region"));
+        layout(1000);
+        assertEquals(crumbs.crumb(0), scene.focusedWidget());
+    }
 }

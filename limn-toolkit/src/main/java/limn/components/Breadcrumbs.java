@@ -39,6 +39,11 @@ import java.util.function.Function;
  * order. Between two levels a chevron points along the reading direction, "›" reading left to right
  * and "‹" reading right to left, and the levels' order is reflected with it.
  *
+ * <p><b>The keyboard</b> is never left on a level or a button that is no longer shown. A level that
+ * holds it when it collapses gives it to the "…"; the "…" keeps it through a new path while levels
+ * are still hidden, and when every level fits again gives it to the level standing where it was,
+ * the second, or the first of a path of two.
+ *
  * <p><b>Sizes</b> are the step's: the levels are tertiary {@link Button}s and a strong
  * {@link Label}, the chevron is {@code chevronHalfW} on each side of its centre with
  * {@code spacingSmall} around it, in {@link Theme#textMuted}.
@@ -211,7 +216,9 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
             add(i == 0 ? 0 : children().size(), crumb);
         }
         // Keep the "…" right after the first level in the children, so tree order is path order.
-        if (n > 0) {
+        // It is left where it is when it is already there, which is every time but the first
+        // path after none: taking it out of the tree would drop the keyboard it may be holding.
+        if (n > 0 && children().indexOf(more) != 1) {
             remove(more);
             add(1, more);
         }
@@ -337,6 +344,9 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
             }
             crumb.setVisible(!out[i]);
         }
+        // The "…" holding the keyboard when no level is hidden any more: a shorter path, or a
+        // wider box. The keyboard goes to the level standing where the button was.
+        boolean focusFromMore = !anyOut && more == focused;
         more.setVisible(anyOut);
         more.setAccessibleIgnored(!anyOut);
         collapsed = out;
@@ -387,6 +397,10 @@ public final class Breadcrumbs<T> extends Widget<Breadcrumbs<T>> {
         }
         if (focusToMore) {
             more.requestFocus();
+        } else if (focusFromMore && n > 1) {
+            // The second level is where the button stood; a path of two has only the first to
+            // go back to. A path of one has nothing that takes the keyboard.
+            crumbs.get(n > 2 ? 1 : 0).requestFocus();
         }
     }
 

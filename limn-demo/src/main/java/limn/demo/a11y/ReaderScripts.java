@@ -13,6 +13,7 @@ import static limn.accessibility.Accessible.Role.CELL;
 import static limn.accessibility.Accessible.Role.COMBO_BOX;
 import static limn.accessibility.Accessible.Role.COLUMN_HEADER;
 import static limn.accessibility.Accessible.Role.GROUP;
+import static limn.accessibility.Accessible.Role.LIST;
 import static limn.accessibility.Accessible.Role.LIST_ITEM;
 import static limn.accessibility.Accessible.Role.MENU_ITEM;
 import static limn.accessibility.Accessible.Role.SPIN_BUTTON;
@@ -24,6 +25,7 @@ import static limn.accessibility.Accessible.State.CHECKED;
 import static limn.accessibility.Accessible.State.ENABLED;
 import static limn.accessibility.Accessible.State.EXPANDABLE;
 import static limn.accessibility.Accessible.State.EXPANDED;
+import static limn.accessibility.Accessible.State.HAS_POPUP;
 import static limn.accessibility.Accessible.State.INVALID;
 import static limn.accessibility.Accessible.State.REQUIRED;
 import static limn.accessibility.Accessible.State.SELECTED;
@@ -537,4 +539,88 @@ public final class ReaderScripts {
             Step.press(Keys.ESCAPE, "closes the list and keeps 2026-08.csv")
                     .expecting(shown(BUTTON, "All tabs").without(EXPANDED),
                             cursor(TAB, "2026-08.csv").with(SELECTED))));
+
+    /**
+     * "Tool bar, too narrow": five commands in a box that holds two, so the other three are in the
+     * "More" menu. Tab reaches the button after the two that stayed; Space opens its menu, which is
+     * walked to its last command and back, one is chosen, which presses its button as a
+     * click does and is heard through what that button announces, and the menu is opened again to
+     * be dismissed with Escape, the keyboard back on the button both times.
+     */
+    public static final ReaderScript TOOL_BAR = new ReaderScript("tool-bar", List.of(
+            Step.press(Keys.TAB, "moves to Open")
+                    .expecting(focused(BUTTON, "Open")),
+            Step.press(Keys.TAB, "moves to More, which holds the three commands that did not fit")
+                    .expecting(focused(BUTTON, "More").with(HAS_POPUP).without(EXPANDED)),
+            Step.press(Keys.SPACE, "opens its menu on Export as a document")
+                    .expecting(shown(BUTTON, "More").with(EXPANDED),
+                            cursor(MENU_ITEM, "Export as a document")),
+            Step.press(Keys.DOWN, "moves to Print every page")
+                    .expecting(cursor(MENU_ITEM, "Print every page")),
+            Step.press(Keys.DOWN, "moves to Share with the team, the last")
+                    .expecting(cursor(MENU_ITEM, "Share with the team")),
+            Step.press(Keys.UP, "moves back to Print every page")
+                    .expecting(cursor(MENU_ITEM, "Print every page")),
+            Step.press(Keys.ENTER, "chooses it, which announces \"Sent to the printer\", and the "
+                    + "keyboard is back on More")
+                    .expecting(focused(BUTTON, "More").without(EXPANDED)),
+            Step.press(Keys.SPACE, "opens the menu again")
+                    .expecting(shown(BUTTON, "More").with(EXPANDED),
+                            cursor(MENU_ITEM, "Export as a document")),
+            Step.press(Keys.ESCAPE, "closes it, the keyboard back on More")
+                    .expecting(focused(BUTTON, "More").without(EXPANDED))));
+
+    /**
+     * "Selection bar over a list": a list in {@code MULTI} with Atlas selected, so the bar is
+     * shown and named "1 selected". Shift+Down grows the selection twice, each change of the count
+     * announced politely; Shift+Tab walks into the bar from its end, where a reader says the bar's
+     * name, the count, before the action; and the clear button empties the selection, which takes
+     * the bar away and gives the keyboard to the list.
+     */
+    public static final ReaderScript SELECTION_BAR = new ReaderScript("selection-bar", List.of(
+            Step.chord(Keys.DOWN, Keys.MOD_SHIFT, "adds Carpathians, and the bar announces two selected")
+                    .expecting(cursor(LIST_ITEM, "Carpathians").with(SELECTED),
+                            shown(limn.accessibility.Accessible.Role.TOOL_BAR, "2 selected")),
+            Step.chord(Keys.DOWN, Keys.MOD_SHIFT, "adds Caucasus, and the bar announces three selected")
+                    .expecting(cursor(LIST_ITEM, "Caucasus").with(SELECTED),
+                            shown(limn.accessibility.Accessible.Role.TOOL_BAR, "3 selected")),
+            Step.chord(Keys.TAB, Keys.MOD_SHIFT, "moves into the bar, on Archive")
+                    .expecting(focused(BUTTON, "Archive")),
+            Step.chord(Keys.TAB, Keys.MOD_SHIFT, "moves to Export")
+                    .expecting(focused(BUTTON, "Export")),
+            Step.chord(Keys.TAB, Keys.MOD_SHIFT, "moves to Select all")
+                    .expecting(focused(BUTTON, "Select all")),
+            Step.chord(Keys.TAB, Keys.MOD_SHIFT, "moves to Clear selection, the bar's first")
+                    .expecting(focused(BUTTON, "Clear selection")),
+            Step.press(Keys.SPACE, "clears the selection: the bar goes and the keyboard is on the list")
+                    .expecting(focused(LIST, "Mountain ranges"))));
+
+    /**
+     * "Breadcrumbs, too narrow": five levels in a box that holds the first, the "…" and the
+     * current one. Tab reaches the "…", described by the three levels it hides; Space opens its
+     * menu, which is walked and dismissed back to the button, then opened again and its first
+     * level chosen, which the entry navigates to: the two levels left fit, so the "…" goes and
+     * gives the keyboard to the level standing where it was. The current level takes no keyboard,
+     * so its description is reached by the reader's own navigation, which is the recipe's and not
+     * a step's.
+     */
+    public static final ReaderScript BREADCRUMBS = new ReaderScript("breadcrumbs", List.of(
+            Step.press(Keys.TAB, "moves to Show hidden levels, described by the three it hides")
+                    .expecting(focused(BUTTON, "Show hidden levels").with(HAS_POPUP).without(EXPANDED)
+                            .described("Northern region, Open orders, Deliveries in September 2026")),
+            Step.press(Keys.SPACE, "opens its menu on Northern region")
+                    .expecting(shown(BUTTON, "Show hidden levels").with(EXPANDED),
+                            cursor(MENU_ITEM, "Northern region")),
+            Step.press(Keys.DOWN, "moves to Open orders")
+                    .expecting(cursor(MENU_ITEM, "Open orders")),
+            Step.press(Keys.ESCAPE, "closes the menu, the keyboard back on the button")
+                    .expecting(focused(BUTTON, "Show hidden levels").without(EXPANDED)),
+            Step.press(Keys.SPACE, "opens it again, on Northern region")
+                    .expecting(shown(BUTTON, "Show hidden levels").with(EXPANDED),
+                            cursor(MENU_ITEM, "Northern region")),
+            Step.press(Keys.ENTER, "goes to Northern region, the current page now: both levels fit, "
+                    + "the button is gone and the keyboard is on Clients, where it stood")
+                    .expecting(focused(BUTTON, "Clients"),
+                            shown(limn.accessibility.Accessible.Role.LABEL, "Northern region")
+                                    .described("Current page"))));
 }
