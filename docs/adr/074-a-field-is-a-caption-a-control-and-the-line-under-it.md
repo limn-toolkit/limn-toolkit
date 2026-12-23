@@ -4,8 +4,9 @@
   2026-10-18 that the anatomy around a form's control enters before 1.0 (a caption, a line of
   help, a validation message and a mark for a required field), and answered every question of
   section 4 with its recommendation the same day. Built the same day in its three stages (section
-  8), with the dated notes there where the build departs from the text. What is still owed is the
-  live reader run of section 7, over a gallery entry and a script built for it (section 8.5).
+  8), with the dated notes there where the build departs from the text. The live reader run of
+  section 7 was heard on 2026-12-23 on the four guests (section 8.5): NVDA and Orca say required,
+  invalid and the message; VoiceOver says required and the message, and no word for invalid.
 - **Date:** 2026-10-18
 - **Scope:** the caption above a control, the helper line and the validation message under it, the
   required mark; how the validation state reaches the control's border and the three platforms'
@@ -505,21 +506,43 @@ section 3 says. Five Showcase strings, in all 21 bundles, for the variations the
 buttons-and-inputs page did not have: a masked field's helper, a credit limit that is an amount
 and its currency, and a required check box with its helper.
 
-### 8.5 What is still owed
+### 8.5 What was still owed, and what was heard
 
-- **The reader run of section 7**, on the guests. The gallery has an entry for it, "Fields,
-  required and invalid", and a script, `field-states`, which `ReaderStepsTest` already runs
-  headlessly: the run starts on the empty required email, described by its helper; Tab to the
-  postal code, required and invalid, described by its message; End; the fifth digit typed, after
-  which the postal code is required, not invalid, and described by its helper again. On each
-  guest, with its reader on (NVDA on Windows, VoiceOver on macOS, Orca on Fedora and Ubuntu), run
-  `limn-demo --reader field-states` (pt-BR by default; `--real-keys` to send the keys through the
-  system), with the recipes of the earlier runs. Heard, per section 7: the caption, "required"
-  (or the system's word), "invalid" on the postal code, the message once, and the invalid state
-  gone after the fix. The guest recipes owe a section for the new id.
-- **On macOS, in the same run:** whether VoiceOver says anything of the postal code's invalidity
-  beyond the message, which with no attribute published it should not; if a native reading of
-  `AXInvalid` is wanted, it is a probe over a native field first, as question 10 put it.
+- ~~**The reader run of section 7**, on the guests.~~ Heard 2026-12-23 with the gallery's script
+  `field-states` in pt-BR, on the build of that day: NVDA 2024.4.2 (three readings) and 2026.3.3
+  (two) on Windows 11, VoiceOver on macOS 27.2 (four), Orca 48.9 on Fedora 42 over Wayland and Orca
+  46.1 on Ubuntu 24.04 over X11 (three each, keys from the guest's presser; on Windows and macOS the
+  keys went through the scene). The readings of each reader agree on everything below.
+  - **The script gained two steps for it**, Shift+Tab back to the email and Tab to the postal code
+    again. A reader says a field's states when it arrives there and not when one of them goes:
+    after the fifth digit NVDA and Orca spoke the new description and nothing of the state, and
+    VoiceOver nothing at all, so that the field is no longer invalid can be heard only on the way
+    back.
+  - **NVDA, both versions:** "E-mail, edição, exigido, O recibo vai para cá"; Tab, "CEP, edição,
+    1234, exigido, entrada inválida, São necessários cinco dígitos, e 4 foram digitados"; the fifth
+    digit, "Cinco dígitos"; back and forth, "CEP, edição, 12345, exigido, Cinco dígitos". The
+    caption, required, invalid, the message once, and invalid gone.
+  - **Orca, both versions:** "E-mail entry required. O recibo vai para cá."; Tab, "CEP entry 1234
+    selected required. invalid entry. São necessários cinco dígitos, e 4 foram digitados."; the
+    fifth digit, "Cinco dígitos"; back and forth, "CEP entry 12345 selected required. Cinco
+    dígitos." The same five, `INVALID_ENTRY` among them, which section 7 asked to be confirmed.
+  - **VoiceOver:** "E-mail necessário editar texto"; Tab, "1234 CEP necessário editar texto", and
+    about two and a half seconds after the last key, "São necessários cinco dígitos, e 4 foram
+    digitados", once, with VoiceOver's own hint for a text field; back and forth, "12345 CEP
+    necessário editar texto". The caption and required are said; the message is said once, as the
+    help it is published as, to someone who waits for it.
+  - **What VoiceOver did not say.** No word for invalid, in any of the four: section 2.6 expected
+    it, since the bridge publishes none. And neither helper, "O recibo vai para cá" on the email
+    (eight arrivals) nor "Cinco dígitos" on the postal code once fixed (four arrivals, each with
+    almost five seconds of silence after it): VoiceOver spoke a field's help once in each reading, on the
+    invalid postal code, and not again. The keys went through the scene, so how much of that is
+    VoiceOver's pacing of its hints is not known from these readings.
+  - **The guest recipes** are the lab's own notes and not in this repository, so nothing is owed
+    here for the new id.
+- ~~**On macOS, in the same run:** whether VoiceOver says anything of the postal code's invalidity
+  beyond the message, which with no attribute published it should not.~~ It says nothing beyond
+  the message (above). A native reading of `AXInvalid` stays what question 10 made it: a probe over
+  a native field first, not done.
 
 ## Note, 2026-10-18: `Tone.ACCENT` is the accent as text
 
