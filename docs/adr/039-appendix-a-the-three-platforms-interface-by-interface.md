@@ -893,6 +893,49 @@ client write left is `AXFocused` on the table after the sort, the element alread
 NVDA and Orca follow the cell, and nothing measured on Windows or Linux asks otherwise. Pinned by
 `AxTableSceneTest`.
 
+**Amended 2026-12-22: the cursor's own member is refused too, where the application's move left it
+unselected.** Decision 112 refused a stale select on another row, and the amendment of the next day
+one on the user's own row selected with others; a select on the cursor's own member, not selected,
+stayed one a reader could always make. On a calendar it is the write that changes the value: the
+arrows move a cursor and pick nothing, and Enter picks. With the write trace on, VoiceOver on macOS
+27.2 wrote `AXSelected` YES on the day the first arrow reached, 80 ms after the move off the chosen
+day, once in each of five readings, and the calendar's date became that day with nobody choosing
+it. VoiceOver then said the day with its weekday ahead of the cell, `'quarta-feira 16 de setembro de
+2026'`, at that step and each time its month came back into view: the phrase is its reading of the
+selection, and was on record since the morning as heard and not explained. The bridge now refuses a
+client's `SELECT` on the member the user is in when that member is not selected and the write comes
+inside `AxBridge.STALE_SELECT_NANOS` of the application's own change. A member the move did select
+is selected already, and the paragraphs above cover it; one the move left unselected is one the
+application chose not to select. A reader's own select on it a second later is taken. Heard the
+same day against the jar before and the jar after, the seventeen scripted entries each: the
+calendar's one write is refused, the chosen day stays the 15th, the first arrow is said as
+`'16 de setembro de 2026 célula (5 de 8)'` alone, and where the month comes back VoiceOver says
+`'terça-feira 15 de setembro de 2026'`, the day that is chosen. No other entry had a write refused
+that was taken before: the tree's twelve were refused by both jars, and the rest received none.
+Pinned by `AxTableSceneTest` over a calendar and `AxOutlineSceneTest` over a tree.
+
+**Amended 2026-12-23: the content view says its role is called nothing.** The view GLFW gives the
+window is the parent AppKit reports for every element pushed onto it. It answers `AXUnknown`, and
+`accessibilityRoleDescription` as "unknown", in English whatever the scene's language, as AppKit
+answers inside a JVM. VoiceOver on macOS 27.2 read it out in the hint it speaks after a pause, on
+every list, table, tree and field: `'Você está em um item do tipo lista, dentro de um item do tipo
+unknown.'`, twenty-two times over the seventeen scripted entries. The view's own subclass, which
+answered `accessibilityFocusedUIElement` alone, now answers `accessibilityRoleDescription` too, with
+an empty string, and the hint is `'Você está atualmente em lista.'`: the view is no element a reader
+can reach, so there is no kind of thing to tell the user they are inside. `AxSelectors.ON_VIEW` lists
+the two. Four answers were heard before one was kept, over the empty table, the popover and the
+table, three runs each. The view answering the role of a group gave the same hint and lost two
+phrases in every run: `'Pedidos vazio tabela'` when the keyboard came back to the empty table from
+its button, and `'Nenhuma linha selecionada'` when `Space` emptied the table's selection. The
+catalogue's word for a group as the description, the role left unknown, kept both and said `'dentro
+de um item do tipo grupo'`, a container nobody can enter. The empty description kept both and names
+no container. `isAccessibilityElement` answering NO changed nothing. Heard with the empty
+description over the seventeen entries, and the four at stake twice more: no hint says "unknown",
+the two phrases are said in each of three runs, and what differs from the jar before is the hint and
+phrases VoiceOver replaces within some forty milliseconds, which its last phrase asked as text
+catches in one run and not in the next under either jar. Pinned off a Mac by `AxSelectorsTest`,
+which holds what the subclass installs against the list and the dump script's copy.
+
 ### 2.3 Linux: AT-SPI2
 
 We own a socket and a reader thread; there is no vtable and no callback. The bridge serves D-Bus

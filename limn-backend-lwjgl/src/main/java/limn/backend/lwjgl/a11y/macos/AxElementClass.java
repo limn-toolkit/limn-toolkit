@@ -277,7 +277,7 @@ final class AxElementClass {
     }
 
     /**
-     * Gives the content view its own class back, undoing {@link #installFocusedElementOnView}.
+     * Gives the content view its own class back, undoing {@link #installOnView}.
      *
      * <p>Without this, the view keeps answering {@code accessibilityFocusedUIElement} through a
      * closure {@link #free()} is about to release — and VoiceOver asks that question while the
@@ -935,10 +935,23 @@ final class AxElementClass {
      * one instance's {@code isa} at it — the technique the spike proved — so the effect is exactly
      * one view wide, and GLFW's own class is left as it was found.
      *
+     * <p><b>And for what the view's role is called, since 2026-12-23.</b> The view is the parent
+     * AppKit reports for every element pushed onto it, and GLFW's view answers {@code AXUnknown} with
+     * the description "unknown" — in English whatever the scene's language, as AppKit answers inside
+     * a JVM. VoiceOver read it out in its hint on every list and table: "Você está em um item do tipo
+     * lista, dentro de um item do tipo unknown" (macOS 27.2). The subclass answers an empty
+     * description, and the hint becomes "Você está atualmente em lista": the view is no element a
+     * reader can reach, so it has no kind to be told. Three other answers were heard over the same
+     * scripts, three runs each. The role answered as a group gave the same hint and cost two
+     * phrases, every run: an empty table was not said when the keyboard came back to it, nor "Nenhuma
+     * linha selecionada" when a table's selection emptied. The word for a group as the description
+     * kept every phrase and said "dentro de um item do tipo grupo", a container nobody can enter.
+     * {@code isAccessibilityElement} NO changed nothing.
+     *
      * @param contentView the window's content view
      * @param subclassName a name unique in this process
      */
-    void installFocusedElementOnView(long contentView, String subclassName) {
+    void installOnView(long contentView, String subclassName) {
         long viewClass = ObjCRuntime.object_getClass(contentView);
         long subclass = ObjCRuntime.objc_allocateClassPair(viewClass, subclassName, 0);
         if (subclass == NULL) {
@@ -956,6 +969,12 @@ final class AxElementClass {
             }
         };
         addMethod(subclass, "accessibilityFocusedUIElement", body);
+        IdGetter viewRoleDescription = new IdGetter() {
+            @Override public long invoke(long self, long cmd) {
+                return objc.string("");
+            }
+        };
+        addMethod(subclass, "accessibilityRoleDescription", viewRoleDescription);
         ObjCRuntime.objc_registerClassPair(subclass);
         this.swizzledView = contentView;
         this.viewSubclass = subclass;

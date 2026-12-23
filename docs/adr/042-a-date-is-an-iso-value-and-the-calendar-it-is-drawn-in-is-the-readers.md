@@ -94,6 +94,12 @@ amended; where this summary and a section disagree, the section is right and thi
   block ahead, `'2051 célula (4 de 4)'` the next year and `'2027 célula (4 de 4)'` the block back,
   and no year of the block left behind. VoiceOver was asked for its last phrase as text every few
   tens of milliseconds, so a phrase it replaced sooner than that is not in the record.)*
+  *(In those runs the first arrow over the days was said as `'quarta-feira 16 de setembro de 2026'`
+  with no cell after it, and the same phrase came before the cell each time September came back
+  into view. Read with the bridge's write trace on, the same day: VoiceOver had written a selection
+  on the day the arrow reached, the bridge took it, and the calendar's chosen day went from the 15th
+  to the 16th at an arrow key. The bridge refuses that write since then (ADR 039, appendix A §2.2,
+  amended 2026-12-22), the chosen day stays, and the arrow is said as the cell.)*
 - Whether `FOCUS` leaving a two-digit year may resolve it is the owner's to confirm (§8).
 - ~~Whether the calendar keeps its verbs during the picker's fade-out~~ Settled 2026-10-12, by the
   owner's word on a defect heard on macOS: a calendar drawn in the scene leaves the accessible

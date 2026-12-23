@@ -281,6 +281,47 @@ class AxTableSceneTest {
                 "and VoiceOver's focus is the month, not the chooser's table");
     }
 
+    /**
+     * A calendar's arrows move the cursor and pick nothing; Enter picks. VoiceOver's cursor sync wrote
+     * {@code AXSelected} YES on the day the cursor had just reached, 80 ms after the first arrow off
+     * the chosen day, and the calendar's value became the 16th with nobody choosing it (macOS 27.2,
+     * 2026-12-22). Inside the second after the application's own move the write is refused; a
+     * reader's own select on the cursor's day, later, is taken.
+     */
+    @Test
+    void aSelectOnTheDayAnArrowJustReachedIsRefusedAndTheChosenDayStays() {
+        CalendarView calendar = new CalendarView()
+                .setClock(java.time.Clock.fixed(java.time.Instant.parse("2026-09-09T12:00:00Z"),
+                        java.time.ZoneOffset.UTC));
+        calendar.setSelectedDate(LocalDate.of(2026, 9, 15));
+        bind(calendar);
+        bridge.clock(nanos::get);
+        bridge.entered();
+        scene.requestFocus(calendar);
+        scene.renderFrame(new NoopCanvas(480, 400));
+        assertEquals(LocalDate.of(2026, 9, 15), calendar.focusedDate(), "the fixture: the cursor opens on the chosen day");
+        nanos.addAndGet(AxBridge.STALE_SELECT_NANOS);
+
+        press(Keys.RIGHT, 0);
+        assertEquals(LocalDate.of(2026, 9, 16), calendar.focusedDate(), "the arrow moved the cursor");
+        assertEquals(LocalDate.of(2026, 9, 15), calendar.selectedDate(), "and picked nothing");
+        long day = bridge.tree().effectiveFocus();
+        assertFalse(bridge.tree().find(day).has(Accessible.State.SELECTED), "the cursor's day is not the chosen one");
+
+        assertFalse(bridge.perform(day, Accessible.Action.SELECT),
+                "a select on the cursor's day, 0 ms after the arrow: VoiceOver's sync, refused");
+        ui.runtime().drain();
+        scene.renderFrame(new NoopCanvas(480, 400));
+        assertEquals(LocalDate.of(2026, 9, 15), calendar.selectedDate(), "the chosen day stays");
+
+        nanos.addAndGet(AxBridge.STALE_SELECT_NANOS);
+        assertTrue(bridge.perform(day, Accessible.Action.SELECT),
+                "a second later the same write is a reader's own, and taken");
+        ui.runtime().drain();
+        scene.renderFrame(new NoopCanvas(480, 400));
+        assertEquals(LocalDate.of(2026, 9, 16), calendar.selectedDate());
+    }
+
     @Test
     void aCalendarsDayIsFoundAtItsColumnAndWeekAndEachWeekIsNumberedByItsDays() {
         CalendarView calendar = new CalendarView()

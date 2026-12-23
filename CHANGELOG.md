@@ -107,6 +107,16 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- On macOS, with VoiceOver on, the first arrow key over a `CalendarView`'s days no longer changes
+  the chosen day. VoiceOver writes a selection on the element its cursor follows the keyboard to,
+  and the bridge took that write on the day the arrow had just reached, so the calendar's date
+  moved with the cursor once, and VoiceOver said the new day with its weekday in place of the cell.
+  The bridge now refuses a select on the cursor's own member when the application's move left it
+  unselected and the write comes within a second of that move; a reader's own select there, later,
+  is taken as before.
+- On macOS VoiceOver's hint no longer places a list, a table or a field "inside an item of type
+  unknown". The window's view, which is the parent of every element, said its role was called
+  "unknown", in English in any language; it now says nothing, and the hint names the element alone.
 - Orca 46.1, the reader of Ubuntu 24.04, reads a `ListView` with several selected as it reads
   GTK's tree view: it says "selected" and "unselected" when `Space` toggles the cursor's row, and
   no longer names the first selected row after each row a `Shift` step reaches. It says a toggle
