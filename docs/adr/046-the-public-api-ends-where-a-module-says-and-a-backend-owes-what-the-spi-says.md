@@ -307,7 +307,9 @@ ones that change API are recorded here as they land.
   `'adicionado à seleção 3 linhas selecionadas'` at `Space`, and `'10 linhas selecionadas'` at select
   all; its last phrase was asked of it as text every few tens of milliseconds, and in the two runs
   asked more slowly one or two of the phrases about the selection are missing. The hint it speaks
-  after a row places the list "dentro de um item do tipo unknown", which has not been looked into.)*
+  after a row placed the list "dentro de um item do tipo unknown": the window's view, the parent of
+  every element, said its role was called "unknown". It says nothing since 2026-12-23, and the hint
+  is `'Você está atualmente em lista.'` (ADR 039, appendix A §2.2).)*
 - **API-9, the date widgets' handlers (decision 137).** One handler each, a `Runnable` that reads
   what it needs: `DatePicker.onSelect` and `CalendarView.onSelect` (a day in `SINGLE`, a closed
   period in `RANGE`; the first click of a period still reaches nothing) and `DateField.onChange`,

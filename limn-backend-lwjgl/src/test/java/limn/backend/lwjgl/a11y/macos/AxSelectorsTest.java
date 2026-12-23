@@ -193,6 +193,25 @@ class AxSelectorsTest {
         }
     }
 
+    /**
+     * The content view's subclass is a third class, and the scan cannot tell it from the others
+     * either: the installs whose target is that subclass are exactly the view list, each resolved
+     * with the element class's encoding. The view answers where the focus is and, as the parent of
+     * every element pushed onto it, what its role is called (2026-12-23).
+     */
+    @Test
+    void theViewSubclassInstallsExactlyTheViewList() throws IOException {
+        String source = Files.readString(RepositoryRoot.find().resolve(ELEMENT_CLASS), StandardCharsets.UTF_8);
+        Matcher install = Pattern.compile("addMethod\\(subclass, \"([A-Za-z:]+)\"").matcher(source);
+        List<String> onView = new java.util.ArrayList<>();
+        while (install.find()) onView.add(install.group(1));
+        assertEquals(AxSelectors.ON_VIEW, onView,
+                "AxSelectors.ON_VIEW must list exactly what AxElementClass installs on the view's subclass");
+        for (String selector : AxSelectors.ON_VIEW) {
+            assertTrue(AxSelectors.ON_ELEMENT.contains(selector), selector + " is resolved with the element class's");
+        }
+    }
+
     private static final Path DUMP_SCRIPT = Path.of("scripts/a11y/macos/dump-appkit-constants.swift");
 
     /**

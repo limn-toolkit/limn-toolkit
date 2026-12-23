@@ -190,6 +190,7 @@ let installedByTheBridge: [(String, String)] = [
     ("isAccessibilityEnabled", "element"), ("isAccessibilityFocused", "element"),
     ("accessibilityHitTest:", "element"), ("accessibilityFocusedUIElement", "element"),
     ("accessibilityFocusedUIElement", "content view subclass"),
+    ("accessibilityRoleDescription", "content view subclass"),
     ("accessibilityPerformPress", "element"), ("accessibilityPerformConfirm", "element"),
     ("accessibilityPerformIncrement", "element"), ("accessibilityPerformDecrement", "element"),
     ("accessibilityPerformShowMenu", "element"), ("accessibilityPerformCancel", "element"),

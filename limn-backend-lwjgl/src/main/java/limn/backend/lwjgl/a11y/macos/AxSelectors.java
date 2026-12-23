@@ -84,8 +84,13 @@ final class AxSelectors {
             "accessibilityRows", "accessibilityVisibleRows", "accessibilityHeader", "accessibilityParent",
             "isAccessibilitySelectorAllowed:", "accessibilityActionNames");
 
-    /** Installed on the one content-view subclass, where AppKit asks where the focus is. */
-    static final List<String> ON_VIEW = List.of("accessibilityFocusedUIElement");
+    /**
+     * Installed on the one content-view subclass: where AppKit asks where the focus is, and what the
+     * view's role is called, which a reader says of the parent of every element pushed onto it. Each
+     * is also listed on the element class with the same shape, so {@link #KINDS} holds them.
+     */
+    static final List<String> ON_VIEW = List.of("accessibilityFocusedUIElement",
+            "accessibilityRoleDescription");
 
     /** Every listed selector's closure shape. */
     private static final Map<String, Kind> KINDS;

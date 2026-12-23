@@ -114,6 +114,9 @@ Maven Central say which number that was.
   The bridge now refuses a select on the cursor's own member when the application's move left it
   unselected and the write comes within a second of that move; a reader's own select there, later,
   is taken as before.
+- On macOS VoiceOver's hint no longer places a list, a table or a field "inside an item of type
+  unknown". The window's view, which is the parent of every element, said its role was called
+  "unknown", in English in any language; it now says nothing, and the hint names the element alone.
 - Orca 46.1, the reader of Ubuntu 24.04, reads a `ListView` with several selected as it reads
   GTK's tree view: it says "selected" and "unselected" when `Space` toggles the cursor's row, and
   no longer names the first selected row after each row a `Shift` step reaches. It says a toggle
