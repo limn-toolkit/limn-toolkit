@@ -89,6 +89,14 @@ Maven Central say which number that was.
 
 ### Changed
 
+- A window appears with its first frame, and no longer the moment it is created or shown (ADR 091).
+  Born on screen, it stood there empty while the application built its scene, and answered nothing
+  the desktop sent it until the loop ran: NVDA, asking the window that had come to the front what
+  it was, waited 0.6 to 1.1 s in 6 starts of 21 and logged a freeze each time. Nothing to change in
+  an application: `createWindow`, bind and `runEventLoop` are as before, `isVisible()` answers
+  `true` from `show()` on, and a window kept hidden with `visible(false)` stays hidden. What can
+  tell the difference is code that shows a window and then counts on it being on screen before the
+  loop has turned.
 - `Images.render` and the first draw of an `Image` spend less on the processor: the readback's flip
   and unpremultiply and the upload's premultiply go by row and by table, giving the same bytes (for a
   translucent picture, a third to a half of the time on Linux and about two thirds to nine tenths on

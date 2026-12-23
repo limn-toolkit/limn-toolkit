@@ -410,7 +410,7 @@ display modes and under less motion, being asked before anything fades.
 ## A window's frame, and its icon
 
 `WindowConfig.of(title, width, height)` is the ordinary window: the system's title bar and border,
-resizable, opaque, shown at once and taking the keyboard. Each of those is a call on the
+resizable, opaque, shown with its first frame and taking the keyboard. Each of those is a call on the
 configuration, which answers a copy:
 
 ```java

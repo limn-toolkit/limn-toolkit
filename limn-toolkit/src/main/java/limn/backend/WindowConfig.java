@@ -154,8 +154,9 @@ public final class WindowConfig {
     }
 
     /**
-     * @return whether the window starts shown; {@code false} for offscreen or screenshot rendering and
-     *         for a window positioned before {@link NativeWindow#show()}
+     * @return whether the window starts shown, which puts it on screen with its first frame, as
+     *         {@link NativeWindow#show()} does; {@code false} for offscreen or screenshot rendering
+     *         and for a window positioned before it is shown
      */
     public boolean visible() {
         return visible;
