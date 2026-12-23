@@ -115,6 +115,12 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- `Breadcrumbs` no longer leaves the keyboard on nothing when a level is chosen from the "…"
+  menu. The menu gives the keyboard back to the "…", and the `setPath` the application then makes
+  took that button out of the tree and put it back, which dropped the keyboard, and a screen
+  reader said nothing after the choice. The "…" now keeps the keyboard through a new path while
+  levels are still hidden, and when every level fits, by a shorter path or a wider box, gives it
+  to the level standing where it was.
 - On macOS, with VoiceOver on, the first arrow key over a `CalendarView`'s days no longer changes
   the chosen day. VoiceOver writes a selection on the element its cursor follows the keyboard to,
   and the bridge took that write on the day the arrow had just reached, so the calendar's date
