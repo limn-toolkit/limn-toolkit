@@ -86,7 +86,9 @@ renderer refuses draws nothing and says why in the log, once.
 ### SVG
 
 An `SvgIcon` draws any SVG: `SvgIcon.of(text)`, `fromResource(path)`, or `load(path)`, whose
-pictures beside it in its own folder are shown too. Gradients, patterns, clipping, masks,
+pictures beside it in its own folder are shown too. Where a component gives an icon a colour, a
+button or a menu item, an SVG icon is a shape filled with it, whatever colours it was written in;
+`asPicture()` is the same SVG drawn in its own colours, for a mark that has more than one. Gradients, patterns, clipping, masks,
 markers, style sheets and text are drawn; text in the faces the toolkit bundles and in those the
 system has. Of any aspect, it is fitted into the box it is given. An illustration that should fill
 a space at any size goes in an `ImageView`, which draws an icon at the view's own size and density

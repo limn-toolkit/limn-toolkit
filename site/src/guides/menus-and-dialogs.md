@@ -19,7 +19,9 @@ file.addSubmenu("Recent", recentMenu);
 
 An item can carry a picture before its label, `MenuItem.of("Preferences", this::preferences)
 .setIcon(gear)`. A menu with an icon on any item keeps the same room on every item, so the
-labels stay in line, and a tintable icon takes the label's colour.
+labels stay in line, and a tintable icon takes the label's colour. Every `SvgIcon` is tintable, a
+shape of one colour, so an SVG of several colours is given as `icon.asPicture()`, which keeps its
+own in a menu the toolkit draws and in one the system draws.
 
 **As a menu bar**, drawn at the top of your window like any other widget:
 
@@ -604,6 +606,8 @@ yours instead. On Linux a panel that tucks idle icons away may bring this one ou
 when its panel does, and GNOME needs an extension for it, which several distributions ship
 turned on. `isAvailable()` says whether the system took the icon, and `onAvailabilityChange`
 tells you when that changes, which it does when the user turns the extension on while you run.
+The answer comes a moment after the icon is set, on Windows and on Linux: right after `setIcon`
+it is still `false`, so read it once and listen for the change, as the sample below does.
 It says the icon was taken, not that it is seen: Windows starts a new icon among its hidden
 ones, where the user promotes it.
 

@@ -362,8 +362,16 @@ public final class Tray {
     }
 
     /**
+     * Whether the system took the icon. The answer comes after the icon is set and not with it:
+     * on Windows and on Linux the system is asked on a thread of the tray's, so this is
+     * {@code false} right after {@link #setIcon} and turns {@code true} a moment later, when
+     * {@link #onAvailabilityChange} says so; macOS answers at once. An application reads this
+     * once and listens for the change, and does not take the first {@code false} for a desktop
+     * with no tray.
+     *
      * @return whether the system took the icon: {@code false} on a desktop with no tray, before
-     *         the tray has an icon, and once it is disposed. Not whether somebody sees it
+     *         the tray has an icon, until the system has answered for one just set, and once it
+     *         is disposed. Not whether somebody sees it
      */
     public boolean isAvailable() {
         Ui.checkUiThread();
@@ -371,8 +379,8 @@ public final class Tray {
     }
 
     /**
-     * Subscribes to {@link #isAvailable} changing, which it does when a desktop's tray appears
-     * or goes while the application runs.
+     * Subscribes to {@link #isAvailable} changing, which it does when the system answers for an
+     * icon just set, and when a desktop's tray appears or goes while the application runs.
      *
      * @param listener what to run after a change
      * @return a handle that unsubscribes

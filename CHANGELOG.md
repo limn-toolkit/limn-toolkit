@@ -10,6 +10,12 @@ Maven Central say which number that was.
 
 ### Added
 
+- `SvgIcon.asPicture()`: the same SVG as a picture that keeps its own colours. An SVG icon is a
+  shape of one colour, recoloured by a button, by a menu item and by a menu the system draws, a
+  tray's among them, so a red dot with a white stroke was a disc of the text colour. As a
+  picture it is drawn as written, in every one of those places. The icon it is made from stays a
+  shape, and nothing that uses SVG icons today changes.
+
 - `CanvasSurface`, a picture kept on the device (ADR 089): `CanvasSurfaces.create(w, h)`, then
   `paint` draws into it with the canvas, `drawSurface` composites it as one rectangle, and
   `readPixels` / `writePixels` move its bytes to and from any direct `ByteBuffer` (a mapped file

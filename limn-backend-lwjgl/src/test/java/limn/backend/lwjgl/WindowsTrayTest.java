@@ -7,6 +7,7 @@ import limn.backend.spi.TrayState;
 import limn.graphics.Color;
 import limn.graphics.Icon;
 import limn.graphics.Image;
+import limn.graphics.SvgIcon;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.condition.OS;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -199,6 +202,45 @@ class WindowsTrayTest {
         MenuRow equal = new MenuRow(2, MenuRow.Kind.SUBMENU, "More", true, false, (char) 0, List.of(inside));
         assertEquals(more, equal);
         assertNull(dark.get(equal), "a picture is its own row's, whatever row is equal to that one");
+    }
+
+    @Test
+    void aRowsSvgIsOneColourAsAShapeAndKeepsItsOwnAsAPicture() {
+        LunaSvgRenderer renderer = new LunaSvgRenderer();
+        SvgIcon.installRenderer(renderer);
+        try {
+            SvgIcon shape = SvgIcon.of("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>"
+                    + "<circle cx='8' cy='8' r='7' fill='#D32F2F'/>"
+                    + "<rect x='4' y='7' width='8' height='2' fill='#FFFFFF'/></svg>");
+            MenuRow asShape = new MenuRow(1, MenuRow.Kind.COMMAND, "Stop", true, false, (char) 0, List.of(), shape, "", 0);
+            MenuRow asPicture = new MenuRow(2, MenuRow.Kind.COMMAND, "Stop", true, false, (char) 0, List.of(),
+                    shape.asPicture(), "", 0);
+            Map<MenuRow, Image> drawn = WindowsTray.rowPictures(List.of(asShape, asPicture), 32, false);
+            assertEquals(Set.of("000000"), opaqueColours(drawn.get(asShape)),
+                    "a red disc with a white bar, as a shape, is a disc of the menu's text colour");
+            assertEquals(Set.of("D32F2F", "FFFFFF"), opaqueColours(drawn.get(asPicture)),
+                    "and as a picture it is the disc and the bar");
+
+            SvgIcon inherits = SvgIcon.of("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>"
+                    + "<circle cx='8' cy='8' r='7' fill='currentColor'/></svg>").asPicture();
+            MenuRow inherited = new MenuRow(3, MenuRow.Kind.COMMAND, "Dot", true, false, (char) 0, List.of(), inherits, "", 0);
+            assertEquals(Set.of("000000"), opaqueColours(WindowsTray.rowPictures(List.of(inherited), 32, true).get(inherited)),
+                    "what a picture leaves to the current colour is black, on a dark menu too");
+        } finally {
+            SvgIcon.uninstallRenderer(renderer);
+        }
+    }
+
+    /** The colours of the pixels that are fully opaque, which leaves out the softened edges. */
+    private static Set<String> opaqueColours(Image image) {
+        Set<String> out = new TreeSet<>();
+        byte[] p = image.pixels();
+        for (int i = 0; i < p.length; i += 4) {
+            if ((p[i + 3] & 0xFF) == 0xFF) {
+                out.add(String.format("%02X%02X%02X", p[i] & 0xFF, p[i + 1] & 0xFF, p[i + 2] & 0xFF));
+            }
+        }
+        return out;
     }
 
     @Test
