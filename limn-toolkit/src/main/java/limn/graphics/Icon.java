@@ -99,8 +99,9 @@ public interface Icon {
     /**
      * Whether {@link #image} returns a single-color mask to be recolored with the
      * theme (true: SVG, grayscale/mono PNG), or a finished picture to draw as-is
-     * (false: pre-colored light/dark variants). Governs whether {@link #paint}
-     * applies its tint.
+     * (false: pre-colored light/dark variants, an SVG made a picture by
+     * {@link SvgIcon#asPicture()}). Governs whether {@link #paint} applies its tint, and
+     * whether a menu the system draws gives the icon its text colour.
      */
     default boolean tintable() {
         return true;

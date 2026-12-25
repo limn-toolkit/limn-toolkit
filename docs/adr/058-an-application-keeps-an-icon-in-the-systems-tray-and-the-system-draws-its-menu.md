@@ -4,7 +4,8 @@
   measurements of §3, the corrections of a second reading (§13), and §15: what was built, where it
   departs from the text above it, what was seen on the guests and what was not. Corrected on
   2026-12-25 (§16): a picture is drawn on the UI thread, where Windows and Linux drew it on a
-  thread of the tray's and an SVG icon refused.
+  thread of the tray's and an SVG icon refused. The same day, §17: an SVG of several colours in a
+  menu's row, and when `isAvailable()` answers.
 - **Date:** 2026-10-11
 - **Scope:** an icon an application keeps in the place each system has for one (the notification
   area on Windows, the menu bar's status items on macOS, the panel's tray on a Linux desktop), with
@@ -592,3 +593,37 @@ that has one, run in the guest's own session, as it was and with the correction.
   carried the row's picture.
 - **Not seen:** Fedora's panel under Wayland and Plasma, which read the same properties over the
   same connection; the menu opened by a person's click, on either system.
+
+---
+
+## 17. A row's SVG of several colours, and when `isAvailable()` answers (2026-12-25)
+
+Two things the same application said once its icon was shown.
+
+**Every SVG in a row was one colour.** A red dot with a white stroke was a black disc. It is
+what the text says: an `SvgIcon` is tintable, a shape, and each system's menu gives a tintable
+icon its text colour (black or white on Windows, a grey on Linux, a template image on macOS), as
+a menu the toolkit draws gives it the label's. `BitmapIcon` has both forms, a mask and a picture;
+`SvgIcon` had the shape alone, so an SVG of several colours could be shown as drawn only as the
+tray's own icon, which is never coloured, or behind a wrapper of the application's.
+
+- **`SvgIcon.asPicture()`**, at the owner's word: the same source as an icon that is not
+  tintable. Every place that asks `tintable()` then leaves it as it is, which is every place an
+  icon is coloured: `Icon.paint`, the rows of the three systems' menus, the macOS menu bar. It
+  is another icon with its own bitmaps, the icon it was made from stays a shape, and a rate set
+  on either is kept by the other. What the SVG leaves to `currentColor` is black, on a dark menu
+  too, since nothing gives a picture a colour.
+- **Not taken: telling a shape from a picture by reading the SVG.** An icon written in one
+  explicit colour is recoloured today, and every application's icons would have to be read to
+  know which of them a rule would change.
+- **Tests.** A shape and its picture through `TrayPicture.render` and through `Icon.paint`, with
+  a renderer that draws red; and the red disc with a white bar through the real renderer as a
+  row's picture, black as a shape and red and white as a picture.
+
+**`isAvailable()` is `false` right after `setIcon`** on Windows, and on Linux. It is §6 as built:
+the shell and the panel are asked on a thread of the tray's, which no call of the UI thread
+waits for (§4), and the answer comes back to the UI thread with `onAvailabilityChange`; macOS
+answers at once. Waiting for the answer inside `setIcon` was not taken, for the same reason the
+menu opens on the tray's thread. The Javadoc of `isAvailable` did not say it, and now does, with
+the guide: read it once, listen for the change, and do not take the first `false` for a desktop
+with no tray.

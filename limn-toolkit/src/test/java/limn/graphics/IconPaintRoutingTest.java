@@ -47,6 +47,26 @@ class IconPaintRoutingTest {
         assertEquals(1, c.plainImageCalls, "non-tintable → drawImage untinted");
     }
 
+    @Test
+    void anSvgIconIsRecolouredAndThePictureOfItIsDrawnAsItIs() {
+        SvgRenderer blank = limn.testfixtures.FakeSvg.renderer((svg, px) -> new Image(px, px, new byte[px * px * 4]));
+        SvgIcon.installRenderer(blank);
+        try {
+            SvgIcon shape = SvgIcon.of("<svg/>");
+            RecordingCanvas tinted = new RecordingCanvas(1f);
+            shape.paint(tinted, 0, 0, 16, Color.rgb(0xFF0000), false);
+            assertEquals(1, tinted.maskCalls, "a shape takes the colour it is painted in");
+            assertEquals(0, tinted.plainImageCalls);
+
+            RecordingCanvas kept = new RecordingCanvas(1f);
+            shape.asPicture().paint(kept, 0, 0, 16, Color.rgb(0xFF0000), false);
+            assertEquals(0, kept.maskCalls);
+            assertEquals(1, kept.plainImageCalls, "the picture keeps its own, whatever colour it is given");
+        } finally {
+            SvgIcon.uninstallRenderer(blank);
+        }
+    }
+
     /** Records the image-draw calls; every other Canvas method is an inert stub. */
     private static class RecordingCanvas implements Canvas {
         // The SPI's methods without defaults (ADR 046 §5), as this double's defaults were.

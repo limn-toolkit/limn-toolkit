@@ -15,9 +15,14 @@ import limn.io.Resources;
  * (via the installed {@link SvgRenderer}) to a cached {@link Image} per
  * requested pixel size (a small LRU of {@value #MAX_CACHED_SIZES} sizes). Because it rasterizes at the <em>exact</em> device size it
  * is drawn at (see {@link Icon#paint}), an SVG icon stays crisp on HiDPI and at
- * any zoom: no blur from up/down-sampling a fixed bitmap. Draw it tinted to
- * recolor with the theme (SVG icons are single-color masks, so {@link #tintable()}
- * is {@code true}); draw it untinted to keep the SVG's own colors.
+ * any zoom: no blur from up/down-sampling a fixed bitmap.
+ *
+ * <p><b>A shape, unless made a picture.</b> An SVG icon is a single-colour shape, which a
+ * component recolours with the theme and a system's menu with its text colour:
+ * {@link #tintable()} is {@code true}, and the colours written in the SVG do not show where a
+ * colour is given. {@link #asPicture()} is the same SVG as a picture, drawn in its own colours
+ * wherever it goes; it is the one for a mark with more than one colour, a flag or a status dot
+ * with a stroke, which as a shape is a silhouette.
  *
  * <p>Each rasterized {@link Image} is cached and its identity is the GPU texture
  * key, so reusing one {@code SvgIcon} reuses a single texture per size across the
@@ -96,9 +101,48 @@ public final class SvgIcon implements Icon {
     }
 
     private SvgIcon(byte[] svg, java.nio.file.@org.jspecify.annotations.Nullable Path folder, int frameRate) {
+        this(svg, folder, frameRate, false);
+    }
+
+    private SvgIcon(byte[] svg, java.nio.file.@org.jspecify.annotations.Nullable Path folder, int frameRate,
+            boolean picture) {
         this.svg = svg;
         this.folder = folder;
         this.frameRate = frameRate;
+        this.picture = picture;
+    }
+
+    /** Whether it is drawn in its own colours and takes no other: {@link #asPicture()}. */
+    private final boolean picture;
+
+    /**
+     * The same SVG as a picture: drawn in the colours written in it, and never recoloured. Where
+     * an icon is given a colour, a button's or a menu's text colour, a toolkit's menu or one the
+     * system draws, an SVG icon is a shape filled with that colour, and one of several colours
+     * loses its drawing; this one keeps it. What the SVG leaves to {@code currentColor} is black.
+     *
+     * <p>It is another icon, with its own bitmaps, and the icon it was made from stays the shape
+     * it was. A picture is not a tray's monochrome icon, which has to take the bar's colour.
+     *
+     * @return a new icon of the same source that is not {@linkplain #tintable() tintable}, or
+     *         this one when it already is a picture
+     */
+    public SvgIcon asPicture() {
+        if (picture) {
+            return this;
+        }
+        SvgIcon other = new SvgIcon(svg, folder, frameRate, true);
+        other.source = source;
+        return other;
+    }
+
+    /**
+     * {@inheritDoc} An SVG icon is a shape, so {@code true}, unless it was made a picture by
+     * {@link #asPicture()}.
+     */
+    @Override
+    public boolean tintable() {
+        return !picture;
     }
 
     /** The system property that sets the rate every animated SVG plays at, unless its icon says. */
@@ -116,7 +160,7 @@ public final class SvgIcon implements Icon {
      * set, the rate of film.
      *
      * @param framesPerSecond from 1 to 120
-     * @return a new icon of the same source
+     * @return a new icon of the same source, a picture if this one is
      * @throws IllegalArgumentException when the rate is out of that range
      */
     public SvgIcon withFrameRate(int framesPerSecond) {
@@ -124,7 +168,7 @@ public final class SvgIcon implements Icon {
             throw new IllegalArgumentException("a frame rate is 1 to "
                     + limn.graphics.internal.SvgAnimation.MAX_FRAME_RATE + " a second: " + framesPerSecond);
         }
-        SvgIcon other = new SvgIcon(svg, folder, framesPerSecond);
+        SvgIcon other = new SvgIcon(svg, folder, framesPerSecond, picture);
         other.source = source;
         return other;
     }

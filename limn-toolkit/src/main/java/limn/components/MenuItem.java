@@ -321,7 +321,9 @@ public final class MenuItem {
     /**
      * Sets a picture shown before the label, in a menu the toolkit draws and in one the system
      * draws, a tray's among them. A menu with an icon on any item keeps the same room on every
-     * item, so the labels stay in line. A tintable icon takes the label's colour.
+     * item, so the labels stay in line. A tintable icon takes the label's colour, which every SVG
+     * icon is: one of several colours is given as {@link limn.graphics.SvgIcon#asPicture()} to be
+     * shown in its own.
      *
      * @param value the icon, or {@code null} for none
      * @return this item
