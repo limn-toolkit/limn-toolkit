@@ -40,6 +40,11 @@ public record TrayPicture(Icon icon, @Nullable Color badge, boolean badgeAtLeft,
      * centred, in {@code tint} when it is one that takes a colour and a tint is given, and the dot
      * over it, which every frame carries.
      *
+     * <p>Called on the UI thread: this asks the icon for its bitmap, and an icon answers that
+     * there. One that keeps to the thread, as an {@link limn.graphics.SvgIcon} does, refuses any
+     * other. A backend whose tray answers the system on a thread of its own draws the picture on
+     * the UI thread first and hands that thread the result.
+     *
      * @param pixelSize the square's side in device pixels, at least 1
      * @param tint      the colour of a tintable icon, or {@code null} to leave it as it is
      * @param dark      whether the surface behind is dark, for an icon with a light and a dark form

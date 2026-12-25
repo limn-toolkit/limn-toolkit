@@ -2,7 +2,9 @@
 
 - **Status:** Accepted and implemented, 2026-10-11, with the owner's answers in §1, the
   measurements of §3, the corrections of a second reading (§13), and §15: what was built, where it
-  departs from the text above it, what was seen on the guests and what was not.
+  departs from the text above it, what was seen on the guests and what was not. Corrected on
+  2026-12-25 (§16): a picture is drawn on the UI thread, where Windows and Linux drew it on a
+  thread of the tray's and an SVG icon refused.
 - **Date:** 2026-10-11
 - **Scope:** an icon an application keeps in the place each system has for one (the notification
   area on Windows, the menu bar's status items on macOS, the panel's tray on a Linux desktop), with
@@ -532,3 +534,61 @@ declared, and this is the case where it does not.
 Wayland a window is told neither that it is minimized nor where it is; on macOS the toolkit
 waits while a menu is open; GNOME's menu shows no accelerator and puts an item's icon at its
 trailing side; a panel with no tray takes no icon.
+
+---
+
+## 16. A picture is drawn on the UI thread (2026-12-25)
+
+**The defect, reported from an application.** On Windows a tray whose icon was an `SvgIcon` was
+never shown, with "a tray message could not be served" in the log. An SVG icon answers for its
+bitmap on the UI thread only and throws on any other, and the tray's thread of §5.2 asked for it:
+it drew the icon when it applied a state, and each row's picture when it built the popup. So the
+icon was never added, and a menu with such a row did not open. Read in the code, the same held on
+Linux: the connection's reader of §5.1 drew the icon's pixels when a panel asked for them, and a
+row's picture when it answered for the row, where the refusal was taken for a missing encoder
+and the row went without. macOS draws on the main thread, which is the UI thread, and was never
+affected. No test had an icon that keeps to a thread, and the demonstration's tray icon is a
+bitmap.
+
+**The rule.** `TrayPicture.render` is called on the UI thread, since it asks an icon for its
+bitmap, and `TrayPeer` now lists it among what a backend owes. The alternative, an icon that
+answers on any thread, was not taken: an icon's cache is the UI thread's, and an icon an
+application writes is no more bound to be safe elsewhere than a widget is.
+
+**Windows.** The UI thread draws the icon's picture in `update`, for the task bar as it is then
+(the small icon's side on the task bar's monitor, light or dark, a high-contrast text colour),
+and hands the tray's thread the state and the picture as one value. A state equal to the one
+shown, on the same task bar, is the same value and changes nothing; one that differs in the
+tooltip alone keeps the picture. When the system says a setting, the displays or the shell
+changed, the tray's thread no longer draws: it asks the UI thread to draw again, which it does
+only if the task bar is another, and the shell that restarted is given the picture at hand at
+once. The rows' pictures are drawn by the UI thread in the same task that reads the menu, within
+the same bounded wait, and go to the tray's thread with the rows; a row whose picture cannot be
+drawn is shown without it.
+
+**Linux.** The UI thread draws the pixels at every size when a state brings another picture,
+before the state is published as the named shape already was, and each row's picture when it
+reads the rows. The reader answers a panel with what was drawn.
+
+**Tests.** Over the played bus, an icon that refuses every thread but the UI thread: the item's
+`IconPixmap`, its `GetAll`, the menu's layout and a row's `icon-data` are answered, and a picture
+that changes while shown is the one given next; before the correction the first of these was
+answered with an error. On Windows only, a tray made with such an icon: the bitmap is asked for
+on the UI thread and on no other; before the correction it was asked for on the tray's thread.
+What Windows works out without the system, the picture for a task bar and the rows' pictures,
+is tested on any system.
+
+**Seen on the guests.** A program with a tray whose icon is an `SvgIcon` and a menu with a row
+that has one, run in the guest's own session, as it was and with the correction.
+
+- **Windows 11.** As it was: the system did not take the icon, the exception above was logged
+  twice, and the shell's message for the context menu, sent to the tray's window as the shell
+  sends it, opened no menu. With the correction: the icon was taken half a second after the
+  start, the same message opened the system's menu, and no warning was logged. The Windows-only test
+  failed on the code as it was, naming the tray's thread, and passes.
+- **Ubuntu 24.04, GNOME under X11, with its panel.** As it was: the item registered, and the
+  panel's eight calls for its properties, `GetAll` and `Get`, were each refused with the
+  exception. With the correction: the pixels at the eight sizes were answered, and the layout
+  carried the row's picture.
+- **Not seen:** Fedora's panel under Wayland and Plasma, which read the same properties over the
+  same connection; the menu opened by a person's click, on either system.

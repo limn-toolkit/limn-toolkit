@@ -3,11 +3,13 @@ package limn.backend.spi;
 /**
  * What a backend does for {@link limn.desktop.Tray}: keep one icon in the system's place for one.
  *
- * <p>A backend owes four things. Every method here is called on the UI thread and <b>returns at
+ * <p>A backend owes five things. Every method here is called on the UI thread and <b>returns at
  * once</b>: what the system needs time for is done elsewhere. Every call it makes on its
- * {@link TrayHost} is <b>on the UI thread</b>. The menu is <b>asked of the host each time</b> the
- * system is about to open it, never kept from one opening to the next. And {@link #dispose} takes
- * the icon away, as does closing the backend.
+ * {@link TrayHost} is <b>on the UI thread</b>. A picture, the icon's or a menu row's, is
+ * <b>drawn on the UI thread</b> ({@link TrayPicture#render}), whatever thread then hands it to the
+ * system. The menu is <b>asked of the host each time</b> the system is about to open it, never
+ * kept from one opening to the next. And {@link #dispose} takes the icon away, as does closing
+ * the backend.
  */
 public interface TrayPeer {
 

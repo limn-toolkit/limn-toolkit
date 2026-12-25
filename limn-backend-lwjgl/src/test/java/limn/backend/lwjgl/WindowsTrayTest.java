@@ -1,13 +1,27 @@
 package limn.backend.lwjgl;
 
 import limn.backend.spi.MenuRow;
+import limn.backend.spi.TrayHost;
+import limn.backend.spi.TrayPicture;
+import limn.backend.spi.TrayState;
+import limn.graphics.Color;
+import limn.graphics.Icon;
+import limn.graphics.Image;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What the Windows tray works out before it asks the system anything. */
@@ -83,5 +97,153 @@ class WindowsTrayTest {
         assertTrue(WindowsDarkMenus.wanted(18362, null));
         assertTrue(WindowsDarkMenus.wanted(26100, "true"));
         assertFalse(WindowsDarkMenus.wanted(26100, "false"));
+    }
+
+    // ---- pictures -----------------------------------------------------------------------------
+
+    /** A square of one colour, half transparent; drawn for a dark surface it is white. */
+    private static Icon square(int rgb, boolean tintable) {
+        return new Icon() {
+            @Override
+            public Image image(int pixelSize, boolean dark) {
+                int colour = dark ? 0xFFFFFF : rgb;
+                byte[] px = new byte[pixelSize * pixelSize * 4];
+                for (int i = 0; i < px.length; i += 4) {
+                    px[i] = (byte) (colour >> 16);
+                    px[i + 1] = (byte) (colour >> 8);
+                    px[i + 2] = (byte) colour;
+                    px[i + 3] = (byte) 0x80;
+                }
+                return new Image(pixelSize, pixelSize, px);
+            }
+
+            @Override
+            public boolean tintable() {
+                return tintable;
+            }
+        };
+    }
+
+    /** An icon as an SVG one is: its bitmap is asked for on one thread, and it refuses any other. */
+    private static Icon confinedTo(Thread thread, List<String> askedOn, Icon icon) {
+        return new Icon() {
+            @Override
+            public Image image(int pixelSize, boolean dark) {
+                askedOn.add(Thread.currentThread().getName());
+                if (Thread.currentThread() != thread) {
+                    throw new IllegalStateException("Not on the UI thread: " + Thread.currentThread().getName());
+                }
+                return icon.image(pixelSize, dark);
+            }
+
+            @Override
+            public boolean tintable() {
+                return icon.tintable();
+            }
+        };
+    }
+
+    private static TrayState state(Icon picture, Icon shape) {
+        return new TrayState("Orders", "", picture == null ? null : new TrayPicture(picture, null, false, 0),
+                shape == null ? null : new TrayPicture(shape, null, false, 0), false, false, false);
+    }
+
+    @Test
+    void thePictureIsTheShapeInTheTaskBarsColourWhenThereIsOneElseTheOneInColour() {
+        Icon picture = square(0x2E7DFF, false);
+        Icon shape = square(0x808080, true);
+
+        Image onLight = WindowsTray.picture(state(picture, shape), new WindowsTray.Look(20, true, null));
+        assertNotNull(onLight);
+        assertEquals(20, onLight.width());
+        assertEquals(0x00, onLight.pixels()[0] & 0xFF, "the shape, black on a light task bar");
+        Image onDark = WindowsTray.picture(state(picture, shape), new WindowsTray.Look(16, false, null));
+        assertEquals(0xFF, onDark.pixels()[0] & 0xFF, "and white on a dark one");
+        Image contrast = WindowsTray.picture(state(picture, shape),
+                new WindowsTray.Look(16, false, Color.rgb(0x00FF00)));
+        assertEquals(0x00, contrast.pixels()[0] & 0xFF, "a high-contrast scheme's text colour before either");
+        assertEquals(0xFF, contrast.pixels()[1] & 0xFF);
+
+        Image coloured = WindowsTray.picture(state(picture, null), new WindowsTray.Look(16, true, null));
+        assertEquals(0x2E, coloured.pixels()[0] & 0xFF, "with no shape, the picture as it is");
+        Image forDark = WindowsTray.picture(state(picture, null), new WindowsTray.Look(16, false, null));
+        assertEquals(0xFF, forDark.pixels()[0] & 0xFF, "in its form for a dark task bar when that is what it is on");
+        assertNull(WindowsTray.picture(state(null, null), new WindowsTray.Look(16, true, null)));
+    }
+
+    @Test
+    void everyRowsPictureIsDrawnBeforeTheMenuIsBuiltAndARowThatCannotBeDrawnGoesWithout() {
+        Icon refuses = new Icon() {
+            @Override
+            public Image image(int pixelSize, boolean dark) {
+                throw new IllegalStateException("refused");
+            }
+        };
+        MenuRow inside = new MenuRow(3, MenuRow.Kind.COMMAND, "Recent", true, false, (char) 0, List.of(),
+                square(0x808080, true), "", 0);
+        MenuRow open = new MenuRow(1, MenuRow.Kind.COMMAND, "Open", true, false, (char) 0, List.of(),
+                square(0x2E7DFF, false), "", 0);
+        MenuRow more = new MenuRow(2, MenuRow.Kind.SUBMENU, "More", true, false, (char) 0, List.of(inside));
+        MenuRow broken = new MenuRow(4, MenuRow.Kind.COMMAND, "Broken", true, false, (char) 0, List.of(), refuses, "", 0);
+
+        Map<MenuRow, Image> light = WindowsTray.rowPictures(List.of(open, more, broken), 20, false);
+        assertEquals(20, light.get(open).width());
+        assertEquals(0x2E, light.get(open).pixels()[0] & 0xFF, "a picture in colour is left as it is");
+        assertEquals(0x00, light.get(inside).pixels()[0] & 0xFF, "a submenu's row, a shape in the menu's text colour");
+        assertNull(light.get(more), "a row with no icon has no picture");
+        assertNull(light.get(broken), "and the row whose icon refused is shown without one");
+        assertEquals(2, light.size());
+
+        Map<MenuRow, Image> dark = WindowsTray.rowPictures(List.of(open, more), 16, true);
+        assertEquals(0xFF, dark.get(inside).pixels()[0] & 0xFF, "white on a dark menu");
+        MenuRow equal = new MenuRow(2, MenuRow.Kind.SUBMENU, "More", true, false, (char) 0, List.of(inside));
+        assertEquals(more, equal);
+        assertNull(dark.get(equal), "a picture is its own row's, whatever row is equal to that one");
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void anIconsBitmapIsAskedForOnTheUiThreadAndNeverOnTheTraysOwn() throws Exception {
+        ExecutorService ui = Executors.newSingleThreadExecutor();
+        List<String> askedOn = new CopyOnWriteArrayList<>();
+        TrayHost host = new TrayHost() {
+            @Override
+            public List<MenuRow> menu() {
+                return List.of();
+            }
+
+            @Override
+            public void choose(int id) {
+            }
+
+            @Override
+            public void activate() {
+            }
+
+            @Override
+            public void availabilityChanged() {
+            }
+        };
+        WindowsTray tray = new WindowsTray("limn-test-confined-icon", host, ui);
+        try {
+            Thread uiThread = ui.submit(Thread::currentThread).get();
+            Icon picture = confinedTo(uiThread, askedOn, square(0x2E7DFF, false));
+            Icon shape = confinedTo(uiThread, askedOn, square(0x808080, true));
+            ui.submit(() -> tray.update(state(picture, null))).get();
+            ui.submit(() -> tray.update(state(picture, shape))).get();
+            // With a shell to take it the icon is added; with none, as in a session with no desktop,
+            // the tray's thread has still had the time it took to ask for the bitmap itself.
+            long until = System.nanoTime() + 2_000_000_000L;
+            while (!tray.isAvailable() && System.nanoTime() < until) {
+                Thread.sleep(20);
+            }
+            Thread.sleep(200);
+            assertFalse(askedOn.isEmpty(), "the pictures were drawn");
+            assertEquals(List.of(), askedOn.stream().filter(name -> !name.equals(uiThread.getName())).toList(),
+                    "and on no thread but the UI thread");
+        } finally {
+            ui.submit(tray::dispose).get();
+            ui.shutdown();
+        }
     }
 }
