@@ -24,6 +24,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,6 +46,12 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * long as a menu stays open. The UI thread hands this thread a state and posts it a message;
  * this thread asks the UI thread for the menu's rows, with a bounded wait, and posts it what the
  * user chose.
+ *
+ * <p><b>Pictures are drawn on the UI thread</b>, the icon's with the state that carries it and a
+ * row's with the reading of the menu, and this thread hands the system what was drawn. An icon's
+ * bitmap is asked for on the UI thread, and an icon that keeps to it, as an SVG one does, refuses
+ * any other. When the system says the task bar may be another, in colour or in scale, this
+ * thread asks the UI thread to draw the picture again.
  *
  * <p>The window is a top-level one, never shown: a window that only receives messages is not
  * told when the shell restarts, which is when an icon has to be added again.
@@ -117,7 +124,8 @@ final class WindowsTray implements TrayPeer {
     private final int number;
     private final Thread thread;
 
-    private volatile @Nullable TrayState state;
+    /** What the icon shows, with its picture as the UI thread drew it; written on the UI thread only. */
+    private volatile @Nullable Shown shown;
     private volatile long hwnd;
     private volatile boolean available;
     private volatile boolean disposed;
@@ -127,8 +135,8 @@ final class WindowsTray implements TrayPeer {
     private long icon;
     private boolean added;
     private int taskbarCreated;
-    private @Nullable TrayState applied;
-    private List<MenuRow> rows = List.of();
+    private @Nullable Shown applied;
+    private Menu lastMenu = new Menu(List.of(), Map.of());
     private long lastKey;
 
     WindowsTray(String id, TrayHost host, Executor ui) {
@@ -162,14 +170,101 @@ final class WindowsTray implements TrayPeer {
 
     @Override
     public void update(TrayState next) {
-        state = Objects.requireNonNull(next, "state");
+        Objects.requireNonNull(next, "state");
+        shown = drawn(next, shown);
         post(WM_APP_UPDATE);
     }
 
     @Override
     public void hide() {
-        state = null;
+        shown = null;
         post(WM_APP_UPDATE);
+    }
+
+    /**
+     * What the icon shows and its picture. The picture is drawn here, on the UI thread, and the
+     * tray's own thread only hands the system what was drawn: an icon's bitmap is asked for on the
+     * UI thread, and an icon that keeps to it, as an SVG one does, refuses any other.
+     *
+     * @param state what to show
+     * @param look  the task bar the picture was drawn for
+     * @param image the picture, or {@code null} with none to show or one that could not be drawn
+     */
+    private record Shown(TrayState state, Look look, @Nullable Image image) {
+    }
+
+    /**
+     * The task bar as a picture is drawn for it.
+     *
+     * @param size     the small icon's side there, in pixels
+     * @param lightBar whether the task bar is light
+     * @param contrast the text colour of a high-contrast scheme, or {@code null} with none on
+     */
+    record Look(int size, boolean lightBar, @Nullable Color contrast) {
+
+        /** @return the task bar as it is now */
+        static Look now() {
+            Color contrast = null;
+            if (WindowsSystemPreferences.highContrastOn()) {
+                int rgb = (int) user("GetSysColor", "i>i", COLOR_WINDOWTEXT);   // 0x00BBGGRR
+                contrast = Color.rgb((rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16 & 0xFF);
+            }
+            return new Look(smallIconSize(), WindowsSystemPreferences.systemSurfacesAreLight(), contrast);
+        }
+    }
+
+    /**
+     * The state with its picture: the one already drawn when neither the picture nor the task bar
+     * is another, so that a state equal to the one shown is the same object and changes nothing.
+     */
+    private static Shown drawn(TrayState next, @Nullable Shown before) {
+        Look look = Look.now();
+        if (before != null && look.equals(before.look())
+                && Objects.equals(next.picture(), before.state().picture())
+                && Objects.equals(next.monochrome(), before.state().monochrome())) {
+            return next.equals(before.state()) ? before : new Shown(next, look, before.image());
+        }
+        Image image = null;
+        try {
+            image = picture(next, look);
+        } catch (RuntimeException failed) {
+            LOG.log(System.Logger.Level.WARNING, "the tray's picture could not be drawn", failed);
+        }
+        return new Shown(next, look, image);
+    }
+
+    /**
+     * The picture at the small icon's size: the monochrome one in the task bar's colour when there
+     * is one, else the one in colour. On the UI thread, which is where an icon is drawn.
+     *
+     * @return the picture, or {@code null} when the state has none
+     */
+    static @Nullable Image picture(TrayState now, Look look) {
+        TrayPicture shape = now.monochrome();
+        if (shape != null) {
+            Color tint = look.contrast() != null ? look.contrast()
+                    : look.lightBar() ? Color.rgb(0x000000) : Color.rgb(0xFFFFFF);
+            return shape.render(look.size(), tint, !look.lightBar());
+        }
+        TrayPicture picture = now.picture();
+        return picture == null ? null : picture.render(look.size(), null, !look.lightBar());
+    }
+
+    /**
+     * Draws the picture again when the task bar is no longer the one it was drawn for, and has the
+     * tray's thread show it. The tray's thread asks for this when the system says a setting, the
+     * displays or the shell changed, since it cannot draw an icon itself.
+     */
+    private void redraw() {
+        Shown before = shown;
+        if (before == null || disposed) {
+            return;
+        }
+        Shown next = drawn(before.state(), before);
+        if (next != before) {
+            shown = next;
+            post(WM_APP_UPDATE);
+        }
     }
 
     @Override
@@ -322,15 +417,13 @@ final class WindowsTray implements TrayPeer {
                 return true;
             }
             case WM_DISPLAYCHANGE -> {
-                applied = null;   // the task bar's monitor may be another, at another scale
-                apply();
+                ui.execute(this::redraw);   // the task bar's monitor may be another, at another scale
                 return false;
             }
             case WM_SETTINGCHANGE -> {
                 // The task bar may have gone light or dark, which a monochrome icon follows.
                 WindowsDarkMenus.flush();
-                applied = null;
-                apply();
+                ui.execute(this::redraw);
                 return false;
             }
             default -> {
@@ -338,6 +431,7 @@ final class WindowsTray implements TrayPeer {
                     added = false;   // the shell began again, and knows no icon of ours
                     applied = null;
                     apply();
+                    ui.execute(this::redraw);   // and its task bar may be at another scale
                     return true;
                 }
                 return false;
@@ -347,7 +441,7 @@ final class WindowsTray implements TrayPeer {
 
     /** Adds the icon, or changes it to what the state says now. */
     private void apply() {
-        TrayState now = state;
+        Shown now = shown;
         if (now == null && !disposed && data != NULL && added) {
             // Hidden: the structure still names the window and the number the icon was added by.
             shell("Shell_NotifyIconW", "ip>i", NIM_DELETE, data);
@@ -359,10 +453,11 @@ final class WindowsTray implements TrayPeer {
             }
             return;
         }
-        if (now == null || disposed || data == NULL || now.equals(applied) && added) {
+        if (now == null || disposed || data == NULL || now == applied && added) {
             return;
         }
-        long next = icon(now);
+        TrayState state = now.state();
+        long next = now.image() == null ? NULL : iconOf(now.image());
         MemoryUtil.memSet(data, 0, DATA_SIZE);
         MemoryUtil.memPutInt(data, DATA_SIZE);
         MemoryUtil.memPutLong(data + DATA_HWND, hwnd);
@@ -370,7 +465,7 @@ final class WindowsTray implements TrayPeer {
         MemoryUtil.memPutInt(data + DATA_FLAGS, NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP);
         MemoryUtil.memPutInt(data + DATA_MESSAGE, WM_APP_ICON);
         MemoryUtil.memPutLong(data + DATA_ICON, next);
-        byte[] tip = tip(now.tooltip().isEmpty() ? now.title() : now.tooltip());
+        byte[] tip = tip(state.tooltip().isEmpty() ? state.title() : state.tooltip());
         for (int i = 0; i < tip.length; i++) {
             MemoryUtil.memPutByte(data + DATA_TIP + i, tip[i]);
         }
@@ -407,29 +502,6 @@ final class WindowsTray implements TrayPeer {
             cut = cut.substring(0, end);
         }
         return (cut + "\0").getBytes(StandardCharsets.UTF_16LE);
-    }
-
-    /** The picture at the small icon's size: the monochrome one in the task bar's colour when there is one. */
-    private long icon(TrayState now) {
-        int size = smallIconSize();
-        boolean lightBar = WindowsSystemPreferences.systemSurfacesAreLight();
-        TrayPicture shape = now.monochrome();
-        Image image;
-        if (shape != null) {
-            Color tint;
-            if (WindowsSystemPreferences.highContrastOn()) {
-                int rgb = (int) user("GetSysColor", "i>i", COLOR_WINDOWTEXT);   // 0x00BBGGRR
-                tint = Color.rgb((rgb & 0xFF) << 16 | rgb & 0xFF00 | rgb >> 16 & 0xFF);
-            } else {
-                tint = lightBar ? Color.rgb(0x000000) : Color.rgb(0xFFFFFF);
-            }
-            image = shape.render(size, tint, !lightBar);
-        } else if (now.picture() != null) {
-            image = now.picture().render(size, null, !lightBar);
-        } else {
-            return NULL;
-        }
-        return iconOf(image);
     }
 
     /**
@@ -503,10 +575,11 @@ final class WindowsTray implements TrayPeer {
 
     /** A callback of the icon's, as version 4 sends it: the event, and where on the screen. */
     private void clicked(int event, int x, int y) {
-        TrayState now = state;
-        if (now == null || disposed) {
+        Shown showing = shown;
+        if (showing == null || disposed) {
             return;
         }
+        TrayState now = showing.state();
         switch (event) {
             case WM_CONTEXTMENU -> menu(now, x, y);
             case NIN_SELECT -> activateOrMenu(now, x, y);
@@ -533,25 +606,29 @@ final class WindowsTray implements TrayPeer {
 
     /** Opens the system's popup at the place the shell gave and tells the UI thread what was chosen. */
     private void menu(TrayState now, int x, int y) {
-        CompletableFuture<List<MenuRow>> reading = new CompletableFuture<>();
+        int size = smallIconSize();
+        boolean dark = WindowsDarkMenus.isDeclared() && WindowsSystemPreferences.applicationsAreDark();
+        CompletableFuture<Menu> reading = new CompletableFuture<>();
         ui.execute(() -> {
             try {
-                reading.complete(host.menu());
+                List<MenuRow> read = host.menu();
+                reading.complete(new Menu(read, rowPictures(read, size, dark)));
             } catch (RuntimeException | Error failed) {
                 reading.completeExceptionally(failed);
             }
         });
         try {
-            rows = reading.get(MENU_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+            lastMenu = reading.get(MENU_WAIT_MILLIS, TimeUnit.MILLISECONDS);
         } catch (Exception e) {
             LOG.log(System.Logger.Level.DEBUG, "the UI thread did not read the tray's menu in time", e);
         }
+        List<MenuRow> rows = lastMenu.rows();
         if (rows.isEmpty()) {
             return;
         }
         List<Long> texts = new ArrayList<>();
         List<Long> bitmaps = new ArrayList<>();
-        long popup = build(rows, texts, bitmaps);
+        long popup = build(rows, lastMenu.pictures(), texts, bitmaps);
         try {
             // The system asks for both: the window in front for the menu to close on a click
             // elsewhere, and a message after it for the next one to open.
@@ -575,7 +652,48 @@ final class WindowsTray implements TrayPeer {
         }
     }
 
-    private static long build(List<MenuRow> rows, List<Long> texts, List<Long> bitmaps) {
+    /**
+     * The rows as the UI thread read them, and the pictures it drew for them then: a row's icon is
+     * drawn on the UI thread as the tray's is.
+     *
+     * @param rows     the menu's rows
+     * @param pictures the picture of each row that has one, by the row itself
+     */
+    private record Menu(List<MenuRow> rows, Map<MenuRow, Image> pictures) {
+    }
+
+    /**
+     * Each row's picture as a menu draws one beside its text: at the small icon's size, a tintable
+     * icon in the menu's text colour, white on a dark menu and black on a light one. On the UI
+     * thread. A row whose picture cannot be drawn is shown without it.
+     *
+     * @param rows the menu's rows, whose submenus are drawn too
+     * @param size the small icon's side in pixels
+     * @param dark whether the menu is dark
+     * @return the pictures, by the row itself and not by a row equal to it
+     */
+    static Map<MenuRow, Image> rowPictures(List<MenuRow> rows, int size, boolean dark) {
+        Map<MenuRow, Image> out = new IdentityHashMap<>();
+        drawRows(rows, size, dark, out);
+        return out;
+    }
+
+    private static void drawRows(List<MenuRow> rows, int size, boolean dark, Map<MenuRow, Image> out) {
+        for (MenuRow row : rows) {
+            if (row.icon() != null) {
+                try {
+                    out.put(row, new TrayPicture(row.icon(), null, false, 0)
+                            .render(size, dark ? Color.rgb(0xFFFFFF) : Color.rgb(0x000000), dark));
+                } catch (RuntimeException failed) {
+                    LOG.log(System.Logger.Level.WARNING, "a tray menu row's picture could not be drawn", failed);
+                }
+            }
+            drawRows(row.children(), size, dark, out);
+        }
+    }
+
+    private static long build(List<MenuRow> rows, Map<MenuRow, Image> pictures, List<Long> texts,
+            List<Long> bitmaps) {
         long menu = user("CreatePopupMenu", ">p");
         int position = 0;
         for (MenuRow row : rows) {
@@ -588,12 +706,14 @@ final class WindowsTray implements TrayPeer {
             texts.add(text);
             int flags = (row.enabled() ? 0 : MF_GRAYED) | (row.checked() ? MF_CHECKED : 0);
             if (row.kind() == MenuRow.Kind.SUBMENU && !row.children().isEmpty()) {
-                user("AppendMenuW", "pipp>i", menu, flags | MF_POPUP, build(row.children(), texts, bitmaps), text);
+                user("AppendMenuW", "pipp>i", menu, flags | MF_POPUP,
+                        build(row.children(), pictures, texts, bitmaps), text);
             } else {
                 user("AppendMenuW", "pipp>i", menu, flags, row.id(), text);
             }
-            if (row.icon() != null) {
-                long bitmap = menuBitmap(row);
+            Image picture = pictures.get(row);
+            if (picture != null) {
+                long bitmap = menuBitmap(picture);
                 if (bitmap != NULL) {
                     bitmaps.add(bitmap);
                     try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -616,16 +736,11 @@ final class WindowsTray implements TrayPeer {
     private static final int MIIM_BITMAP = 0x80;
 
     /**
-     * A row's picture as the bitmap a menu draws beside its text: the small icon's size, alpha
-     * multiplied into the colours as a menu expects, a tintable icon in the menu's text colour,
-     * white on a dark menu and black on a light one.
+     * A row's picture as the bitmap a menu draws beside its text: alpha multiplied into the
+     * colours, as a menu expects.
      */
-    private static long menuBitmap(MenuRow row) {
-        int size = smallIconSize();
-        boolean dark = WindowsDarkMenus.isDeclared()
-                && WindowsSystemPreferences.applicationsAreDark();
-        Image image = new TrayPicture(row.icon(), null, false, 0)
-                .render(size, dark ? Color.rgb(0xFFFFFF) : Color.rgb(0x000000), dark);
+    private static long menuBitmap(Image image) {
+        int size = image.width();
         try (MemoryStack stack = MemoryStack.stackPush()) {
             long header = stack.ncalloc(8, 40, 1);                  // BITMAPINFOHEADER
             MemoryUtil.memPutInt(header, 40);

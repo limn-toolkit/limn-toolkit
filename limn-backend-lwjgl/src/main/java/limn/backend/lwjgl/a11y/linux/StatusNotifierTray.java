@@ -28,6 +28,11 @@ import org.jspecify.annotations.Nullable;
  * when the panel is about to open the menu, the reader asks the UI thread for the rows and waits
  * for them a bounded time, after which the panel is given the rows of the last reading. A worker
  * thread connects, registers and reconnects, which are the calls that wait for an answer.
+ *
+ * <p><b>Pictures are drawn on the UI thread</b>: the icon's at every size when a state brings
+ * another picture, and each row's when the rows are read. The reader answers a panel with what
+ * was drawn. An icon's bitmap is asked for on the UI thread, and an icon that keeps to it, as an
+ * SVG one does, refuses the reader's.
  */
 public final class StatusNotifierTray implements TrayPeer {
 
@@ -54,6 +59,10 @@ public final class StatusNotifierTray implements TrayPeer {
 
     private volatile @Nullable TrayState state;
     private volatile List<MenuRow> rows = List.of();
+    /** Each of the rows' pictures, drawn by the UI thread when it read them. */
+    private volatile Map<MenuRow, byte[]> rowIcons = Map.of();
+    /** The state's picture at every size, drawn by the UI thread when the picture changed. */
+    private volatile List<Object> pixmaps = List.of();
     private volatile DBus.@Nullable Conn connection;
     private volatile boolean registered;
     private volatile boolean disposed;
@@ -108,6 +117,7 @@ public final class StatusNotifierTray implements TrayPeer {
         if (!disposed && (before == null || !java.util.Objects.equals(before.picture(), next.picture())
                 || !java.util.Objects.equals(before.monochrome(), next.monochrome()))) {
             named = writeNamed(next);   // before the state, so that a panel that asks finds the file
+            pixmaps = draw(next);       // and here, since the reader that answers the panel cannot draw
         }
         state = next;
         if (disposed) {
@@ -181,6 +191,19 @@ public final class StatusNotifierTray implements TrayPeer {
      */
     public @Nullable String activationToken() {
         return activationToken;
+    }
+
+    /**
+     * The state's picture at every size a panel may want. An icon's bitmap is asked for on the UI
+     * thread, and one that keeps to it, as an SVG icon does, refuses the reader's.
+     */
+    private List<Object> draw(TrayState next) {
+        try {
+            return TrayWire.pixmaps(next, monochromeTint);
+        } catch (RuntimeException failed) {
+            LOG.log(System.Logger.Level.WARNING, "the tray's picture could not be drawn", failed);
+            return List.of();
+        }
     }
 
     // ---- a shape the panel colours -----------------------------------------------------------
@@ -373,7 +396,7 @@ public final class StatusNotifierTray implements TrayPeer {
             return DBus.Msg.ret(m, "s", TrayWire.itemIntrospection(now.activates()));
         }
         if (PROPERTIES.equals(m.iface)) {
-            Map<String, DBus.Variant> properties = TrayWire.itemProperties(now, id, monochromeTint, named);
+            Map<String, DBus.Variant> properties = TrayWire.itemProperties(now, id, pixmaps, named);
             if ("GetAll".equals(m.member)) {
                 return DBus.Msg.ret(m, "a{sv}", properties);
             }
@@ -435,7 +458,7 @@ public final class StatusNotifierTray implements TrayPeer {
                 if (rows.isEmpty()) {
                     refresh(c, now);   // the first asking: there is no reading yet
                 }
-                Object[] layout = TrayWire.layout((Integer) m.body[0], (Integer) m.body[1], rows);
+                Object[] layout = TrayWire.layout((Integer) m.body[0], (Integer) m.body[1], rows, rowIcons::get);
                 return layout == null ? DBus.Msg.err(m, INVALID_ARGS, "no such row")
                         : DBus.Msg.ret(m, "u(ia{sv}av)", revision, layout);
             }
@@ -448,14 +471,15 @@ public final class StatusNotifierTray implements TrayPeer {
                 for (Object rowId : ids) {
                     MenuRow row = TrayWire.find(rows, (Integer) rowId);
                     if (row != null) {
-                        out.add(new Object[] {row.id(), TrayWire.rowProperties(row)});
+                        out.add(new Object[] {row.id(), TrayWire.rowProperties(row, rowIcons.get(row))});
                     }
                 }
                 return DBus.Msg.ret(m, "a(ia{sv})", out);
             }
             case "GetProperty": {
                 MenuRow row = TrayWire.find(rows, (Integer) m.body[0]);
-                DBus.Variant value = row == null ? null : TrayWire.rowProperties(row).get(String.valueOf(m.body[1]));
+                DBus.Variant value = row == null ? null
+                        : TrayWire.rowProperties(row, rowIcons.get(row)).get(String.valueOf(m.body[1]));
                 return value == null ? DBus.Msg.err(m, INVALID_ARGS, "no such property") : DBus.Msg.ret(m, "v", value);
             }
             case "Event":
@@ -479,9 +503,9 @@ public final class StatusNotifierTray implements TrayPeer {
         }
     }
 
-    private static void collect(List<MenuRow> from, List<Object> out) {
+    private void collect(List<MenuRow> from, List<Object> out) {
         for (MenuRow row : from) {
-            out.add(new Object[] {row.id(), TrayWire.rowProperties(row)});
+            out.add(new Object[] {row.id(), TrayWire.rowProperties(row, rowIcons.get(row))});
             collect(row.children(), out);
         }
     }
@@ -500,32 +524,44 @@ public final class StatusNotifierTray implements TrayPeer {
     private volatile boolean placeholder;
 
     /**
+     * The menu as the UI thread read it.
+     *
+     * @param rows  the rows
+     * @param icons the picture of each row that has one, by the row itself
+     */
+    private record Read(List<MenuRow> rows, Map<MenuRow, byte[]> icons) {
+    }
+
+    /**
      * Reads the menu again on the UI thread and, when it is not what the panel was last given,
      * tells the panel its layout is another.
      *
      * @return whether the rows changed
      */
     private boolean refresh(DBus.Conn c, TrayState now) {
-        CompletableFuture<List<MenuRow>> reading = new CompletableFuture<>();
+        CompletableFuture<Read> reading = new CompletableFuture<>();
         ui.execute(() -> {
             try {
-                reading.complete(host.menu());
+                List<MenuRow> menu = host.menu();
+                // The rows' pictures too, while on the thread an icon is drawn on.
+                reading.complete(new Read(menu, TrayWire.rowIcons(menu)));
             } catch (RuntimeException | Error failed) {
                 reading.completeExceptionally(failed);
             }
         });
-        List<MenuRow> read;
+        Read read;
         try {
             read = reading.get(MENU_WAIT_MILLIS, TimeUnit.MILLISECONDS);
         } catch (Exception e) {
             LOG.log(System.Logger.Level.DEBUG, "the UI thread did not read the tray's menu in time", e);
             return false;
         }
-        placeholder = read.isEmpty();
-        List<MenuRow> next = TrayWire.shown(read, now.title());
+        placeholder = read.rows().isEmpty();
+        List<MenuRow> next = TrayWire.shown(read.rows(), now.title());
         if (next.equals(rows)) {
             return false;
         }
+        rowIcons = read.icons();
         rows = next;
         revision++;
         send(c, DBus.Msg.signal(TrayWire.MENU_PATH, TrayWire.MENU, "LayoutUpdated", "ui", revision, 0));

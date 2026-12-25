@@ -1,9 +1,11 @@
 package limn.backend.lwjgl.a11y.linux;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import limn.backend.spi.TrayPicture;
 import limn.backend.spi.MenuRow;
 import limn.backend.spi.TrayState;
@@ -85,7 +87,19 @@ final class TrayWire {
      */
     static Map<String, DBus.Variant> itemProperties(TrayState state, String id, Color monochromeTint,
             @Nullable Named named) {
-        List<Object> pixmaps = pixmaps(state, monochromeTint);
+        return itemProperties(state, id, pixmaps(state, monochromeTint), named);
+    }
+
+    /**
+     * The properties with the picture already drawn, which is how the connection's reader answers
+     * a panel: {@link #pixmaps} draws an icon, and an icon is drawn on the UI thread.
+     *
+     * @param pixmaps the state's picture at every size, as {@link #pixmaps} gave it
+     * @param named   the monochrome icon as a file the panel colours, or {@code null} to send
+     *                pixels only
+     */
+    static Map<String, DBus.Variant> itemProperties(TrayState state, String id, List<Object> pixmaps,
+            @Nullable Named named) {
         Map<String, DBus.Variant> p = new LinkedHashMap<>();
         p.put("Category", DBus.v("s", "ApplicationStatus"));
         p.put("Id", DBus.v("s", id));
@@ -117,7 +131,10 @@ final class TrayWire {
         return state.tooltip().isEmpty() ? state.title() : state.tooltip();
     }
 
-    /** The picture at every size, each as width, height and ARGB in network byte order. */
+    /**
+     * The picture at every size, each as width, height and ARGB in network byte order. On the UI
+     * thread, which is where an icon is drawn.
+     */
     static List<Object> pixmaps(TrayState state, Color monochromeTint) {
         TrayPicture picture = state.picture();
         Color tint = null;
@@ -255,27 +272,60 @@ final class TrayWire {
      * @return the layout node, or {@code null} when no row has that number
      */
     static Object @Nullable [] layout(int parent, int depth, List<MenuRow> rows) {
+        return layout(parent, depth, rows, TrayWire::iconPng);
+    }
+
+    /**
+     * The layout with each row's picture already drawn, which is how the connection's reader
+     * answers a panel.
+     *
+     * @param icons a row's picture as {@link #iconPng} gave it, or {@code null} for a row with none
+     */
+    static Object @Nullable [] layout(int parent, int depth, List<MenuRow> rows,
+            Function<MenuRow, byte @Nullable []> icons) {
         if (parent == 0) {
             Map<String, DBus.Variant> root = new LinkedHashMap<>();
             root.put("children-display", DBus.v("s", "submenu"));
-            return new Object[] {0, root, children(rows, depth)};
+            return new Object[] {0, root, children(rows, depth, icons)};
         }
         MenuRow row = find(rows, parent);
-        return row == null ? null : node(row, depth);
+        return row == null ? null : node(row, depth, icons);
     }
 
-    private static Object[] node(MenuRow row, int depth) {
-        return new Object[] {row.id(), rowProperties(row), children(row.children(), depth)};
+    private static Object[] node(MenuRow row, int depth, Function<MenuRow, byte @Nullable []> icons) {
+        return new Object[] {row.id(), rowProperties(row, icons.apply(row)), children(row.children(), depth, icons)};
     }
 
-    private static List<Object> children(List<MenuRow> rows, int depth) {
+    private static List<Object> children(List<MenuRow> rows, int depth, Function<MenuRow, byte @Nullable []> icons) {
         List<Object> out = new ArrayList<>();
         if (depth != 0) {
             for (MenuRow row : rows) {
-                out.add(DBus.v(NODE, node(row, depth - 1)));
+                out.add(DBus.v(NODE, node(row, depth - 1, icons)));
             }
         }
         return out;
+    }
+
+    /**
+     * Every row's picture as {@link #iconPng} draws it, submenus' rows too. On the UI thread,
+     * which is where an icon is drawn.
+     *
+     * @return the pictures, by the row itself and not by a row equal to it
+     */
+    static Map<MenuRow, byte[]> rowIcons(List<MenuRow> rows) {
+        Map<MenuRow, byte[]> out = new IdentityHashMap<>();
+        drawRows(rows, out);
+        return out;
+    }
+
+    private static void drawRows(List<MenuRow> rows, Map<MenuRow, byte[]> out) {
+        for (MenuRow row : rows) {
+            byte[] png = iconPng(row);
+            if (png != null) {
+                out.put(row, png);
+            }
+            drawRows(row.children(), out);
+        }
     }
 
     static @Nullable MenuRow find(List<MenuRow> rows, int id) {
@@ -293,6 +343,15 @@ final class TrayWire {
 
     /** A row's properties; what is at its default is left out, as the protocol asks. */
     static Map<String, DBus.Variant> rowProperties(MenuRow row) {
+        return rowProperties(row, iconPng(row));
+    }
+
+    /**
+     * A row's properties with its picture already drawn.
+     *
+     * @param icon the row's picture as {@link #iconPng} gave it, or {@code null} for none
+     */
+    static Map<String, DBus.Variant> rowProperties(MenuRow row, byte @Nullable [] icon) {
         Map<String, DBus.Variant> p = new LinkedHashMap<>();
         if (row.kind() == MenuRow.Kind.SEPARATOR) {
             p.put("type", DBus.v("s", "separator"));
@@ -309,7 +368,6 @@ final class TrayWire {
         if (row.kind() == MenuRow.Kind.SUBMENU) {
             p.put("children-display", DBus.v("s", "submenu"));
         }
-        byte[] icon = iconPng(row);
         if (icon != null) {
             p.put("icon-data", DBus.v("ay", icon));
         }
@@ -325,7 +383,7 @@ final class TrayWire {
     /**
      * A row's picture as a PNG, a tintable one in the grey that reads on a light and on a dark
      * menu, since the protocol says the colour of neither; {@code null} with no picture or no
-     * encoder.
+     * encoder. On the UI thread, which is where an icon is drawn.
      */
     static byte @Nullable [] iconPng(MenuRow row) {
         if (row.icon() == null) {

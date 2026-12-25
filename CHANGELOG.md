@@ -115,6 +115,14 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- A `Tray` whose icon is an `SvgIcon` is shown on Windows and on Linux, and so is a tray menu
+  whose rows have one. An SVG icon answers for its bitmap on the UI thread only, and both
+  backends asked for it on a thread of their own: on Windows the icon was never added and a menu
+  with such a row did not open, with "a tray message could not be served" in the log; on Linux
+  the panel was refused the icon's pixels, and a row lost its picture. Both now draw the icon's
+  picture and the rows' on the UI thread and hand their own thread what was drawn. macOS was
+  never affected. A backend of another author has the same to do, which `TrayPeer` and
+  `TrayPicture.render` now say.
 - `ToolBar` no longer leaves the keyboard on nothing when its "More" button goes while holding
   it. A wider bar, or an item the application hid so that the rest fit, hid the button and the
   keyboard with it; the button now gives it to the first of the items that were behind it, which

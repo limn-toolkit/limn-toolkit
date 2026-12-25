@@ -464,6 +464,76 @@ class StatusNotifierTrayTest {
         assertFalse(names.contains("NewTitle"));
     }
 
+    /** An icon as an SVG one is: its bitmap is asked for on the UI thread, and it refuses any other. */
+    private static Icon confinedTo(Thread uiThread, Icon icon) {
+        return new Icon() {
+            @Override
+            public Image image(int pixelSize, boolean dark) {
+                if (Thread.currentThread() != uiThread) {
+                    throw new IllegalStateException("Not on the UI thread: " + Thread.currentThread().getName());
+                }
+                return icon.image(pixelSize, dark);
+            }
+
+            @Override
+            public boolean tintable() {
+                return icon.tintable();
+            }
+        };
+    }
+
+    @Test
+    void anIconDrawnOnTheUiThreadOnlyIsGivenToThePanelAndSoIsARowsPicture() throws Exception {
+        Thread uiThread = ui.submit(Thread::currentThread).get();
+        Icon confined = confinedTo(uiThread, square(0x2E7DFF, false));
+        host.menu = List.of(new MenuRow(1, MenuRow.Kind.COMMAND, "Open", true, false, (char) 0, List.of(), confined, "", 0));
+        TrayState first = new TrayState("Orders", "", new TrayPicture(confined, null, false, 0), null, false, false, false);
+        tray = StatusNotifierTray.create("orders", host, ui, "unix:path=" + directory.resolve("bus"), token -> { });
+        ui.submit(() -> tray.update(first)).get();
+        assertTimeoutPreemptively(SOON, () -> accept(true));
+
+        // The panel asks on the connection's reader thread, which is not the icon's.
+        DBus.Msg picture = assertTimeoutPreemptively(SOON,
+                () -> ask(TrayWire.ITEM_PATH, DBus.I_PROPS_NAME, "Get", "ss", TrayWire.ITEM, "IconPixmap"));
+        assertEquals(DBus.METHOD_RETURN, picture.type, String.valueOf(picture.errorName));
+        assertEquals(TrayWire.SIZES.length, ((List<?>) ((DBus.Variant) picture.body[0]).value).size());
+        DBus.Msg all = assertTimeoutPreemptively(SOON,
+                () -> ask(TrayWire.ITEM_PATH, DBus.I_PROPS_NAME, "GetAll", "s", TrayWire.ITEM));
+        assertEquals(DBus.METHOD_RETURN, all.type, String.valueOf(all.errorName));
+
+        DBus.Msg rows = assertTimeoutPreemptively(SOON,
+                () -> ask(TrayWire.MENU_PATH, TrayWire.MENU, "GetGroupProperties", "aias", List.of(), List.of()));
+        assertEquals(DBus.METHOD_RETURN, rows.type, String.valueOf(rows.errorName));
+        DBus.Msg none = ask(TrayWire.MENU_PATH, TrayWire.MENU, "GetLayout", "iias", 0, -1, List.of());
+        assertEquals(DBus.METHOD_RETURN, none.type, String.valueOf(none.errorName));
+        DBus.Msg data = ask(TrayWire.MENU_PATH, TrayWire.MENU, "GetProperty", "is", 1, "icon-data");
+        assertEquals(DBus.METHOD_RETURN, data.type, "the row's picture: " + data.errorName);
+        assertTrue(bytes(((DBus.Variant) data.body[0]).value).length > 0);
+
+        // And a picture that changes while shown is drawn where the first was.
+        Icon other = confinedTo(uiThread, square(0xFF0000, false));
+        ui.submit(() -> tray.update(new TrayState("Orders", "", new TrayPicture(other, null, false, 0), null,
+                false, false, false))).get();
+        DBus.Msg changed = assertTimeoutPreemptively(SOON,
+                () -> ask(TrayWire.ITEM_PATH, DBus.I_PROPS_NAME, "Get", "ss", TrayWire.ITEM, "IconPixmap"));
+        assertEquals(DBus.METHOD_RETURN, changed.type, String.valueOf(changed.errorName));
+        Object[] smallest = (Object[]) ((List<?>) ((DBus.Variant) changed.body[0]).value).get(0);
+        assertEquals((byte) 0xFF, bytes(smallest[2])[1], "the new picture's red");
+    }
+
+    /** An array of bytes as it comes off the wire, which a reader may hand over as a list. */
+    private static byte[] bytes(Object read) {
+        if (read instanceof byte[] array) {
+            return array;
+        }
+        List<?> list = (List<?>) read;
+        byte[] out = new byte[list.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = ((Number) list.get(i)).byteValue();
+        }
+        return out;
+    }
+
     @Test
     void anItemThatStartsToActivateRegistersAgain() throws Exception {
         assertTimeoutPreemptively(SOON, () -> show(state(false, false), true));
