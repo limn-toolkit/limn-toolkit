@@ -4,7 +4,9 @@ import limn.graphics.Canvas;
 import limn.graphics.Image;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.PointerBuffer;
+import org.lwjgl.egl.EGL10;
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.glfw.GLFWNativeEGL;
 import org.lwjgl.opengl.CGL;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.Platform;
@@ -25,9 +27,12 @@ import java.util.function.Consumer;
  *   <li><b>macOS</b>: a CGL context, which needs no window and no window server, on the GPU and
  *       otherwise on Apple's software renderer, or on that one alone where
  *       {@link MacSoftwareGl#PROPERTY} forces it.</li>
- *   <li><b>Linux</b>: a hidden window of the windowing library, which with no display at all runs on
- *       its null platform and asks EGL for the context: Mesa's driver of the GPU through its render
- *       node, or llvmpipe on the processor.</li>
+ *   <li><b>Linux</b>: a hidden window of the windowing library with a context from EGL, as the
+ *       windows' are: on X11 and on Wayland, and with no display at all on the library's null
+ *       platform, where it is Mesa's driver of the GPU through its render node, or llvmpipe on the
+ *       processor. A thread holds a context of one kind at a time, so on X11 a hidden window with
+ *       a GLX context could not live beside a window's: GLX where EGL gives none, a window having
+ *       fallen back to it too.</li>
  *   <li><b>Windows</b>: a hidden window's OpenGL context where the process draws with the system's
  *       OpenGL; ANGLE's on Direct3D 11, on a one-pixel surface off any window, where it draws with
  *       ANGLE, and in a service's session, where making a window's OpenGL context ends the process
@@ -195,29 +200,31 @@ final class OffscreenContext {
     }
 
     /**
-     * A hidden window of the windowing library with an OpenGL 3.3 core context: on the null platform,
-     * with no display, the context comes from EGL.
+     * A hidden window of the windowing library with an OpenGL 3.3 core context. Off Windows the
+     * context comes from EGL, as a Linux window's does and as the null platform's must.
+     *
+     * <p>On X11 the library's own choice is GLX, and a thread holds a context of one kind at a time:
+     * with a window's EGL context current, which the library does not know of, making the hidden
+     * window's GLX one current was refused with an X error that ends the process, and with the hidden
+     * window's current a window opened later never had its own (measured on 2026-12-26). GLX is
+     * what is left where EGL gives no such window, a window having fallen back to it for the same
+     * reason, and EGL lets go of the thread first.
      */
     private boolean hiddenWindow() {
-        GLFW.glfwDefaultWindowHints();
-        GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
-        GLFW.glfwWindowHint(GLFW.GLFW_FOCUSED, GLFW.GLFW_FALSE);
-        GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MAJOR, 3);
-        GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MINOR, 3);
-        GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_PROFILE, GLFW.GLFW_OPENGL_CORE_PROFILE);
-        GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_FORWARD_COMPAT, GLFW.GLFW_TRUE);
-        if (GLFW.glfwGetPlatform() == GLFW.GLFW_PLATFORM_NULL) {
-            GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_CREATION_API, GLFW.GLFW_EGL_CONTEXT_API);
-        }
         boolean windows = Platform.get() == Platform.WINDOWS;
-        if (windows) {
-            // The window from the windowing library, the context from the backend, as the
-            // application's windows have theirs: one the library made holds pointers into the
-            // driver's library, which a rebuild after a lost device unloads.
-            GLFW.glfwWindowHint(GLFW.GLFW_CLIENT_API, GLFW.GLFW_NO_API);
+        long made = hiddenWindow(windows, !windows);
+        if (made == 0L && GLFW.glfwGetPlatform() == GLFW.GLFW_PLATFORM_X11) {
+            String refused = GraphicsProbe.lastError();
+            long display = GLFWNativeEGL.glfwGetEGLDisplay();
+            if (display != 0L) {
+                EGL10.eglMakeCurrent(display, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT);
+            }
+            made = hiddenWindow(false, false);
+            if (made != 0L) {
+                System.getLogger(OffscreenContext.class.getName()).log(System.Logger.Level.INFO,
+                        "EGL gave no hidden window ({0}): pictures off screen are drawn through GLX", refused);
+            }
         }
-        long made = GLFW.glfwCreateWindow(16, 16, "", 0L, 0L);
-        GLFW.glfwDefaultWindowHints();
         if (made == 0L) {
             failure = "no hidden window with an OpenGL 3.3 context: " + GraphicsProbe.lastError();
             return false;
@@ -237,6 +244,33 @@ final class OffscreenContext {
         window = made;
         GLFW.glfwMakeContextCurrent(window);
         return true;
+    }
+
+    /**
+     * @param noContext whether the window comes with no context, the backend making it
+     * @param egl       whether the library asks EGL for the context, and not the platform's own API
+     * @return the hidden window, or 0
+     */
+    private static long hiddenWindow(boolean noContext, boolean egl) {
+        GLFW.glfwDefaultWindowHints();
+        GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
+        GLFW.glfwWindowHint(GLFW.GLFW_FOCUSED, GLFW.GLFW_FALSE);
+        GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MAJOR, 3);
+        GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MINOR, 3);
+        GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_PROFILE, GLFW.GLFW_OPENGL_CORE_PROFILE);
+        GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_FORWARD_COMPAT, GLFW.GLFW_TRUE);
+        if (egl) {
+            GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_CREATION_API, GLFW.GLFW_EGL_CONTEXT_API);
+        }
+        if (noContext) {
+            // The window from the windowing library, the context from the backend, as the
+            // application's windows have theirs: one the library made holds pointers into the
+            // driver's library, which a rebuild after a lost device unloads.
+            GLFW.glfwWindowHint(GLFW.GLFW_CLIENT_API, GLFW.GLFW_NO_API);
+        }
+        long made = GLFW.glfwCreateWindow(16, 16, "", 0L, 0L);
+        GLFW.glfwDefaultWindowHints();
+        return made;
     }
 
     /** ANGLE's context on Direct3D 11, off any window, the process moved onto its profile. */
