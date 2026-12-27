@@ -59,7 +59,8 @@ OSMesa is installed on none of them. Not measured: macOS with no user session at
   - macOS: CGL, accelerated, else Apple's software renderer by its id, and that one alone under
     `limn.backend.macSoftwareGl` (from 2026-12-16), which until then only the windows followed;
   - Linux: a hidden window of the windowing library, which with no display runs on its null platform
-    and asks EGL for an OpenGL 3.3 core context;
+    and asks EGL for an OpenGL 3.3 core context (and asks EGL with a display too, from 2026-12-26:
+    the amendment of that day);
   - Windows: a hidden window's OpenGL context where the process draws with the system's OpenGL;
     ANGLE's context on a pbuffer where it draws with ANGLE, and where it has no display. If a window
     moves the process onto ANGLE after the context was made, the context is forgotten and made again
@@ -216,3 +217,39 @@ pixels missing at the picture's edge.
 
 Not covered: a mesh with a `Material.Raw`, whose own vertex shader may put a vertex anywhere, so nothing
 outside it can tell which triangles are in the view. Lines were never lost.
+
+## Amendment (2026-12-26): on Linux the context comes from EGL with a display too
+
+**On X11 the backend's own context could not live beside a window's.** Since ADR 082 a Linux window's
+context is the backend's, made through EGL and made current by EGL's own call, which the windowing
+library does not know of. The hidden window of this decision still took the library's own choice,
+which on X11 is GLX, and a thread holds a context of one kind at a time. Measured on the Ubuntu 24.04
+guest (X11, Mesa 25.2.8) on the day, in a process of its own for each order:
+
+- a window open, shown or hidden, and then the first canvas surface made outside a frame: the hidden
+  window's GLX context is refused the thread, and Xlib ends the process (`BadAccess` on
+  `X_GLXMakeCurrent`);
+- a canvas surface first and then a window: no error, and three seconds later the thread still had the
+  hidden window's GLX context current and no EGL one. The window's own was refused each frame, which
+  nothing reported, and what it drew went to the hidden window's context.
+
+A picture off screen asked for with a window open is drawn in that window's context and never met
+this; a canvas surface made outside a frame always lives in the backend's own, and met it at once.
+
+**The hidden window now asks EGL for its context wherever the backend makes one on Linux**, on X11
+as on the null platform; on Wayland the library's own choice was EGL already, so nothing changes
+there. Two EGL contexts take the thread from one another whoever made them current. GLX stays as what
+is left where EGL gives no such window, which is where a window falls back to GLX too, and EGL lets
+go of the thread before it is tried, so that the refusal that ended the process cannot come back by
+that road.
+
+Checked the same day. `OffscreenBesideWindowsTest` runs both orders in a process of its own and
+failed both on the Ubuntu guest before the change, the first with the X error and the second with the
+window's context not current; after it, it passes there and on the Fedora 42 guest (Wayland), with the
+rest of the backend's tests, and on macOS. The probe of both orders, with the window shown and hidden,
+ends cleanly on both guests, the window's EGL context current on the thread three seconds in. Not
+tried: an X11 server without EGL, where GLX is what is left.
+
+Not done: a window's make-current that EGL refuses is still not reported. With both contexts EGL's it
+has no cause left that is known, and a log line there is a change of its own.
+

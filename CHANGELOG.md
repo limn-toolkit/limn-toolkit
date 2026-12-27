@@ -121,6 +121,17 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- On Linux with X11, a canvas surface made outside every frame no longer ends a process that has
+  a window open, and a window opened after such a surface draws. A window's OpenGL context there
+  is made through EGL and the backend's own, for pictures off screen, was made through GLX, and
+  a thread holds a context of one kind at a time. With a window open, the first
+  `CanvasSurfaces.create` outside a frame ended the process with an X error (`BadAccess` on
+  `X_GLXMakeCurrent`), whether the window was shown or not; with the surface made first, a window
+  opened afterwards never had its own context current, and its frames went to the hidden one's.
+  The backend's own context is now made through EGL with a display too, as it already was
+  without one, and through GLX only where EGL gives none. Wayland, where both were EGL's, was
+  never affected, and neither were Windows and macOS.
+
 - A `Tray` whose icon is an `SvgIcon` is shown on Windows and on Linux, and so is a tray menu
   whose rows have one. An SVG icon answers for its bitmap on the UI thread only, and both
   backends asked for it on a thread of their own: on Windows the icon was never added and a menu
