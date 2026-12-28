@@ -340,8 +340,8 @@ public final class ReaderScripts {
 
     /**
      * "Context menu, driven": the keyboard's request for a context menu (Shift+F10) on a button,
-     * walked down to its submenu, the submenu opened and closed with the arrows, and the menu
-     * dismissed back to the button. The same window-of-its-own question as {@link #MENU_BAR}, for
+     * walked down to its submenu over a disabled row the arrows stop on, the submenu opened and
+     * closed with the arrows, and the menu dismissed back to the button. The same window-of-its-own question as {@link #MENU_BAR}, for
      * the menu a pointer or the Menu key raises.
      */
     public static final ReaderScript CONTEXT_MENU = new ReaderScript("context-menu", List.of(
@@ -349,8 +349,8 @@ public final class ReaderScripts {
                     .expecting(cursor(MENU_ITEM, "Cut")),
             Step.press(Keys.DOWN, "moves to Copy")
                     .expecting(cursor(MENU_ITEM, "Copy")),
-            Step.press(Keys.DOWN, "moves to Paste")
-                    .expecting(cursor(MENU_ITEM, "Paste")),
+            Step.press(Keys.DOWN, "moves to Paste, which is disabled, and stops on it")
+                    .expecting(cursor(MENU_ITEM, "Paste").without(ENABLED)),
             Step.press(Keys.DOWN, "skips the separator to Transform, which has a submenu")
                     .expecting(cursor(MENU_ITEM, "Transform").without(EXPANDED)),
             Step.press(Keys.RIGHT, "opens Transform on Upper case")

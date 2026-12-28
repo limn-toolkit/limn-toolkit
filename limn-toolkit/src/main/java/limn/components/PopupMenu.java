@@ -1237,7 +1237,7 @@ public final class PopupMenu {
         void pushRoot() {
             cols.clear();
             Column root = new Column(rootMenu, -1);
-            root.highlight = root.firstSelectable();
+            root.highlight = root.firstReachable();
             cols.add(root);
         }
 
@@ -1504,11 +1504,16 @@ public final class PopupMenu {
                     continue;
                 }
                 float rowH = col.hgt[i];
-                boolean active = i == col.highlight && item.isSelectable();
-                if (active) {
+                // The highlight is where the arrows are, a disabled row included: there it is
+                // the ring alone. The tint says "this is what Enter chooses", and Enter chooses
+                // nothing on a disabled row.
+                boolean active = i == col.highlight;
+                if (active && item.isSelectable()) {
                     canvas.fillRoundRect(x + t.menuHiliteInsetX(), iy + t.menuHiliteInsetY(),
                             col.w - 2 * t.menuHiliteInsetX(), rowH - 2 * t.menuHiliteInsetY(),
                             t.radiusSmall(), theme.primary().withAlpha(0.28f));
+                }
+                if (active) {
                     // The tint alone is 1.4:1 against the menu; the ring is the keyboard's 3:1.
                     canvas.drawRoundRect(x + t.menuHiliteInsetX(), iy + t.menuHiliteInsetY(),
                             col.w - 2 * t.menuHiliteInsetX(), rowH - 2 * t.menuHiliteInsetY(),
@@ -1982,7 +1987,7 @@ public final class PopupMenu {
         private void openSubmenu(int c, int i) {
             MenuItem item = cols.get(c).menu.items().get(i);
             Column sub = new Column(item.submenu(), i);
-            sub.highlight = sub.firstSelectable();
+            sub.highlight = sub.firstReachable();
             cols.add(sub);
         }
 
@@ -2374,7 +2379,7 @@ public final class PopupMenu {
                     // included, which chooseItem refused while the hook answered done.
                     a.disabled();
                 }
-                boolean current = i == col.highlight && item.isSelectable();
+                boolean current = i == col.highlight && item.isReachable();
                 boolean expanded = item.hasSubmenu()
                         && c + 1 < cols.size() && cols.get(c + 1).parentItem == i;
                 // A row by the rules of the MENU shape (MenuAccessibility.describeRow, ADR 045
@@ -2382,11 +2387,14 @@ public final class PopupMenu {
                 // holds the focus and its cursor is the FIRST node published active in document
                 // order below it (ADR 039 §1.10, amended 2026-09-14), while the cursor keys act
                 // on the deepest column; a parent column's highlight is its SELECTED row and
-                // nothing more. FOCUS on every row the cursor can land on (decision 11): a
-                // disabled row and a rule are skipped by the arrows and get none; a submenu with
-                // nothing in it is landed on and keeps it, though it has nothing to choose and
-                // so gets no other verb -- hasSubmenu() is false there while isSelectable()
-                // stays true and activate() is a no-op.
+                // nothing more. FOCUS on every row a verb may move the cursor to (decision 11): a
+                // rule is skipped by the arrows and gets none, and a disabled row gets none
+                // either though the arrows land on it, because a node that is not enabled
+                // publishes no verb at all; it is the cursor's row, ACTIVE and selected, while
+                // the arrows are on it. A submenu with nothing in it is landed on and keeps
+                // FOCUS, though it has nothing to choose and so gets no other verb --
+                // hasSubmenu() is false there while isSelectable() stays true and activate() is
+                // a no-op.
                 MenuAccessibility.describeRow(a, kindOf(item), item.isSelectable(), current,
                         ++position, size, item.hasSubmenu(), expanded, current && deepest,
                         item.isSelectable(), item.isChecked());
@@ -2879,27 +2887,32 @@ public final class PopupMenu {
             return -1;
         }
 
-        int firstSelectable() {
+        int firstReachable() {
             return step(-1, +1);
         }
 
-        /** Next selectable item from {@code from} in direction {@code dir} (clamped, skips separators/disabled). */
+        /**
+         * Next row the arrows land on from {@code from} in direction {@code dir}: clamped, and
+         * skipping rules only. A disabled row is landed on: skipped, it was a row a keyboard
+         * could not get to and a screen reader never said, so nobody was told the command is
+         * there and unavailable now.
+         */
         int step(int from, int dir) {
             List<MenuItem> items = menu.items();
             int i = from + dir;
             while (i >= 0 && i < items.size()) {
-                if (items.get(i).isSelectable()) {
+                if (items.get(i).isReachable()) {
                     return i;
                 }
                 i += dir;
             }
-            return from >= 0 && from < items.size() && items.get(from).isSelectable() ? from : firstSelectableFallback();
+            return from >= 0 && from < items.size() && items.get(from).isReachable() ? from : firstReachableFallback();
         }
 
-        private int firstSelectableFallback() {
+        private int firstReachableFallback() {
             List<MenuItem> items = menu.items();
             for (int i = 0; i < items.size(); i++) {
-                if (items.get(i).isSelectable()) {
+                if (items.get(i).isReachable()) {
                     return i;
                 }
             }

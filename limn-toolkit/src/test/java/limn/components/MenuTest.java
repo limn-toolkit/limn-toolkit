@@ -4,6 +4,8 @@ import limn.input.Keys;
 import limn.scene.Change;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -59,6 +61,9 @@ class MenuTest extends ComponentTestBase {
         assertFalse(MenuItem.separator().isSelectable());
         assertTrue(MenuItem.of("A", () -> { }).isSelectable());
         assertFalse(MenuItem.of("A", () -> { }).setEnabled(false).isSelectable());
+        assertFalse(MenuItem.separator().isReachable(), "the arrows pass a rule by");
+        assertTrue(MenuItem.of("A", () -> { }).setEnabled(false).isReachable(),
+                "and land on a disabled row, which chooses nothing");
     }
 
     @Test
@@ -156,8 +161,7 @@ class MenuTest extends ComponentTestBase {
 
     /**
      * A submenu row disabled while the menu is open keeps the highlight it had, and the keys that
-     * open a submenu opened it anyway; a click already refused. Navigation skips it once the
-     * highlight moves, so this is the one moment the keyboard could reach it.
+     * open a submenu opened it anyway; a click already refused.
      */
     @Test
     void aSubmenuRowDisabledWhileHighlightedDoesNotOpenFromTheKeyboard() {
@@ -173,6 +177,55 @@ class MenuTest extends ComponentTestBase {
         parent.setEnabled(true);
         popup.keyForTest(Keys.RIGHT);
         assertEquals(2, popup.columnCountForTest(), "enabled again, it opens");
+    }
+
+    /**
+     * The arrows, Home and End land on a disabled row and pass only a rule by. Skipped, a
+     * disabled row was one a keyboard could not get to and a screen reader never said, so nobody
+     * using either was told the command is there and unavailable now. Nothing is chosen on it:
+     * Enter and Space leave the menu open and run nothing, and its letter is not answered.
+     */
+    @Test
+    void theArrowsLandOnADisabledRowAndNothingIsChosenThere() {
+        List<String> ran = new ArrayList<>();
+        Menu menu = new Menu()
+                .add(MenuItem.of("Undo", () -> ran.add("Undo")).setMnemonic('U').setEnabled(false))
+                .addItem("Cut", () -> ran.add("Cut"))
+                .addSeparator()
+                .add(MenuItem.of("Paste", () -> ran.add("Paste")).setEnabled(false))
+                .add(MenuItem.of("Delete", () -> ran.add("Delete")).setEnabled(false));
+        PopupMenu popup = show(menu, 400, 300, 20, 20);
+
+        assertEquals(0, popup.highlightForTest(0), "it opens on its first row, disabled or not");
+        for (int key : new int[] {Keys.ENTER, Keys.SPACE}) {
+            popup.keyForTest(key);
+            assertTrue(popup.isOpen(), "key " + key + " closed the menu on a disabled row");
+        }
+        assertFalse(popup.keyForTest(Keys.U, 0), "a disabled row's letter is nobody's");
+        popup.keyForTest(Keys.UP);
+        assertEquals(0, popup.highlightForTest(0), "clamped at the first row");
+
+        popup.keyForTest(Keys.DOWN);
+        assertEquals(1, popup.highlightForTest(0));
+        popup.keyForTest(Keys.DOWN);
+        assertEquals(3, popup.highlightForTest(0), "over the rule and onto the disabled Paste");
+        popup.keyForTest(Keys.DOWN);
+        assertEquals(4, popup.highlightForTest(0));
+        popup.keyForTest(Keys.DOWN);
+        assertEquals(4, popup.highlightForTest(0), "clamped at the last row");
+        popup.keyForTest(Keys.HOME);
+        assertEquals(0, popup.highlightForTest(0), "Home is the first row, not the first enabled one");
+        popup.keyForTest(Keys.END);
+        assertEquals(4, popup.highlightForTest(0), "and End the last");
+        popup.keyForTest(Keys.UP);
+        assertEquals(3, popup.highlightForTest(0));
+        popup.keyForTest(Keys.UP);
+        assertEquals(1, popup.highlightForTest(0), "back over the rule");
+
+        assertEquals(List.of(), ran, "the arrows chose nothing");
+        popup.keyForTest(Keys.ENTER);
+        assertEquals(List.of("Cut"), ran, "an enabled row still runs");
+        assertFalse(popup.isOpen());
     }
 
     /**

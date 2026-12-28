@@ -334,7 +334,16 @@ public final class MenuItem {
         return this;
     }
 
-    /** Enables or disables the item. */
+    /**
+     * Enables or disables the item. A disabled item keeps its row, drawn dimmed, and nothing
+     * chooses it: not Enter, a click, its access letter or its shortcut. In a menu the toolkit
+     * draws the arrows land on it all the same, so that someone using the keyboard or a screen
+     * reader finds the command and learns it is unavailable now; a menu the system draws (a
+     * tray's, the menu bar on macOS) follows the system's own rule.
+     *
+     * @param value whether the item can be chosen
+     * @return this item
+     */
     public MenuItem setEnabled(boolean value) {
         Ui.checkUiThread();
         this.enabled = value;
@@ -457,9 +466,18 @@ public final class MenuItem {
         return kind == Kind.SUBMENU && submenu != null && !submenu.isEmpty();
     }
 
-    /** @return whether the pointer/keyboard can land on this item at all. */
+    /** @return whether the item can be chosen or opened: enabled, and not a rule. */
     boolean isSelectable() {
         return kind != Kind.SEPARATOR && enabled;
+    }
+
+    /**
+     * @return whether the arrows can land on this item: any row but a rule. A disabled row is
+     *     landed on, so that it is seen and heard to be there and unavailable, and chooses
+     *     nothing; a letter and the pointer still pass it by.
+     */
+    boolean isReachable() {
+        return kind != Kind.SEPARATOR;
     }
 
     /**

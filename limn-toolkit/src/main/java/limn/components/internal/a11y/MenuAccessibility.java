@@ -62,7 +62,7 @@ public final class MenuAccessibility {
         /** @return what kind of row it is */
         Kind kindOf(R row);
 
-        /** @return whether the arrows can land on the row: enabled, and not a rule */
+        /** @return whether the row can be chosen, opened or moved to by a verb: enabled, and not a rule */
         boolean isSelectable(R row);
 
         /** @return whether the row has something to open: a non-empty menu below it */
@@ -113,8 +113,8 @@ public final class MenuAccessibility {
 
     /**
      * Publishes a menu column's container half: its role, its orientation and the selection its
-     * rows are members of. Not required and not multiple: a column of nothing but disabled rows
-     * has no highlight at all, and one row is current. A submenu's name and the column's scroll
+     * rows are members of. Not required and not multiple: a column of nothing but rules has no
+     * highlight at all, and one row is current. A submenu's name and the column's scroll
      * facet stay the widget's.
      *
      * @param a the builder, positioned on the column
@@ -132,7 +132,8 @@ public final class MenuAccessibility {
      *
      * @param a          the builder, positioned on the row
      * @param kind       what kind of row it is
-     * @param selectable whether the arrows can land on it (enabled, not a rule)
+     * @param selectable whether it can be chosen (enabled, not a rule); the arrows land on a
+     *                   disabled row too, which is then the selected one and the cursor's
      * @param selected   whether it is the highlighted one
      * @param position   its one-based position among the rows it is counted with
      * @param size       how many rows it is counted with
