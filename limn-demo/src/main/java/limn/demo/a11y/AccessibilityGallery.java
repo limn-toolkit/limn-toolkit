@@ -27,6 +27,7 @@ import limn.components.ListView;
 import limn.components.MediaControls;
 import limn.components.Menu;
 import limn.components.MenuBar;
+import limn.components.MenuItem;
 import limn.components.PasswordField;
 import limn.components.Popover;
 import limn.components.PopupMenu;
@@ -1651,7 +1652,9 @@ public final class AccessibilityGallery {
                     Menu menu = new Menu();
                     menu.addItem(GalleryStrings.CUT.get(), () -> { });
                     menu.addItem(GalleryStrings.COPY.get(), () -> { });
-                    menu.addItem(GalleryStrings.PASTE.get(), () -> { });
+                    // Disabled, as a Paste with nothing to paste: the arrows stop on it and a
+                    // reader says so.
+                    menu.add(MenuItem.of(GalleryStrings.PASTE.get(), () -> { }).setEnabled(false));
                     menu.addSeparator();
                     Menu transform = new Menu();
                     transform.addItem(GalleryStrings.UPPER_CASE.get(), () -> { });

@@ -582,8 +582,48 @@ class PopupMenuAccessibilityTest extends AccessibleComponentTestBase {
     }
 
     /**
+     * The arrows land on a disabled row, and there it is the cursor a reader follows: the active
+     * descendant, {@code ACTIVE} and selected, published without {@code ENABLED} and with no
+     * verb, so it is said and said to be unavailable. Skipped by the arrows, as it was until
+     * 2026-12-28, it was a row a reader's user met only by reviewing the screen.
+     */
+    @Test
+    void aDisabledRowUnderTheArrowsIsTheCursorAndSaysItIsDisabled() throws Exception {
+        open(everyShape());
+        long layer = surface().id();
+
+        key(Keys.END); // Quit, the last row
+        key(Keys.UP); // Paste, disabled
+
+        AccessibleNode paste = rowsOf(rootColumn()).get(5);
+        assertEquals("Paste", paste.name(), describe(tree()));
+        assertEquals(paste.id(), tree().activeDescendant(), describe(tree()));
+        assertTrue(paste.has(Accessible.State.ACTIVE), describe(tree()));
+        assertTrue(paste.selectionItem().selected(), describe(tree()));
+        assertFalse(paste.has(Accessible.State.ENABLED), describe(tree()));
+        assertNull(paste.actions(), "the cursor's row, and still a row with no verb"
+                + describe(tree()));
+        AccessibleEvent last = bridge.events.stream()
+                .filter(event -> event.type() == AccessibleEvent.Type.ACTIVE_DESCENDANT_CHANGED
+                        && event.nodeId() == layer)
+                .reduce((first, second) -> second).orElseThrow();
+        assertEquals(paste.id(), last.newValue(),
+                "the move onto it is announced as any other: " + bridge.events);
+
+        key(Keys.ENTER);
+        assertEquals(List.of(), chosen, "Enter chooses nothing on it");
+        assertTrue(popup.isOpen(), "and leaves the menu open");
+
+        key(Keys.UP); // Empty, a submenu with nothing in it
+        assertEquals(rowsOf(rootColumn()).get(4).id(), tree().activeDescendant(),
+                describe(tree()));
+        assertFalse(node(paste.id()).has(Accessible.State.ACTIVE), describe(tree()));
+        assertFalse(node(paste.id()).selectionItem().selected(), describe(tree()));
+    }
+
+    /**
      * Decision 11's positive half (2026-09-15): the highlight is the cursor and choosing is a
-     * separate gesture, so every row the arrows can land on publishes {@code FOCUS}, and
+     * separate gesture, so every enabled row the arrows can land on publishes {@code FOCUS}, and
      * performing it moves the highlight there without choosing the row or opening its submenu;
      * a row in a parent column becomes the cursor the way the leading arrow makes it one, by
      * closing the column below it.

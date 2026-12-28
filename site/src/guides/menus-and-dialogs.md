@@ -48,7 +48,10 @@ A popup is a real window, so it can extend past the edge of yours the way an ope
 system menu does. It flips and clamps against the work area of whichever monitor the
 pointer is on, so a menu near the bottom of the screen opens upward instead of being cut
 off, so you do not position it yourself. While it is open it takes keyboard focus: arrows
-navigate, Enter picks, Escape closes, and clicking back on your window dismisses it.
+navigate, Enter picks, Escape closes, and clicking back on your window dismisses it. The
+arrows stop on a disabled item too, drawn dimmed and with the keyboard's ring around it, so
+that someone using the keyboard or a screen reader finds the command and learns it is
+unavailable now; Enter does nothing there, and neither does the item's letter.
 
 A menu shown at a widget (`showFor(button)`, `showAt(row, x, y)`, a field's own
 context menu) hangs from it as a popover hangs from its button: when the widget leaves the

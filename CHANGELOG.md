@@ -95,6 +95,14 @@ Maven Central say which number that was.
 
 ### Changed
 
+- In a menu the toolkit draws, the arrows, Home and End stop on a disabled item, and no longer
+  pass it by (ADR 092): a context menu, a menu bar's menu, a tool bar's "More" and a path's "…".
+  Skipped, a disabled item was one a keyboard could not get to and a screen reader never said, so
+  nobody using either was told the command is there and unavailable now. The item is drawn dimmed
+  with the keyboard's ring and without the highlight's tint, a reader hears it as unavailable, and
+  nothing chooses it: Enter and Space do nothing there, and its access letter, its shortcut and a
+  click are refused as before. A menu opens on its first item even when that one is disabled.
+  Nothing to change in an application; a menu the system draws keeps the system's rule.
 - A window appears with its first frame, and no longer the moment it is created or shown (ADR 091).
   Born on screen, it stood there empty while the application built its scene, and answered nothing
   the desktop sent it until the loop ran: NVDA, asking the window that had come to the front what
