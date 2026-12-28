@@ -488,3 +488,12 @@ The owner found the three weak in use and in the Showcase. What changed:
   `ShowcaseFocusRingsTest` walks every Showcase page at two window sizes and fails on a focusable
   widget whose declared paint outset is cut by a clipping ancestor.
 
+## 11. Revised, 2026-12-28: the "More" button was described by its own name
+
+The button is named "More" (`setAccessibleName`) and has "More" as its tooltip, and the publish
+step makes a description of a tooltip whenever something else named the node, so the button
+carried the word as its name and as its description. The step now leaves a tooltip out of the
+description when it reads as the name reads, in the node's language, for every widget and not
+for this button alone; a tooltip that adds something is the description as before. The "…" of
+the breadcrumbs was not touched by this: its name and its description differ.
+`ButtonAccessibilityTest` and `ToolBarOverflowAccessibilityTest` hold it.

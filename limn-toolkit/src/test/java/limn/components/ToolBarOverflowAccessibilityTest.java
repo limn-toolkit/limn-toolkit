@@ -53,6 +53,10 @@ class ToolBarOverflowAccessibilityTest extends AccessibleComponentTestBase {
         assertTrue(last.has(Accessible.State.SHOWING));
         assertFalse(node("Cut").has(Accessible.State.VISIBLE), "the moved item is invisible");
 
+        assertEquals("", last.description(),
+                "its tooltip says \"More\" too, and one word is not both the name and the "
+                        + "description: " + describe(tree()));
+
         bar.setPinned(cut, true);
         frame();
         for (AccessibleNode child : childrenOf(node(Accessible.Role.TOOL_BAR))) {

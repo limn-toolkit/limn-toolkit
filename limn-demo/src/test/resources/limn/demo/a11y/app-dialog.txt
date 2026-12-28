@@ -160,7 +160,7 @@
 159       scroll bar "" [disabled, horizontal] value=0 [0..261 step 535]
 160     scroll pane "" [disabled, hidden, offscreen] scroll none
 161       label "Order #1089" [disabled, hidden, offscreen]
-162       button "Close" (explicit) desc "Close" [disabled, hidden, offscreen]
+162       button "Close" (explicit) [disabled, hidden, offscreen]
 163       separator "" [disabled, hidden, offscreen, horizontal]
 164       label "Customer" [disabled, hidden, offscreen] | label for #165 "Customer"
 165       text field "Customer" (label) [disabled, hidden, offscreen, editable] text="Kestrel Outdoor" caret=15 | labelled by #164 "Customer"

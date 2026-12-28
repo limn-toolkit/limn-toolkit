@@ -1765,6 +1765,8 @@ public abstract class Widget<W extends Widget<W>> {
      * scene re-reads it then. It does {@linkplain #invalidateAccessible() tell the accessible
      * tree}, because a tooltip is a description there and often a name, and a change that paints
      * nothing would otherwise reach a screen reader on the next unrelated repaint, or never.
+     * There it names a widget nothing else named, and describes one that has a name unless it
+     * says what that name says: a button named "More" with the tooltip "More" is read once.
      *
      * <p>Announces {@code DESCRIPTION}/{@code CODE}, which is the other change here that produces
      * no frame. <b>The guard in front of it compares by value and not by reference</b>, and that

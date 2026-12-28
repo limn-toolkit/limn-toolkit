@@ -620,6 +620,30 @@ public final class Accessibility {
     }
 
     /**
+     * Describes this node with its widget's tooltip, the publish step's free default for a node
+     * that something else named, unless the tooltip says what the name already says. A button
+     * named "More" whose tooltip is "More" has nothing more to tell, and a reader given both reads
+     * the word twice.
+     *
+     * <p>The same string held twice is seen without resolving anything. Two strings are compared
+     * as they read in the node's language, and a description dropped that way keeps no source, so
+     * it is read again at the next publish, when the name may have moved away from it.
+     *
+     * @param source the widget's tooltip
+     */
+    void descriptionFromTooltip(I18nString source) {
+        Slot s = slot();
+        if (s.nameSource == source) {
+            return;
+        }
+        description(source);
+        if (s.descriptionText.equals(s.nameText)) {
+            s.descriptionSource = null;
+            s.descriptionText = "";
+        }
+    }
+
+    /**
      * Describes this node from a string the widget derived and is holding.
      *
      * @param cached  the string; {@code null} clears the description
@@ -3389,6 +3413,11 @@ public final class Accessibility {
             @Override
             public boolean hasDescription(Accessibility a) {
                 return a.hasDescription();
+            }
+
+            @Override
+            public void descriptionFromTooltip(Accessibility a, I18nString source) {
+                a.descriptionFromTooltip(source);
             }
 
             @Override
