@@ -84,6 +84,41 @@ final class EglContext implements WindowContext {
     private long context;
     /** Whether a swap or a make-current said the context is lost: ANGLE's word, which the watch asks. */
     private boolean lost;
+    /** What EGL last refused this context with, each kind of refusal being said once. */
+    private final Refusals refusals = new Refusals();
+
+    /**
+     * Which refusals of EGL are worth a line in the log. A context refused is refused at every
+     * frame, so one line a frame would bury the log it is meant for: a refusal is said when it is
+     * the first, when its error is another than the last one's, and when the call had gone
+     * through in between. A lost context is not said here: the watch that makes it again says it.
+     */
+    static final class Refusals {
+        private int last = EGL10.EGL_SUCCESS;
+
+        /** @return whether a refusal with this error is to be logged */
+        boolean worthSaying(int error) {
+            boolean say = error != last && error != EGL_CONTEXT_LOST;
+            last = error;
+            return say;
+        }
+
+        /** The call went through: the next refusal is news again. */
+        void wentThrough() {
+            last = EGL10.EGL_SUCCESS;
+        }
+    }
+
+    private void refused(String call) {
+        int error = EGL10.eglGetError();
+        lost |= error == EGL_CONTEXT_LOST;
+        if (refusals.worthSaying(error)) {
+            System.getLogger(EglContext.class.getName()).log(System.Logger.Level.WARNING,
+                    "EGL refused {0} for a window''s context with error 0x{1}: the window is not "
+                            + "drawn until it goes through",
+                    call, Integer.toHexString(error));
+        }
+    }
 
     @Override
     public String createdVia() {
@@ -382,15 +417,17 @@ final class EglContext implements WindowContext {
 
     @Override
     public void makeCurrent() {
-        if (!EGL10.eglMakeCurrent(display, surface, surface, context)) {
-            lost |= EGL10.eglGetError() == EGL_CONTEXT_LOST;
+        if (EGL10.eglMakeCurrent(display, surface, surface, context)) {
+            refusals.wentThrough();
+        } else {
+            refused("eglMakeCurrent");
         }
     }
 
     @Override
     public void swapBuffers() {
         if (!EGL10.eglSwapBuffers(display, surface)) {
-            lost |= EGL10.eglGetError() == EGL_CONTEXT_LOST;
+            refused("eglSwapBuffers");
         }
     }
 

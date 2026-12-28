@@ -125,6 +125,9 @@ Maven Central say which number that was.
   description too. A tool bar's "More" button, named "More" and with that word as its tooltip,
   carried it twice, and so did any control an application gave the same words as its name and
   its tooltip. A tooltip that adds something is the description, as before.
+- A window whose context EGL refuses, on Linux or on ANGLE, says so in the log: a warning with
+  the call and EGL's error, once for each kind of refusal and not once a frame. The window stood
+  undrawn and the log said nothing.
 - On Linux with X11, a canvas surface made outside every frame no longer ends a process that has
   a window open, and a window opened after such a surface draws. A window's OpenGL context there
   is made through EGL and the backend's own, for pictures off screen, was made through GLX, and
