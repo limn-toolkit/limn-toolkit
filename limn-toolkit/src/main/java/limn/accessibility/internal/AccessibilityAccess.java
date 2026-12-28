@@ -3,6 +3,7 @@ package limn.accessibility.internal;
 import limn.accessibility.Accessibility;
 import limn.accessibility.Accessible;
 import limn.accessibility.AccessibleEvent;
+import limn.i18n.I18nString;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -42,6 +43,7 @@ public final class AccessibilityAccess {
         boolean hasAccessKey(Accessibility a);
         boolean hasChildren(Accessibility a);
         boolean hasDescription(Accessibility a);
+        void descriptionFromTooltip(Accessibility a, I18nString source);
         boolean hasPendingHost(Accessibility a);
         boolean hasPendingKey(Accessibility a);
         long idAt(Accessibility a, int index);
@@ -180,6 +182,11 @@ public final class AccessibilityAccess {
     /** See {@code Accessibility.hasDescription}. */
     public static boolean hasDescription(Accessibility a) {
         return hook().hasDescription(a);
+    }
+
+    /** See {@code Accessibility.descriptionFromTooltip}. */
+    public static void descriptionFromTooltip(Accessibility a, I18nString source) {
+        hook().descriptionFromTooltip(a, source);
     }
 
     /** See {@code Accessibility.hasPendingHost}. */

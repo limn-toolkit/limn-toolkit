@@ -748,7 +748,8 @@ final class AccessibleWalk {
             if (!builder.hasName() && tooltip != null) {
                 builder.name(tooltip, Accessible.NameFrom.TOOLTIP);
             } else if (!AccessibilityAccess.hasDescription(builder) && tooltip != null) {
-                builder.description(tooltip);
+                // Not when it only repeats the name: a "More" button with the tooltip "More".
+                AccessibilityAccess.descriptionFromTooltip(builder, tooltip);
             }
         } finally {
             limn.i18n.I18n.popScope(enclosing);

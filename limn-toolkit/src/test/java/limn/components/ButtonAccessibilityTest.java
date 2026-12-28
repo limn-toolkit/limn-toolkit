@@ -289,6 +289,38 @@ class ButtonAccessibilityTest extends AccessibleComponentTestBase {
                         + describe(tree()));
     }
 
+    @Test
+    void aTooltipThatSaysWhatTheNameSaysIsNotADescription() {
+        Button named = new Button("");
+        named.setIcon(BLANK);
+        named.setAccessibleName("Search");
+        named.setTooltip("Search");
+        bindButton(named);
+
+        AccessibleNode twice = control();
+        assertEquals("Search", twice.name(), describe(tree()));
+        assertEquals("", twice.description(),
+                "the tooltip repeats the name, in a string of its own: a reader given both says "
+                        + "the word twice" + describe(tree()));
+
+        frame();
+        assertEquals("", control().description(),
+                "and stays out at the next publish" + describe(tree()));
+
+        button.setAccessibleName("Find");
+        frame();
+        AccessibleNode renamed = control();
+        assertEquals("Find", renamed.name(), describe(tree()));
+        assertEquals("Search", renamed.description(),
+                "a name that moved away from the tooltip leaves it something to add"
+                        + describe(tree()));
+
+        button.setTooltip("Find");
+        frame();
+        assertEquals("", control().description(),
+                "and a tooltip that moved to the name says nothing again" + describe(tree()));
+    }
+
     // ------------------------------------------------------------------------------ the states
 
     @Test
