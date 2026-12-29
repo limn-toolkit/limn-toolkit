@@ -618,6 +618,13 @@ public final class CalendarView extends Widget<CalendarView> {
         }
         view = wanted;
         chooserCursor = -1;
+        // A month of days, a year of months and a block of years are three grids of three shapes
+        // (6 by 7 or 8, 3 by 4, 6 by 4) drawn in one place, and published as one table they were
+        // one object whose row and column count changed under whoever had read it: Orca 51 keeps
+        // the count of a table it has read, and after a day was picked it said "6 rows 8 columns"
+        // for the months. Each view is its own table where a reader keeps such things, which is
+        // Linux; the other platforms' bridges do not ask for it and publish the table they did.
+        renewAccessibleIdentity();
         markNeedsLayout();
         notifyChange(Change.of(Change.Aspect.VALUE, origin));
         if (wanted != View.DAYS && focusHere(Part.GRID)) {

@@ -538,6 +538,7 @@ public final class Scene {
         // Asked once, remembered, and never asked again: only the scene needs to know that it owes
         // a first tree to a bridge whose own gate cannot open until it has one.
         this.primingPublishOwed = this.bridge.needsPrimingPublish();
+        this.identityRenewalHonoured = this.bridge.honoursIdentityRenewal();
         this.accessibleNodesDirty = true;
         // attach() and not a tree: at this instant the scene has never laid out, so every box in
         // it would be a zero-size rectangle at the origin. The first frame is where the boxes are.
@@ -2069,6 +2070,18 @@ public final class Scene {
     // ------------------------------------------------------- the accessible tree
 
     private limn.backend.AccessibilityBridge bridge = limn.backend.AccessibilityBridge.NONE;
+
+    /** What the bridge answered to {@code honoursIdentityRenewal} when this scene bound. */
+    private boolean identityRenewalHonoured;
+
+    /**
+     * Whether the tree this scene publishes gives a widget that renewed its identity a new
+     * identifier: the answer of the bridge it is published to, and for a popup grafted into another
+     * window's tree the answer of that window's.
+     */
+    boolean identityRenewalHonoured() {
+        return graftedInto != null ? graftedInto.identityRenewalHonoured() : identityRenewalHonoured;
+    }
     private limn.backend.AccessibilityBridge.Host accessibilityHost;
     private AccessibleWalk accessibleWalk;
     /** The popups in windows of their own this scene's tree publishes ({@link #graftPopup}). */
@@ -8991,6 +9004,7 @@ public final class Scene {
             graftedInto = null;
         }
         bridge = limn.backend.AccessibilityBridge.NONE;
+        identityRenewalHonoured = false;
         publishedTree = limn.accessibility.AccessibleTree.EMPTY;
         metricsListener.release();
         paletteListener.release();

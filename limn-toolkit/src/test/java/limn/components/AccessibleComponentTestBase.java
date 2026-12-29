@@ -63,6 +63,13 @@ abstract class AccessibleComponentTestBase extends ComponentTestBase {
     /** Every tree and event the scene has published since {@link #bind}. */
     protected RecordingAccessibilityBridge bridge;
 
+    /**
+     * What the bridge of the next {@code bind} answers to {@code honoursIdentityRenewal}: whether
+     * it is one of the platforms where a widget that renewed its identity is published as a new
+     * node. False unless a test sets it, as on every platform but one.
+     */
+    protected boolean honoursRenewal;
+
     /** The canvas frames are rendered into; the scene's box is this canvas's. */
     protected Canvas canvas;
 
@@ -92,6 +99,7 @@ abstract class AccessibleComponentTestBase extends ComponentTestBase {
      */
     protected void bind(Widget<?> root, StubWindow over) {
         bridge = RecordingAccessibilityBridge.listening();
+        bridge.honoursRenewal = honoursRenewal;
         window = over;
         window.accessibility = bridge;
         canvas = new FakeCanvas(400, 300);

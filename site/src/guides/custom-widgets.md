@@ -70,11 +70,21 @@ affected:
 | the size, and the parent should place everything again | `markNeedsLayout()` |
 | the size, for a reason of the widget's own, such as text that changed width | `markNeedsLayoutInPlace()` |
 | something a screen reader cares about that paints nothing | `invalidateAccessible()` |
+| the structure it publishes, swapped for one of another shape in the same place | `renewAccessibleIdentity()` |
 
 `markNeedsLayoutInPlace()` re-measures the ancestors only as far as the first whose size did not
 change, and repaints only the children that moved; `markNeedsLayout()` makes no such claim and
 costs a full frame. A widget that paints outside its own box widens the damage with
 `Scene.damage(rect)`.
+
+`renewAccessibleIdentity()` is the rare one. A widget is one object to a screen reader for as long
+as it lives, whatever its name, its value and its children become, and that is what lets a reader
+follow it. A calendar that swaps its month of days, six rows by seven, for a year of months, three
+by four, is the exception: a reader that has read the table remembers its size, and would go on
+giving the size of the grid that is gone. After the call the widget and everything in it are
+published as new objects on Linux, where Orca keeps what it has read of an object, and a reader
+describes them from the top; on macOS and Windows nothing changes, because VoiceOver and NVDA ask
+again. Call it when the structure is swapped and never for a page of the same one.
 
 Never change anything from `onPaint`. A paint runs again whenever the scene needs the pixels,
 whether or not anything changed, so a change announced from one reports a change nobody made;

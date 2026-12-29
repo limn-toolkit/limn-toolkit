@@ -69,6 +69,28 @@ public interface AccessibilityBridge {
     }
 
     /**
+     * Whether a widget that says it publishes another object from now on
+     * ({@code Widget.renewAccessibleIdentity()}) is published here under a new identifier, with
+     * everything in it.
+     *
+     * <p>Asked once, when a scene binds. True where the platform's clients keep what they have
+     * read of an object and are told too late to read it again: Linux, where Orca 51 keeps the row
+     * and column count of a table it has read and says them from memory before it handles the
+     * events that make it forget, so a calendar's months were described with the count of its
+     * days. A new object has nothing remembered about it.
+     *
+     * <p>False everywhere else, because there a new object costs speech and buys none: heard on
+     * 2026-12-29, VoiceOver followed the new table and stopped saying the cell the cursor landed
+     * on, and NVDA read the table's name again on every change of view, while neither had said a
+     * wrong count before.
+     *
+     * @return whether an identity a widget renewed is published as a new one
+     */
+    default boolean honoursIdentityRenewal() {
+        return false;
+    }
+
+    /**
      * Whether this bridge is owed the window's own node the moment a scene binds, because it can be
      * asked whether this window has accessibility at all before the first frame has run.
      *

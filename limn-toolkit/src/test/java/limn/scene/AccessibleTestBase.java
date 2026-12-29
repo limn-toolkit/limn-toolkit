@@ -152,6 +152,13 @@ abstract class AccessibleTestBase {
     protected final AtomicLong nanos = new AtomicLong();
     protected RecordingWindow window;
     protected RecordingAccessibilityBridge bridge;
+
+    /**
+     * What the bridge of the next {@code bind} answers to {@code honoursIdentityRenewal}: whether
+     * it is one of the platforms where a widget that renewed its identity is published as a new
+     * node. False unless a test sets it, as on every platform but one.
+     */
+    protected boolean honoursRenewal;
     protected Scene scene;
     protected NoopCanvas canvas;
 
@@ -181,6 +188,7 @@ abstract class AccessibleTestBase {
     protected void bind(Widget<?> root, boolean listening) {
         bridge = new RecordingAccessibilityBridge();
         bridge.listening = listening;
+        bridge.honoursRenewal = honoursRenewal;
         window = new RecordingWindow();
         window.accessibility = bridge;
         scene = new Scene(root, nanos::get);
