@@ -477,7 +477,10 @@ every component, labelled the way the Accessibility guide says, in a window a re
 pointed at. `--args="--reader <entry>"` opens one entry alone, in a window named for the run, and
 sends that entry's declared steps a few seconds apart with the clock and the locale pinned, so the
 same keystrokes reach the same screen on every machine and a recording can be read against the
-step lines it prints. What each reader said, run by run, is recorded in the ADR that owns the
+step lines it prints. The waits are the ones a reader listened to as it speaks needs (five seconds
+before the first step, three between steps, five after the last); a run that reads the reader's
+log instead, where everything is said within a second of the key, gives its own with
+`--first-step`, `--step` and `--tail`, in milliseconds. What each reader said, run by run, is recorded in the ADR that owns the
 component, not here and not in the user guides: a guide says what a developer should design
 around, and a quotation of one reader's words on one date is a record.
 
