@@ -114,13 +114,17 @@ opened in "Date picker".
 | Orca 51.0, Fedora 45, KDE on Wayland | "tabela com 6 linhas 8 colunas" for the months | "tabela com 3 linhas 4 colunas" | "tabela com 3 linhas 4 colunas" |
 | VoiceOver, macOS 27 | "Out., em exibição célula (2 de 4)" | "Data de entrega tabela", and the cell is not said | as before |
 | NVDA 2024.4.2 and 2026.3.3, Windows 11 | "Out., em exibição item de dados coluna 2" | the same with "linha 3" added, and "Data de entrega grade de dados" before it | as before |
+| Orca 46.1, Ubuntu 24.04, GNOME on X11 | the months, and no size: "Set.", "Out., em exibição.", "Nov.", "Dez." | not heard | as before |
 
 Nothing else in the two scripts changed on Orca 51: the days, the months, the years, the paging
 and the picking are said as they were.
 
-**Not heard: Orca 46.1 on Ubuntu 24.04.** Its desktop was held by another program on the day and
-its readings were void. Orca 46.1 does not say a table's size when the view changes, before or
-after, so the defect was not heard there; what it says on a renewed table is still to be heard.
+**Orca 46.1 on Ubuntu 24.04 never had the defect, and says what it said.** It gives a table's size
+when the keyboard comes into the calendar and not when the view changes, so there was no kept count
+for it to say. It takes the renewed table the same way: heard after the change was merged, three
+readings of each script, the calendar, the date field and the date picker are said as before. The
+column in between is empty for it because its desktop was held by another program while that was
+tried, and those readings were void.
 
 ## 6. Tests
 
