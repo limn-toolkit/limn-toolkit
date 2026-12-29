@@ -28,7 +28,7 @@ import limn.backend.spi.WindowPeer;
  *
  * <pre>
  * limn-demo --reader &lt;id&gt; [--exit-after ms] [--presentation in-scene|native] [--locale tag]
- *           [--real-keys]
+ *           [--real-keys] [--first-step ms] [--step ms] [--tail ms]
  * </pre>
  *
  * <p>What it pins, so every guest on every day hears the same run: the documentation day
@@ -56,19 +56,30 @@ import limn.backend.spi.WindowPeer;
  * window, and the others follow {@value #STEP_MILLIS} ms apart so each announcement is finished
  * before the next event; the window is brought forward before every step, because a reader speaks
  * the window in front and whatever launched this keeps taking the foreground back.
+ *
+ * <p>{@code --first-step}, {@code --step} and {@code --tail} give the three waits of a run in
+ * milliseconds, for a recipe that has measured how long its reader takes: one that is read from
+ * its log has said everything well inside a second of the key, and most of a run at the waits
+ * above is spent idle. Without them a run keeps those waits, which are the ones a reader that is
+ * listened to as it speaks needs. Under {@code --real-keys} the time between two steps has to be
+ * longer than {@value #REAL_KEY_MILLIS} ms, or a step's line would be printed after the next key
+ * was asked for.
  */
 public final class ReaderDriver {
 
     /** The language a reader run speaks unless told otherwise: the guests'. */
     public static final Locale READER_LOCALE = Locale.forLanguageTag("pt-BR");
 
-    /** When the first step is sent, after the window is shown. */
+    /** When the first step is sent, after the window is shown, unless {@code --first-step} says. */
     public static final long FIRST_STEP_MILLIS = 5000;
 
-    /** The time between two steps. */
+    /** The time between two steps, unless {@code --step} says. */
     public static final long STEP_MILLIS = 3000;
 
-    /** How long the window stays after the last step when {@code --exit-after} is not given. */
+    /**
+     * How long the window stays after the last step when {@code --exit-after} is not given, unless
+     * {@code --tail} says.
+     */
     public static final long TAIL_MILLIS = 5000;
 
     /** Under {@code --real-keys}, how long after asking for a key the step line is printed. */
@@ -91,9 +102,31 @@ public final class ReaderDriver {
      * @param presentation    where floating surfaces open, or {@code null} for the entry's own
      * @param locale          the language the entry is built in
      * @param realKeys        whether the keys are pressed from outside rather than sent here
+     * @param firstStepMillis when the first step is sent, after the window is shown
+     * @param stepMillis      the time between two steps
+     * @param tailMillis      how long the window stays after the last step when
+     *                        {@code exitAfterMillis} is {@code 0}
      */
     public record Options(String id, long exitAfterMillis, DisplayMode presentation, Locale locale,
-                          boolean realKeys) {
+                          boolean realKeys, long firstStepMillis, long stepMillis,
+                          long tailMillis) {
+
+        /**
+         * @param index a step's zero-based index
+         * @return when that step is sent, in milliseconds after the window is shown
+         */
+        public long stepAt(int index) {
+            return firstStepMillis + index * stepMillis;
+        }
+
+        /**
+         * @param steps how many steps the script has
+         * @return when the run closes its window, in milliseconds after it is shown:
+         *         {@code exitAfterMillis} when one was given, the last step plus the tail otherwise
+         */
+        public long exitAt(int steps) {
+            return exitAfterMillis > 0 ? exitAfterMillis : stepAt(Math.max(0, steps - 1)) + tailMillis;
+        }
 
         /**
          * @param args the command line, {@code --reader <id>} somewhere in it
@@ -106,6 +139,9 @@ public final class ReaderDriver {
             DisplayMode presentation = null;
             Locale locale = READER_LOCALE;
             boolean realKeys = false;
+            long firstStep = FIRST_STEP_MILLIS;
+            long stepEvery = STEP_MILLIS;
+            long tail = TAIL_MILLIS;
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
                     case "--reader" -> id = valueAt(args, ++i);
@@ -118,6 +154,9 @@ public final class ReaderDriver {
                     };
                     case "--locale" -> locale = Locale.forLanguageTag(valueAt(args, ++i));
                     case "--real-keys" -> realKeys = true;
+                    case "--first-step" -> firstStep = waitAt(args, ++i);
+                    case "--step" -> stepEvery = waitAt(args, ++i);
+                    case "--tail" -> tail = waitAt(args, ++i);
                     default -> throw new IllegalArgumentException("unknown option for a reader "
                             + "run: " + args[i] + "\n" + usage());
                 }
@@ -130,7 +169,29 @@ public final class ReaderDriver {
             } catch (IllegalArgumentException unknown) {
                 throw new IllegalArgumentException(unknown.getMessage() + "\n" + usage(), unknown);
             }
-            return new Options(id, exitAfter, presentation, locale, realKeys);
+            if (realKeys && stepEvery <= REAL_KEY_MILLIS) {
+                throw new IllegalArgumentException("--step has to be longer than " + REAL_KEY_MILLIS
+                        + " ms under --real-keys, where a step's line is printed that long after "
+                        + "its key is asked for, not " + stepEvery + "\n" + usage());
+            }
+            return new Options(id, exitAfter, presentation, locale, realKeys, firstStep, stepEvery,
+                    tail);
+        }
+
+        /** A wait's value: a whole number of milliseconds above zero. */
+        private static long waitAt(String[] args, int i) {
+            String value = valueAt(args, i);
+            long millis;
+            try {
+                millis = Long.parseLong(value);
+            } catch (NumberFormatException notANumber) {
+                millis = 0;
+            }
+            if (millis <= 0) {
+                throw new IllegalArgumentException(args[i - 1] + " takes milliseconds above zero, "
+                        + "not " + value + "\n" + usage());
+            }
+            return millis;
         }
 
         private static String valueAt(String[] args, int i) {
@@ -148,7 +209,8 @@ public final class ReaderDriver {
             ids.add(entry.reader().id());
         }
         return "usage: --reader <" + String.join("|", ids) + "> [--exit-after ms] "
-                + "[--presentation in-scene|native] [--locale tag] [--real-keys]";
+                + "[--presentation in-scene|native] [--locale tag] [--real-keys] "
+                + "[--first-step ms] [--step ms] [--tail ms]";
     }
 
     /**
@@ -248,10 +310,9 @@ public final class ReaderDriver {
                     }
                     step.sendTo(scene);
                     System.out.println(stepLine(number, step, scene.focusedWidget()));
-                }, FIRST_STEP_MILLIS + i * STEP_MILLIS);
+                }, options.stepAt(i));
             }
-            long exitAfter = options.exitAfterMillis() > 0 ? options.exitAfterMillis()
-                    : FIRST_STEP_MILLIS + (steps.size() - 1) * STEP_MILLIS + TAIL_MILLIS;
+            long exitAfter = options.exitAt(steps.size());
             Ui.postDelayed(() -> {
                 System.out.println("--- exit after " + exitAfter + " ms");
                 window.requestClose();
