@@ -174,6 +174,12 @@ class AxBridgeTest {
         assertTrue(PlatformFreeBridges.make().needsPrimingPublish());
     }
 
+    /** VoiceOver followed a renewed table and stopped saying the cell the cursor landed on. */
+    @Test
+    void aRenewedIdentityIsNotANewObjectHere() {
+        assertFalse(PlatformFreeBridges.make().honoursIdentityRenewal());
+    }
+
     @Test
     void nothingIsListeningUntilSomethingHasAsked() {
         AxBridge bridge = PlatformFreeBridges.make();

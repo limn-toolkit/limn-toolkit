@@ -270,6 +270,126 @@ class AccessibleIdentityTest extends AccessibleTestBase {
         assertEquals("row 3", node("row 3").name());
     }
 
+    /**
+     * The one way an identifier changes under a widget that stayed: the widget says what it
+     * publishes is another object. A calendar's month of days giving way to a year of months was
+     * one table whose row and column count changed, and Orca 51, which keeps the count of a table
+     * it has read, went on saying the count of the grid that was gone.
+     */
+    @Test
+    void aWidgetThatRenewsItsIdentityIsANewNodeWithEverythingInItAndNothingElseMoves() {
+        honoursRenewal = true;
+        Group root = new Group();
+        CompositeCell grid = new CompositeCell();
+        grid.name = limn.i18n.I18nString.literal("grid");
+        grid.badge = limn.i18n.I18nString.literal("badge");
+        grid.label.name = limn.i18n.I18nString.literal("inner");
+        grid.setFocusable(true);
+        root.add(grid);
+        root.add(new Probe(Accessible.Role.BUTTON, "beside"));
+        bind(root);
+        scene.requestFocus(grid);
+        frame();
+        long gridBefore = idOf("grid");
+        long badgeBefore = idOf("badge");
+        long innerBefore = idOf("inner");
+        long beside = idOf("beside");
+        assertEquals(gridBefore, tree().focused());
+
+        grid.invalidate();
+        frame();
+        assertEquals(gridBefore, idOf("grid"), "a frame in which nothing was renewed renews nothing");
+        bridge.events.clear();
+
+        grid.renewAccessibleIdentity();
+        frame();
+
+        assertNotEquals(gridBefore, idOf("grid"), describe(tree()));
+        assertNotEquals(badgeBefore, idOf("badge"), "the child it draws is new with it");
+        assertNotEquals(innerBefore, idOf("inner"), "and so is the widget it holds");
+        assertEquals(beside, idOf("beside"), "nothing outside it moved");
+        for (long gone : new long[] {gridBefore, badgeBefore, innerBefore}) {
+            assertEquals(AccessibleNode.NONE, tree().indexOf(gone),
+                    "the node published until now left: " + describe(tree()));
+        }
+        assertEquals(3, bridge.countOf(AccessibleEvent.Type.NODE_DESTROYED), bridge.events.toString());
+        assertEquals(idOf("grid"), tree().focused(), "focus is on the node the widget is now");
+        assertEquals(idOf("grid"), bridge.first(AccessibleEvent.Type.FOCUS_CHANGED).nodeId(),
+                "and a client is told it arrived there: " + bridge.events);
+        Set<Long> all = new HashSet<>(identifiers());
+        assertEquals(identifiers().size(), all.size(), describe(tree()));
+
+        long gridAfter = idOf("grid");
+        long badgeAfter = idOf("badge");
+        grid.invalidate();
+        frame();
+        assertEquals(gridAfter, idOf("grid"), "renewed once is one new node, not one a frame");
+        assertEquals(badgeAfter, idOf("badge"));
+    }
+
+    /**
+     * A renewal is a new node only where the platform's bridge asks for one. Where it does not
+     * &mdash; every platform but Linux &mdash; the widget is the node it was: VoiceOver followed a
+     * renewed table instead of the cell the cursor landed on, and NVDA read its name again.
+     */
+    @Test
+    void whereTheBridgeDoesNotAskForItARenewalChangesNothing() {
+        Group root = new Group();
+        Probe grid = new Probe(Accessible.Role.TABLE, "grid");
+        grid.setFocusable(true);
+        root.add(grid);
+        bind(root);
+        scene.requestFocus(grid);
+        frame();
+        long before = idOf("grid");
+        bridge.events.clear();
+
+        grid.renewAccessibleIdentity();
+        frame();
+
+        assertEquals(before, idOf("grid"), describe(tree()));
+        assertEquals(0, bridge.countOf(AccessibleEvent.Type.NODE_DESTROYED), bridge.events.toString());
+        assertEquals(0, bridge.countOf(AccessibleEvent.Type.FOCUS_CHANGED), bridge.events.toString());
+    }
+
+    /**
+     * A pooled row is renewed too, while it stands for the key it was renewed under; mounted for
+     * another row it is that row, and back on its own it is the node its key always had.
+     */
+    @Test
+    void aKeyedCellThatRenewsIsNewForThatKeyAndIsItsKeysNodeWhenRemounted() {
+        honoursRenewal = true;
+        Pool pool = new Pool();
+        pool.firstRow = 3;
+        bind(pool);
+        frame();
+        long rowThree = node("row 3").id();
+        long rowFour = node("row 4").id();
+
+        pool.cells[0].renewAccessibleIdentity();
+        frame();
+        long renewed = node("row 3").id();
+        assertNotEquals(rowThree, renewed, describe(tree()));
+        assertEquals(rowFour, node("row 4").id(), "the row beside it was not renewed");
+
+        pool.invalidate();
+        frame();
+        assertEquals(renewed, node("row 3").id(), "and it stays the node it became");
+
+        pool.firstRow = 8;                  // the same widget, mounted for another row
+        pool.markNeedsLayout();
+        frame();
+        long rowEight = node("row 8").id();
+        assertNotEquals(renewed, rowEight, "row eight is not the node row three became");
+        assertNotEquals(rowThree, rowEight);
+
+        pool.firstRow = 3;                  // and back
+        pool.markNeedsLayout();
+        frame();
+        assertEquals(rowThree, node("row 3").id(),
+                "nobody renewed the row it stands for now: " + describe(tree()));
+    }
+
     /** A list that mounts two cells and rebinds them to whatever rows are in view. */
     private static final class Pool extends Widget<Pool> {
         int firstRow;

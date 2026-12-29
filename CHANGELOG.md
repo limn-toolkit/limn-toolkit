@@ -92,6 +92,11 @@ Maven Central say which number that was.
 - The Showcase shows them at work: a document's tool bar whose width a slider sets on the Basics
   page, breadcrumbs and a selection bar over the shared drive on the Trees page, and a selection bar
   whose Delete removes rows on the Table page.
+- `Widget.renewAccessibleIdentity()`, for a widget of your own that swaps the structure it shows
+  for one of another shape in the same place (ADR 093). After it the widget and everything in it
+  are new objects to a screen reader on Linux, where Orca keeps what it has read of an object; on
+  macOS and Windows it changes nothing. A backend of your own answers
+  `AccessibilityBridge.honoursIdentityRenewal()`, `false` unless it says otherwise.
 
 ### Changed
 
@@ -129,6 +134,11 @@ Maven Central say which number that was.
 
 ### Fixed
 
+- On Linux, Orca gives the right size for a calendar's months and years. After a day was picked
+  and the view climbed with Ctrl and Up, Orca 51 said "table with 6 rows 8 columns" for the twelve
+  months, which are three rows by four, and the same in a date picker's popup: it keeps the size of
+  a table it has read, and the days, the months and the years were one table whose size changed.
+  Each is now a table of its own there (ADR 093).
 - A tooltip that says what the widget's accessible name says is no longer published as its
   description too. A tool bar's "More" button, named "More" and with that word as its tooltip,
   carried it twice, and so did any control an application gave the same words as its name and

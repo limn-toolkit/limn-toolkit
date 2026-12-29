@@ -340,6 +340,9 @@ class UiaBridgeTest {
                     "a client that attached while this window was idle got the empty tree, and "
                             + "nothing else will prompt a walk until something moves");
             assertEquals(0, bridge.elementCount(), "and asking cost no element");
+            assertFalse(bridge.honoursIdentityRenewal(),
+                    "and a widget that renewed its identity is the element it was: NVDA read a "
+                            + "renewed table's name again and had said no wrong count before");
         } finally {
             bridge.detach();
         }

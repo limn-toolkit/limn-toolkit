@@ -177,6 +177,77 @@ class CalendarViewAccessibilityTest extends AccessibleComponentTestBase {
         assertEquals(42, dayNodes().size());
     }
 
+    /**
+     * Days, months and years are three grids of three shapes, and each is its own table to a
+     * reader. Published as one table whose row and column count changed, Orca 51, which keeps the
+     * count of a table it has read, said "6 rows 8 columns" for the months after a day was picked
+     * and the view climbed (heard on Fedora with KDE, 2026-12-29). A page of the same view is the
+     * same table: the next month is the same grid.
+     */
+    @Test
+    void eachViewIsItsOwnTableAndAPageOfAViewIsTheSameOne() {
+        honoursRenewal = true; // Linux, the platform whose readers keep what they read of a table
+        CalendarView calendar = bindCalendar(Locale.US);
+        scene.requestFocus(calendar);
+        frame();
+        long days = gridNode().id();
+        assertEquals(6, gridNode().table().rowCount());
+
+        calendar.setVisibleMonth(ANCHOR.plusMonths(1));
+        frame();
+        assertEquals(days, gridNode().id(), "the next month is the same grid: " + describe(tree()));
+
+        bridge.events.clear();
+        key(Keys.UP, Accelerator.commandModifier());
+        frame();
+        long months = gridNode().id();
+        assertEquals(CalendarView.View.MONTHS, calendar.view());
+        assertEquals(3, gridNode().table().rowCount());
+        assertEquals(4, gridNode().table().columnCount());
+        assertTrue(months != days, "the months are another table, not the days with other counts: "
+                + describe(tree()));
+        assertEquals(AccessibleNode.NONE, tree().indexOf(days), "and the table of days left");
+        assertEquals(months, tree().focused(), "with the keyboard on the one that came");
+        assertEquals(months, bridge.first(AccessibleEvent.Type.FOCUS_CHANGED).nodeId(),
+                bridge.events.toString());
+        assertEquals(1, nodesWith(Accessible.State.ACTIVE).size(),
+                "and its cursor where the climb lands it: " + describe(tree()));
+
+        key(Keys.UP, Accelerator.commandModifier());
+        frame();
+        long years = gridNode().id();
+        assertEquals(CalendarView.View.YEARS, calendar.view());
+        assertTrue(years != months && years != days, describe(tree()));
+
+        calendar.setView(CalendarView.View.DAYS);
+        frame();
+        assertTrue(gridNode().id() != days,
+                "back on the days it is a table again and not the one that left: a client was told "
+                        + "that one is gone");
+    }
+
+    /**
+     * On the other platforms the three views are one table, as they were: VoiceOver and NVDA said
+     * no wrong count, and a new table cost them the cell the cursor landed on (VoiceOver) and the
+     * table's name read again (NVDA), heard on 2026-12-29.
+     */
+    @Test
+    void whereNoReaderKeepsTheCountTheViewsStayOneTable() {
+        CalendarView calendar = bindCalendar(Locale.US);
+        scene.requestFocus(calendar);
+        frame();
+        long days = gridNode().id();
+        bridge.events.clear();
+
+        key(Keys.UP, Accelerator.commandModifier());
+        frame();
+
+        assertEquals(CalendarView.View.MONTHS, calendar.view());
+        assertEquals(days, gridNode().id(), describe(tree()));
+        assertEquals(3, gridNode().table().rowCount(), "with the counts of what it shows now");
+        assertNull(bridge.first(AccessibleEvent.Type.FOCUS_CHANGED), bridge.events.toString());
+    }
+
     @Test
     void theWeekNumberColumnAddsAColumnAndNotARow() {
         CalendarView calendar = bindCalendar();

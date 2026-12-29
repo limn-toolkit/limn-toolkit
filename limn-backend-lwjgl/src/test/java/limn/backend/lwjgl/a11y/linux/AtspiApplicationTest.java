@@ -156,6 +156,19 @@ class AtspiApplicationTest {
         };
     }
 
+    /**
+     * Orca 51 keeps the row and column count of a table it has read and says them from memory
+     * before it handles the events that make it forget, so a table whose shape was swapped is
+     * published here as another object.
+     */
+    @Test
+    void thisPlatformIsTheOneThatPublishesARenewedIdentityAsANewObject() {
+        AtspiApplication app = new AtspiApplication(new FakeBus(),
+                AtspiApplication.Starter.ON_THE_CALLER, System::nanoTime);
+        assertTrue(app.window().honoursIdentityRenewal());
+        assertFalse(AccessibilityBridge.NONE.honoursIdentityRenewal());
+    }
+
     @Test
     void theSwitchDecidesWhetherAWindowListensAndJoinsAndTurningItOnWakesEveryWindow() {
         FakeBus bus = new FakeBus();

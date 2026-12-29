@@ -197,6 +197,16 @@ public final class AtspiBridge extends PlatformBridge implements AtspiTree.Windo
     }
 
     @Override
+    public boolean honoursIdentityRenewal() {
+        // True on this platform alone. Orca 51 keeps what it read of a table under the object
+        // (ax_table.py: the row and column count, cached by hash(table)) and forgets it on a
+        // children-changed, which it queues at low priority: the active-descendant-changed of the
+        // same change is handled first and spoken from what was kept. No event sent from here is
+        // handled sooner, so the table whose shape was swapped is published as another object.
+        return true;
+    }
+
+    @Override
     public boolean needsPrimingPublish() {
         // False, and the reason is the gate above: this platform can be asked whether anything is
         // reading, so no window pays a walk to find out. The priming publish is for a platform

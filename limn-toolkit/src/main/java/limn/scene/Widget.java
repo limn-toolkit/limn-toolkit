@@ -4483,6 +4483,54 @@ public abstract class Widget<W extends Widget<W>> {
         }
     }
 
+    /**
+     * Says that what this widget publishes from now on is <b>another object</b>, not the one it
+     * published so far changed. UI thread only.
+     *
+     * <p><b>Almost nothing needs this.</b> An identifier that stays is what lets an assistive
+     * technology follow a node while its name, its value and its children change, and a widget
+     * whose content changes keeps it. This is for the rare widget that swaps one structure for
+     * another of a different shape in the same place: a calendar whose month of days, six rows
+     * by seven, gives way to a year of months, three by four. A client that has remembered what
+     * the object was &mdash; a screen reader keeps the row and column count of a table it has
+     * read, and Orca 51 says the count it kept before it handles the events that would make it
+     * ask again &mdash; then goes on describing the structure that is gone. A new object has
+     * nothing remembered about it.
+     *
+     * <p><b>What happens is the platform's to decide</b>
+     * ({@link limn.backend.AccessibilityBridge#honoursIdentityRenewal()}). Where its readers keep
+     * what they read of an object, which is Linux, the next accessible tree carries this widget's
+     * node and every node beneath it under identifiers no client has seen; the nodes published
+     * until now leave as a removed widget's do, and focus, if this widget or something in it
+     * holds it, is announced as arriving on the new node. On macOS and Windows nothing changes,
+     * because there a new object was heard to cost speech and to buy none.
+     *
+     * <p>Where it is honoured it costs what replacing the widget would: a reader that had
+     * described the object describes the new one from the top. So it is called when the structure
+     * is swapped, and never for a page of the same structure &mdash; the next month is the same
+     * grid.
+     *
+     * <p>A widget its parent {@linkplain limn.accessibility.Accessibility#key(long) keys}, a
+     * pooled row, is renewed too, for as long as it stands for that key; mounted for another key
+     * it is that key's node again, as if it had never been renewed.
+     */
+    protected final void renewAccessibleIdentity() {
+        Ui.checkUiThread();
+        accessibleRenewals++;
+        invalidateAccessible();
+    }
+
+    /**
+     * How many times {@link #renewAccessibleIdentity()} was called, and {@code 0} for nearly every
+     * widget there is: the publish step reads it to tell the node it published for this widget
+     * last from the one it owes it now.
+     */
+    final int accessibleRenewals() {
+        return accessibleRenewals;
+    }
+
+    private int accessibleRenewals;
+
     /** The application's name override, or {@code null}. Read by the publish step. */
     final limn.i18n.I18nString accessibleName() {
         return accessibleOverrides == null ? null : accessibleOverrides.name;

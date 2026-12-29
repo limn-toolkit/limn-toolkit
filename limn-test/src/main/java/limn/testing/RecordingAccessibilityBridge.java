@@ -46,6 +46,9 @@ public final class RecordingAccessibilityBridge implements AccessibilityBridge {
     /** What {@link #needsRootBeforeTheFirstFrame()} answers. */
     public boolean needsRootAtBind;
 
+    /** What {@link #honoursIdentityRenewal()} answers. Set it before the scene binds. */
+    public boolean honoursRenewal;
+
     /** Every tree handed over, newest last. */
     public final List<AccessibleTree> published = new ArrayList<>();
 
@@ -75,6 +78,11 @@ public final class RecordingAccessibilityBridge implements AccessibilityBridge {
     @Override
     public boolean needsRootBeforeTheFirstFrame() {
         return needsRootAtBind;
+    }
+
+    @Override
+    public boolean honoursIdentityRenewal() {
+        return honoursRenewal;
     }
 
     @Override

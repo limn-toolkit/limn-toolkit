@@ -40,6 +40,14 @@ final class AccessibleWalk {
      * identifier a client is holding, because it is the same object.
      */
     private final WeakHashMap<Widget<?>, Long> serials = new WeakHashMap<>();
+    /**
+     * For a widget that renewed its identity, what it was last published as: the identifier it
+     * would have had, how many renewals it had counted, and the identifier it was given. Empty in
+     * a scene where nothing ever renewed.
+     */
+    private final WeakHashMap<Widget<?>, long[]> renewed = new WeakHashMap<>();
+    /** Whether the bridge this walk is published to takes a renewed identity as a new one. */
+    private boolean renewalsHonoured;
 
     private final Accessibility builder = new Accessibility();
 
@@ -256,6 +264,7 @@ final class AccessibleWalk {
 
     private void walkOnce(Scene scene, float sceneWidth, float sceneHeight, boolean contents) {
         this.scene = scene;
+        renewalsHonoured = scene.identityRenewalHonoured();
         Locale sceneLocale = scene.locale() != null ? scene.locale() : limn.i18n.I18n.processLocale();
         AccessibilityAccess.beginWalk(builder, sceneWidth, sceneHeight, sceneLocale);
         count = 0;
@@ -643,7 +652,13 @@ final class AccessibleWalk {
                 AccessibilityAccess.endChildIdentity(builder);
             }
         }
-        long ownScope = keyed ? id : scope;
+        boolean renewedOnce = widget.accessibleRenewals() != 0 && renewalsHonoured;
+        if (renewedOnce) {
+            id = renewedIdentity(widget, id);
+        }
+        // A renewed widget scopes what it holds as a keyed one does: the rows it draws and the
+        // widgets inside it are identified under the node it is now, and are new when it is.
+        long ownScope = keyed || renewedOnce ? id : scope;
         int under = host >= 0 ? host : into;
         float[] box = boundsScratch;
         widget.localToSceneBounds(0, 0, widget.width(), widget.height(), box);
@@ -1335,6 +1350,34 @@ final class AccessibleWalk {
         long minted = AccessibilityAccess.mint(builder);
         serials.put(widget, minted);
         return minted;
+    }
+
+    /**
+     * The identifier of a widget that called {@link Widget#renewAccessibleIdentity()} at least
+     * once, given the one it would have without.
+     *
+     * <p>A renewal is of the node the widget was publishing, so it is remembered with the
+     * identifier that node would have had: a fresh one is minted when the count moved while that
+     * identifier stayed, and kept until it moves again. When the identifier itself is another
+     * &mdash; a pooled cell mounted for another row, whose key decides it &mdash; the widget is
+     * standing for something else, which nobody renewed: it gets that identifier, and its count
+     * is taken as read.
+     */
+    private long renewedIdentity(Widget<?> widget, long base) {
+        int renewals = widget.accessibleRenewals();
+        long[] last = renewed.get(widget);
+        if (last == null) {
+            last = new long[] {base, renewals, AccessibilityAccess.mint(builder)};
+            renewed.put(widget, last);
+        } else if (last[0] != base) {
+            last[0] = base;
+            last[1] = renewals;
+            last[2] = base;
+        } else if (last[1] != renewals) {
+            last[1] = renewals;
+            last[2] = AccessibilityAccess.mint(builder);
+        }
+        return last[2];
     }
 
     private void record(Widget<?> owner, long id, int slot, boolean isSynthetic) {
