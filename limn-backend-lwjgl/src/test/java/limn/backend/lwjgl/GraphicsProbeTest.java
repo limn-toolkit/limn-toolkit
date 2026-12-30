@@ -100,7 +100,9 @@ class GraphicsProbeTest {
         org.lwjgl.glfw.GLFWErrorCallback silent =
                 org.lwjgl.glfw.GLFWErrorCallback.create((code, description) -> {
                 });
-        org.lwjgl.glfw.GLFWErrorCallback previous = silent.set();
+        // glfwSetErrorCallback, and not silent.set(): that one answers the callback it was called
+        // on, so "previous" was this test's own, put back in the finally and then freed.
+        org.lwjgl.glfw.GLFWErrorCallback previous = org.lwjgl.glfw.GLFW.glfwSetErrorCallback(silent);
         try {
             GraphicsProbe.lastError(); // clear anything an earlier test left behind
             org.lwjgl.glfw.GLFW.glfwDefaultWindowHints();
@@ -117,10 +119,25 @@ class GraphicsProbeTest {
                     "glfwGetError must still carry the reason with a callback installed");
         } finally {
             org.lwjgl.glfw.GLFW.glfwDefaultWindowHints();
-            if (previous != null) {
-                previous.set();
-            }
+            // Put back whatever was there, and nothing where nothing was. The callback of this
+            // test, left installed and then freed, was called by the next error of any test in the
+            // process: on Linux that was a NullPointerException out of the native call that raised
+            // the error, in a test far from this one, and on macOS it ended the process.
+            org.lwjgl.glfw.GLFW.glfwSetErrorCallback(previous);
             silent.free();
+        }
+        // And an error after it finds what it found before it: the same request again, which
+        // calls whatever callback the library holds.
+        org.lwjgl.glfw.GLFW.glfwWindowHint(org.lwjgl.glfw.GLFW.GLFW_VISIBLE,
+                org.lwjgl.glfw.GLFW.GLFW_FALSE);
+        org.lwjgl.glfw.GLFW.glfwWindowHint(org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MAJOR, 9);
+        org.lwjgl.glfw.GLFW.glfwWindowHint(org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MINOR, 9);
+        try {
+            assertEquals(0L, org.lwjgl.glfw.GLFW.glfwCreateWindow(16, 16, "unsatisfiable", 0L, 0L),
+                    "an error after this test reaches a callback that is still there, or none");
+        } finally {
+            org.lwjgl.glfw.GLFW.glfwDefaultWindowHints();
+            GraphicsProbe.lastError(); // and leaves no error behind for the next test to read
         }
     }
 
