@@ -185,31 +185,31 @@ jobs:
       matrix:
         include:
           - { os: linux-x64, runner: ubuntu-latest, archive: linux-x64_bin.tar.gz,
-              sha256: 05ccbbe783210b6886ff7b08fcd0b061c5dce4852b05db87284fc0e24abb08e2 }
+              sha256: d792848db26f1602f0a5cf2cd9279d9a652d32ab450d891ce616c9ca67e359d0 }
           - { os: macos-aarch64, runner: macos-latest, archive: macos-aarch64_bin.tar.gz,
-              sha256: 4ec9932aa4aab1afca0ea31982d32d6f956615c61fe21a227b49756b25adda4f }
+              sha256: 19ef5175f18fe2a957a5ec4cc3dd263a164e88ae621cf80ee1c715ede72469f0 }
           - { os: windows-x64, runner: windows-2025, archive: windows-x64_bin.zip,
-              sha256: 2733ea1331f1a98b05dd55a768b07347051dad48f030dbbfa191b11a2ccf4144 }
+              sha256: 1f534c46337f838880553c47f973a3d769b4058036288afcec930e2abddf06a1 }
     defaults:
       run:
         shell: bash
     env:
       # The GraalVM the site's guide names, from its own releases, checked against the digest
       # written above rather than one fetched beside the archive.
-      GRAAL_TAG: graal-25.4.4.1.1
-      GRAAL_PREFIX: graalvm-community-jdk-25i4-25.0.4.1.1_
+      GRAAL_TAG: graal-25.6.5.1
+      GRAAL_PREFIX: graalvm-community-jdk-25i6-25.0.5.1_
     steps:
       - name: Line endings as committed
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Build the runnable demo jar
         run: ./gradlew :limn-demo:fatJar -PlimnVersion="$VERSION"
@@ -316,7 +316,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           # Must match the toolchain in build.gradle.kts, for the reason that file gives: the
@@ -324,7 +324,7 @@ jobs:
           # like any other. What the classes TARGET is 17 either way (options.release).
           java-version: "21"
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # GLFW needs a display and Mesa needs its software rasteriser: llvmpipe provides the
       # OpenGL 3.3 core profile the backend requires, with no GPU on the runner. Same list as
