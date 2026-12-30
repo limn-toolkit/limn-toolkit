@@ -20,7 +20,7 @@ on ARM, and each release builds it again on all three systems before it is publi
 
 ## What you need
 
-- **GraalVM for JDK 25.** The community edition for JDK 25.0.4 is the one tested. Its `bin` has
+- **GraalVM for JDK 25.** The community edition for JDK 25.0.5 is the one tested. Its `bin` has
   `java` and `native-image`.
 - **The system's C toolchain**, which `native-image` links with:
   - macOS: the command line tools, `xcode-select --install`.
