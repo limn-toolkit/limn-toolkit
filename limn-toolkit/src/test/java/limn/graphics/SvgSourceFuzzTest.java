@@ -98,7 +98,7 @@ class SvgSourceFuzzTest {
                 }
             }
             byte[] data = text.toString().getBytes(StandardCharsets.UTF_8);
-            long start = System.nanoTime();
+            long start = ProcessorTime.now();
             try {
                 read(data);
                 read++;
@@ -107,10 +107,10 @@ class SvgSourceFuzzTest {
             } catch (RuntimeException | StackOverflowError escaped) {
                 escapes.putIfAbsent(escaped.getClass().getSimpleName() + ": " + escaped.getMessage(), text.toString());
             }
-            slowest = Math.max(slowest, System.nanoTime() - start);
+            slowest = Math.max(slowest, ProcessorTime.now() - start);
         }
         assertEquals(Map.of(), escapes);
         assertTrue(read > 0 && refused > 0, read + " read, " + refused + " refused");
-        assertTrue(slowest < 2_000_000_000L, "one damaged file took " + slowest / 1_000_000 + " ms");
+        assertTrue(slowest < 2_000_000_000L, "one damaged file took " + slowest / 1_000_000 + " ms of the processor");
     }
 }

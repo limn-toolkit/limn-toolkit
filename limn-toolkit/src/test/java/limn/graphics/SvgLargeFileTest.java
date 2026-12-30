@@ -17,14 +17,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SvgLargeFileTest {
 
-    /** Far over what each takes (under a second), and under what the reader took before it matched by index. */
+    /**
+     * Far over what each takes (under a second), and under what the reader took before it matched
+     * by index. Of the processor's time, which a busy machine does not stretch.
+     */
     private static final long SANE_NANOS = 5_000_000_000L;
 
     private static void readsInTime(byte[] svg, String what) {
-        long start = System.nanoTime();
-        SvgSource.read(svg, null);
-        long took = System.nanoTime() - start;
-        assertTrue(took < SANE_NANOS, what + " took " + took / 1_000_000 + " ms");
+        long took = ProcessorTime.of(SANE_NANOS, () -> SvgSource.read(svg, null));
+        assertTrue(took < SANE_NANOS, what + " took " + took / 1_000_000 + " ms of the processor");
     }
 
     /** {@code paths} paths, each with one of {@code rules} classes, each class a rule. */

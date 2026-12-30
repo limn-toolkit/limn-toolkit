@@ -232,8 +232,11 @@ jobs:
             echo "::error::graalvm-${{ matrix.archive }} has sha256 $actual, not ${{ matrix.sha256 }}"
             exit 1
           fi
+          # The zip with the jar tool of the JDK this job set up, and not with unzip: the Windows
+          # runner's image stopped having one in its bash (windows-2025 of December 2026), and
+          # what a job installs itself is there whatever the image brings.
           case "${{ matrix.archive }}" in
-            *.zip) unzip -q "graalvm-${{ matrix.archive }}" ;;
+            *.zip) "$JAVA_HOME/bin/jar" xf "graalvm-${{ matrix.archive }}" ;;
             *) tar xzf "graalvm-${{ matrix.archive }}" ;;
           esac
           # Any kind of file, since bin/native-image is a symbolic link on Linux and macOS, five
