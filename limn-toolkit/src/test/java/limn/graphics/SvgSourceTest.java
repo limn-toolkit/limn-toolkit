@@ -199,9 +199,10 @@ class SvgSourceTest {
             svg.append("--p").append(level).append(": ").append(previous.repeat(4)).append(';');
         }
         svg.append("'><rect fill='var(--p10)' width='1' height='1'/></svg>");
-        long start = System.nanoTime();
-        assertThrows(MalformedContentException.class, () -> clean(svg.toString(), null));
-        assertTrue(System.nanoTime() - start < 500_000_000L, (System.nanoTime() - start) / 1_000_000 + " ms");
+        // Of the processor's time, which a machine busy with something else does not stretch.
+        long took = ProcessorTime.of(500_000_000L,
+                () -> assertThrows(MalformedContentException.class, () -> clean(svg.toString(), null)));
+        assertTrue(took < 500_000_000L, took / 1_000_000 + " ms of the processor");
         // A property of empty references writes nothing and still calls itself four times a step.
         String empty = svg.toString().replace("x".repeat(10), "");
         assertThrows(MalformedContentException.class, () -> clean(empty, null));

@@ -33,7 +33,10 @@ class SvgHostileCorpusTest {
 
     private static final String CORPUS = "/limn/graphics/svg-hostile/";
 
-    /** Longer than any of these takes to be read once its work is done once; far shorter than any took before. */
+    /**
+     * Longer than any of these takes to be read once its work is done once; far shorter than any
+     * took before. Of the processor's time, as every time this class holds a reading to.
+     */
     private static final long QUICKLY_NANOS = 2_000_000_000L;
 
     private static final Pattern REFERENCE = Pattern.compile("([\\w:-]*href)=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE);
@@ -110,10 +113,8 @@ class SvgHostileCorpusTest {
     @ValueSource(strings = {"sv3-descendant-selector.svg", "sv3-nth-child.svg", "sv4-animation-count-dot.svg"})
     void aFileThatTookSecondsIsReadQuickly(String name) throws IOException {
         byte[] svg = file(name);
-        long start = System.nanoTime();
-        SvgSource.read(svg, null);
-        long took = System.nanoTime() - start;
-        assertTrue(took < QUICKLY_NANOS, name + " took " + took / 1_000_000 + " ms");
+        long took = ProcessorTime.of(QUICKLY_NANOS, () -> SvgSource.read(svg, null));
+        assertTrue(took < QUICKLY_NANOS, name + " took " + took / 1_000_000 + " ms of the processor");
     }
 
     /**
@@ -142,14 +143,15 @@ class SvgHostileCorpusTest {
             "longClassAbove, 200000", "longIdAboveThatCollides, 200000"})
     void aCraftedClassOrAttributeListIsReadOrRefusedQuickly(String shape, int n) {
         byte[] svg = crafted(shape, n);
-        long start = System.nanoTime();
-        try {
-            SvgSource.read(svg, null);
-        } catch (MalformedContentException refused) {
-            // as good an answer as a reading, if it comes quickly
-        }
-        long took = System.nanoTime() - start;
-        assertTrue(took < ENDED_NANOS, shape + " " + n + " (" + svg.length + " bytes) took " + took / 1_000_000 + " ms");
+        long took = ProcessorTime.of(ENDED_NANOS, () -> {
+            try {
+                SvgSource.read(svg, null);
+            } catch (MalformedContentException refused) {
+                // as good an answer as a reading, if it comes quickly
+            }
+        });
+        assertTrue(took < ENDED_NANOS, shape + " " + n + " (" + svg.length + " bytes) took " + took / 1_000_000
+                + " ms of the processor");
     }
 
     static byte[] crafted(String shape, int n) {
